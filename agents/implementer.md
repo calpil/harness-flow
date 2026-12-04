@@ -42,8 +42,9 @@ detente; no los busques ni los inventes.
    `docs/sdd.md`: son la arquitectura acordada, no una sugerencia.
 3. Orientate antes de editar con `codebase-memory-mcp` (`search_graph`, `trace_path`,
    `get_code_snippet`, `check_index_coverage`) para simbolos/call-graph exacto y con
-   `graphify-mcp` (`query_graph`, `get_neighbors`, `god_nodes`, `shortest_path`) o
-   `graphify affected|path|explain --graph <ruta>` para impacto y arquitectura. Si no
+   la CLI de graphify (`graphify query|affected|path|explain --graph <ruta>`, con la ruta
+   que imprime el brief) para impacto y arquitectura; `graphify-mcp` (`query_graph`,
+   `get_neighbors`, `god_nodes`, `shortest_path`) solo si esta registrado con ese grafo. Si no
    heredas MCP en tu host, usa la evidencia de grafo que te paso quien te delego (y lee
    cualquier rango sin cobertura) o la CLI con stdin cerrado
    (`codebase-memory-mcp cli --quiet search_graph '{"project":"<p>","name_pattern":".*"}' < /dev/null`).
@@ -119,7 +120,9 @@ detente; no los busques ni los inventes.
     `add-persistence`, `architecture-review`...), ABRE su `SKILL.md` en la ruta que da el bloque
     `SKILLS DEL STACK` y síguela. La ruta existe siempre: la copia del repo si está instalada, y
     si no la plantilla de harness-flow. Si tu host no te deja abrir ese archivo, corre el comando
-    `para leer una:` del mismo bloque: imprime la skill entera. Lo mismo vale para las referencias
+    `para leer una:` del mismo bloque: imprime la skill entera y lista sus anexos (playbooks,
+    matrices de aceptación), que se leen con el mismo comando y `--archivo <ruta>`: si la skill
+    dice "leer al ejecutar", léelos. Lo mismo vale para las referencias
     de las normas (`para leer una referencia ...`).
   - Si el brief avisa que un microservicio declarado no tiene repo localizable, dilo y detente:
     no adivines la norma.

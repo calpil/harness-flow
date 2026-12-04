@@ -1,6 +1,6 @@
 ---
 name: security-review
-description: Auditar amenazas Angular SPA: autenticación, bearer, XSS, PII, configuración, CSP y dependencias. Úsala antes de releases y cambios en auth/HTTP/rendering.
+description: "Auditar amenazas Angular SPA: autenticación, bearer, XSS, PII, configuración, CSP y dependencias. Úsala antes de releases y cambios en auth/HTTP/rendering."
 ---
 
 # Security Review — CALPIL Angular Golden Path
@@ -14,7 +14,7 @@ Usa esta skill si la solicitud encaja con la descripción. Antes de editar, conf
 ## Inspección obligatoria (lectura selectiva)
 
 - `SECURITY.md`, `docs/security/sso-integration.md`, `src/app/core/auth/*`.
-- `nginx.conf`, `Dockerfile`, `.dockerignore`, `scripts/check-security-config.mjs`.
+- `nginx.conf`, `Dockerfile`, `.dockerignore`, `scripts/check-security-config.mjs` (script del repo del producto, el stack no lo instala: si falta, revisa esa configuración a mano y dilo en la entrega).
 - `src/app/core/config/runtime-config.ts`, `.npmrc` y `pipelines/deploy.yml`.
 
 ## Procedimiento ejecutable

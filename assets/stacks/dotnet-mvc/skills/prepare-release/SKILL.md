@@ -1,6 +1,6 @@
 ---
 name: prepare-release
-description: Verificación final de un release del portal .NET MVC: validación completa, imagen Docker, compatibilidad con la versión de la API, versión SemVer, changelog y notas de despliegue.
+description: "Verificación final de un release del portal .NET MVC: validación completa, imagen Docker, compatibilidad con la versión de la API, versión SemVer, changelog y notas de despliegue."
 ---
 
 # Prepare Release — CALPIL .NET MVC

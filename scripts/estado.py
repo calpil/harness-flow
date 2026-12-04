@@ -64,7 +64,10 @@ def main(argv: list[str] | None = None) -> None:
 
     if p["graph"].exists():
         edad = (time.time() - p["graph"].stat().st_mtime) / 3600
-        marca = "" if edad < 24 else "  <- viejo, corre: contexto.py refrescar"
+        # El mismo tope que usa el refresco (harness/grafos.json -> max_horas, 12 por defecto).
+        from comun import grafos_config
+        tope = grafos_config(p).get("max_horas", 12)
+        marca = "" if edad < tope else "  <- viejo, corre: contexto.py refrescar"
         print(f"   grafo: {p['graph'].name}, {edad:.1f}h de antiguedad{marca}")
     else:
         print(f"   grafo: ausente en {p['graph']} (corre: contexto.py refrescar)")
@@ -89,10 +92,14 @@ def main(argv: list[str] | None = None) -> None:
                   "corre contexto.py init-grafos")
         for aviso in est.get("grafo_avisos") or []:
             print(f"   [!] grafo con problemas: {aviso}")
+        for linea in contexto.lineas_graphify_mcp(p, est, p["graph"]):
+            print("   " + linea)
         for linea in contexto.lineas_cbm_pendiente(est["cbm_pendientes"],
                                                    est.get("cbm_daemon_sin_socket"),
                                                    est.get("cbm_daemon_sin_identidad")):
             print("  " + linea)
+        for linea in contexto.lineas_cbm_sin_indexar(p):
+            print("   " + linea)
     except Exception as exc:
         print(f"   [!] no se pudo evaluar el contexto: {exc}")
     print(f"   vault: {vault}")

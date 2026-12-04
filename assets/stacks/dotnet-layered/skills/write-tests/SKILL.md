@@ -1,6 +1,6 @@
 ---
 name: write-tests
-description: Escribe pruebas xUnit deterministas para la API .NET layered: servicios con fake en memoria, pipeline HTTP con WebApplicationFactory, capas e integración con SQL Server real.
+description: "Escribe pruebas xUnit deterministas para la API .NET layered: servicios con fake en memoria, pipeline HTTP con WebApplicationFactory, capas e integración con SQL Server real."
 ---
 
 # Write Tests — CALPIL .NET Layered

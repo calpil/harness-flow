@@ -1,6 +1,6 @@
 ---
 name: write-tests
-description: Escribe pruebas xUnit deterministas para el portal .NET MVC: páginas con WebApplicationFactory, sesión, formularios con antiforgery, cliente HTTP con handler de prueba y arquitectura.
+description: "Escribe pruebas xUnit deterministas para el portal .NET MVC: páginas con WebApplicationFactory, sesión, formularios con antiforgery, cliente HTTP con handler de prueba y arquitectura."
 ---
 
 # Write Tests — CALPIL .NET MVC

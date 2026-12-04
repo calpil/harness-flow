@@ -99,6 +99,9 @@ def main() -> None:
     args = ap.parse_args()
 
     repo = Path(args.repo).resolve()
+    if not repo.is_dir():
+        print(f"[!] Directorio de repositorio inexistente: {repo}", file=sys.stderr)
+        sys.exit(2)
     errors, warnings = check_ios_architecture(repo)
 
     if warnings:

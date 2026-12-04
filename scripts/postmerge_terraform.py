@@ -192,11 +192,20 @@ def exportar(repo, sha, destino):
                                 if destino in x.parents or x == destino), 'export: directorio padre es un symlink: ' + ruta)
                 destino_ruta.parent.mkdir(parents=True, exist_ok=True)
                 if modo == '120000':
+                    import posixpath
                     objetivo = datos.decode('utf-8', 'surrogateescape')
                     # Terraform sigue el symlink: uno que sale del arbol mediria contenido ajeno al commit.
-                    resuelto = os.path.normpath(os.path.join(str(pure.parent), objetivo))
-                    require(not os.path.isabs(objetivo) and resuelto != '..' and not resuelto.startswith('../'),
-                            f'export: symlink fuera del commit: {ruta} -> {objetivo}')
+                    # Usar posixpath (independiente de Windows) y rechazar separadores invertidos.
+                    base_posix = '' if pure.parent.as_posix() == '.' else pure.parent.as_posix()
+                    resuelto = posixpath.normpath(posixpath.join(base_posix, objetivo))
+                    require(
+                        not posixpath.isabs(objetivo)
+                        and not os.path.isabs(objetivo)
+                        and '\\' not in objetivo
+                        and resuelto != '..'
+                        and not resuelto.startswith('../'),
+                        f'export: symlink fuera del commit: {ruta} -> {objetivo}',
+                    )
                     os.symlink(objetivo, destino_ruta)
                 else:
                     destino_ruta.write_bytes(datos)

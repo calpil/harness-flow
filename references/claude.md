@@ -107,7 +107,10 @@ En Claude Code ambos servidores MCP se registran en `~/.claude.json` bajo `mcpSe
 - **`graphify-mcp`** (`query_graph`, `get_node`, `get_neighbors`, `get_community`,
   `god_nodes`, `shortest_path`, recursos `graphify://report`, `graphify://god-nodes`):
   arquitectura, comunidades e impacto sobre el grafo generado/combinado por `contexto.py`.
-  Registra `"graphify": {"command": "<ruta-a>/graphify-mcp", "args": []}`.
+  Es opcional: el camino principal es la CLI con la ruta `--graph` del brief. Para
+  registrarlo, pasale el grafo del proyecto: `"graphify": {"command": "<ruta-a>/graphify-mcp",
+  "args": ["<raiz>/graphify-out/merged-graph.json"]}` (en `.mcp.json` del proyecto). Sin
+  argumentos abre `graphify-out/graph.json` de la carpeta actual: en un multi-repo, solo la raiz.
 
 `agents/revisor.md` habilita `mcp__codebase-memory-mcp__*` y `mcp__graphify__*` en su
 frontmatter `tools:`. `agents/implementer.md` omite `tools:` a proposito para heredar

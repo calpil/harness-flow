@@ -7,12 +7,14 @@ description: "Update and organize Spring Boot template Markdown documentation, a
 
 > Skill compatible con todos los agentes (Claude Code, OpenAI Codex, Gemini CLI, Antigravity, Hermes, Grok, Kimi). Rutas: `.agents/skills/documentation-maintenance/` o `.claude/skills/documentation-maintenance/`. Cada conclusión exige evidencia: no completar casillas con suposiciones.
 
-## Cuándo activar y no activar
+## Objetivo y activación
 
 **Activar** cuando el usuario pide trabajo de documentation as code / link integrity o una historia/cambio que involucra esa superficie.
 **No activar** para solicitudes ajenas al alcance; no modificar dependencias, seguridad ni documentación no relacionada para inflar el diff.
 
-## Contrato de entrada (descubrir antes de tocar código)
+## Inspección obligatoria
+
+### Contrato de entrada (descubrir antes de tocar código)
 
 1. Cambio técnico verificado que debe documentarse.
 2. Audiencia (dev, operación, arquitectura) y documento canónico.
@@ -20,14 +22,14 @@ description: "Update and organize Spring Boot template Markdown documentation, a
 
 Si falta una definición no bloqueante, continuar con supuesto explícito conservador y anotarlo; **nunca asumir aprobaciones, identidades o riesgo de producción**. Si falta requisito esencial de seguridad/integridad, dejarlo como bloqueo y no declarar listo.
 
-## Preflight obligatorio
+### Preflight
 
 1. Confirmar raíz del repositorio y revisar `git status --short` para no pisar cambios ajenos.
 2. Leer los archivos de la superficie implicada (no todo el repo); identificar cómo se prueba actualmente.
 3. Distinguir hechos observados, hipótesis, supuestos y decisiones pendientes.
 4. Crear mini-plan: archivos, riesgos, tests y efectos colaterales antes de editar.
 
-## Workflow obligatorio, en secuencia
+## Procedimiento ejecutable
 
 1. **Fase 01** — Inventariar documentación afectada por feature, seguridad, operabilidad o contrato.
 2. **Fase 02** — Decidir documento canónico para cada tema; no duplicar listas de versiones o decisiones.
@@ -40,19 +42,15 @@ Si falta una definición no bloqueante, continuar con supuesto explícito conser
 9. **Fase 09** — Ejecutar validador de customizaciones y git diff --check; revisar enlaces rotos.
 10. **Fase 10** — Resumir archivos movidos, reemplazados y contenido expresamente preservado.
 
-## Guardrails y condiciones de bloqueo
+## Patrón de implementación
 
-- **NO**: No ejecutar `mv` masivo sin dry-run cuando haya archivos homónimos o local changes.
-- **NO**: No sustituir contenido existente para dejar una carpeta bonita.
-- **NO**: No crear una segunda copia de skills en `.github/skills`.
-
-## Operación paso a paso y ejemplos (leer al ejecutar)
+### Operación paso a paso y ejemplos (leer al ejecutar)
 
 - [PLAYBOOK: patrones, contratos, comandos, fallos y ejemplos](./references/PLAYBOOK.md)
 - [ACCEPTANCE: matriz auditable de evidencia y pruebas](./references/ACCEPTANCE.md)
 - [Checklist transversal de evidencias](./references/EVIDENCE_REPORT.md)
 
-## Comandos útiles — usar solo en el contexto adecuado
+### Comandos útiles — usar solo en el contexto adecuado
 
 ```bash
 bash scripts/organize-docs.sh --dry-run
@@ -61,9 +59,17 @@ python3 scripts/validate-copilot-customizations.py
 git diff --check
 ```
 
+`scripts/organize-docs.sh` y `scripts/validate-copilot-customizations.py` son scripts del repositorio del servicio: el stack no los instala. Si el repo no los trae, no los inventes: haz el inventario y los movimientos a mano con `git mv`, revisa los enlaces y reporta esos comandos como `NOT RUN`.
+
 Los comandos con `Nombre...` o `group:artifact` son **plantillas**: sustituir por nombres reales antes de ejecutar. No usar build offline como prueba de versions GA; no interpretar `skipped` como aprobado.
 
-## Definition of Done específico
+## Decisiones y anti-patrones
+
+- **NO**: No ejecutar `mv` masivo sin dry-run cuando haya archivos homónimos o local changes.
+- **NO**: No sustituir contenido existente para dejar una carpeta bonita.
+- **NO**: No crear una segunda copia de skills en `.github/skills`.
+
+## Verificación / Definition of Done
 
 - [ ] Enlaces locales de docs/prompts/skills verifican en repo de prueba.
 - [ ] Root mínimo y documentación canónica inequívoca.
@@ -74,7 +80,7 @@ Los comandos con `Nombre...` o `group:artifact` son **plantillas**: sustituir po
 - La documentación canónica de ingeniería existente (si está en checkout) vive en `docs/ai/`; leer solo la guía del dominio afectado: `ARCHITECTURE_RULES.md`, `TESTING_RULES.md`, `SECURITY_RULES.md`, `DEPENDENCY_POLICY.md`, `DEFINITION_OF_DONE.md`.
 - La ruta del ejemplo `workitems` **no** es requisito de los equipos, ni fuente de verdad corporativa si se elimina.
 
-## Contrato de salida obligatorio
+## Contrato de entrega del agente
 
 Al concluir devolver: **(a)** resultado y alcance real; **(b)** tabla archivo→cambio→motivo; **(c)** contrato/riesgo/alternativas; **(d)** comandos realmente ejecutados y salida resumida con PASS/FAIL/SKIPPED/BLOCKED/NOT RUN; **(e)** pruebas faltantes + forma de ejecutarlas; **(f)** dependencias/compatibilidad/rollback; **(g)** documentos/ADR/changelog tocados; **(h)** decisión pendiente y owner si corresponde.
 

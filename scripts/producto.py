@@ -319,11 +319,11 @@ def validar(text: str, doc: str) -> list[str]:
     problemas = []
     if "harness-flow:features" in text:
         problemas.append("trae el bloque generado harness-flow:features: quitalo, lo mantiene documentacion.py sync")
-    if not text.lstrip().startswith("# "):
-        problemas.append("falta el titulo '# ...' en la primera linea")
-    if not ESTADO_RE.search(text):
-        problemas.append("falta la linea 'Estado: draft'")
     limpio = COMENTARIO_RE.sub("", text)
+    if not limpio.lstrip().startswith("# "):
+        problemas.append("falta el titulo '# ...' en la primera linea")
+    if not ESTADO_RE.search(limpio):
+        problemas.append("falta la linea 'Estado: draft'")
     for nombre in DOCS[doc]["secciones"]:
         cuerpo = seccion(text, nombre)
         if cuerpo is None:
@@ -401,7 +401,7 @@ def componer(destino: Path, cuerpo: str) -> bytes:
     if partes is None:
         return manual
     generado = previo.split(START, 1)[1].split(END, 1)[0]
-    return manual + b"\n" + START + generado + END + partes[1]
+    return manual.rstrip(b"\n") + b"\n\n" + START + generado + END + partes[1]
 
 
 # --- el PRD/SDD a lo largo del flujo ------------------------------------------
@@ -713,7 +713,9 @@ def cmd_aprobar(args) -> None:
                  f"     los bytes manuales de {rel_destino} y el sello NO lo reautoriza. Cierralas\n"
                  f"     antes, o aprueba el {cfg['titulo']} antes de registrar.")
 
-    quien = args.por or getpass.getuser()
+    quien = (args.por or getpass.getuser()).strip()
+    if not quien or any(ord(c) < 32 or ord(c) == 127 or c in "\x85\u2028\u2029" for c in quien):
+        sys.exit("[!!] --por debe ser un nombre en una sola linea sin saltos ni caracteres de control.")
     cuando = now_iso()
     sellado = sellar(text, quien, cuando)
     try:

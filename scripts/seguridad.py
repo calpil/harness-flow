@@ -280,6 +280,137 @@ def _es_placeholder(valor: str) -> bool:
     return False
 
 
+_HUNK_HEADER_RE = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
+_MAX_UNTRACKED_BYTES = 2 * 1024 * 1024
+_GIT_C_ESCAPES = {
+    "a": b"\a", "b": b"\b", "f": b"\f", "n": b"\n",
+    "r": b"\r", "t": b"\t", "v": b"\v", "\\": b"\\", '"': b'"',
+}
+
+
+def _desescapar_ruta_git(texto: str) -> str:
+    """Decodifica una ruta C-quoted emitida por git (p. ej. `"b/dise\\303\\261o.ts"`)."""
+    buf = bytearray()
+    i, n = 0, len(texto)
+    while i < n:
+        ch = texto[i]
+        if ch == "\\" and i + 1 < n:
+            nxt = texto[i + 1]
+            if nxt in _GIT_C_ESCAPES:
+                buf.extend(_GIT_C_ESCAPES[nxt])
+                i += 2
+                continue
+            if "0" <= nxt <= "7":
+                j = i + 1
+                while j < n and j < i + 4 and "0" <= texto[j] <= "7":
+                    j += 1
+                buf.append(int(texto[i + 1:j], 8) & 0xFF)
+                i = j
+                continue
+        buf.extend(ch.encode("utf-8", errors="replace"))
+        i += 1
+    return buf.decode("utf-8", errors="replace")
+
+
+def _decodificar_ruta_diff(raw_ppp: str) -> str | None:
+    """Extrae la ruta destino de una cabecera `+++ ...` de unified diff; None para `/dev/null`."""
+    resto = raw_ppp[4:]
+    if resto.startswith("/dev/null"):
+        return None
+    if resto.startswith('"'):
+        # Buscar comilla de cierre sin escapar
+        i, n = 1, len(resto)
+        while i < n:
+            if resto[i] == "\\" and i + 1 < n:
+                i += 2
+                continue
+            if resto[i] == '"':
+                break
+            i += 1
+        ruta = _desescapar_ruta_git(resto[1:i])
+    else:
+        ruta = resto.split("\t", 1)[0].strip()
+    if ruta == "/dev/null":
+        return None
+    if ruta.startswith("b/"):
+        return ruta[2:]
+    return None
+
+
+def iterar_diff_unificado(diff_text: str) -> tuple[list[str], list[tuple[str, int, str]]]:
+    """Parsea un unified diff con maquina de estados de hunk exacta.
+
+    Devuelve `(archivos_destino, [(archivo, num_linea, contenido_linea), ...])`.
+    Soporta:
+    - Rutas no-ASCII C-quoted (`+++ "b/..."`) y sin comillas (`+++ b/...`).
+    - Lineas de codigo agregadas que empiezan por `++` (`+++...` dentro del hunk).
+    - Lineas `\\ No newline at end of file` sin desfasar el contador de linea.
+    """
+    archivos: list[str] = []
+    archivos_vistos: set[str] = set()
+    agregadas: list[tuple[str, int, str]] = []
+
+    archivo_actual: str | None = None
+    linea_actual = 0
+    en_hunk = False
+    restantes_old = 0
+    restantes_new = 0
+
+    for raw in (diff_text or "").splitlines():
+        if en_hunk:
+            if raw.startswith("\\"):
+                continue
+            if raw.startswith("+") and restantes_new > 0:
+                if archivo_actual is not None:
+                    agregadas.append((archivo_actual, linea_actual, raw[1:]))
+                linea_actual += 1
+                restantes_new -= 1
+                if restantes_old == 0 and restantes_new == 0:
+                    en_hunk = False
+                continue
+            if raw.startswith("-") and restantes_old > 0:
+                restantes_old -= 1
+                if restantes_old == 0 and restantes_new == 0:
+                    en_hunk = False
+                continue
+            if raw.startswith(" ") and restantes_old > 0 and restantes_new > 0:
+                linea_actual += 1
+                restantes_old -= 1
+                restantes_new -= 1
+                if restantes_old == 0 and restantes_new == 0:
+                    en_hunk = False
+                continue
+            # Hunk sintetico truncado o cabecera inesperada: salir del hunk y reprocesar.
+            en_hunk = False
+            restantes_old = 0
+            restantes_new = 0
+
+        if raw.startswith("diff --git "):
+            archivo_actual = None
+            linea_actual = 0
+            continue
+        if raw.startswith("+++ "):
+            archivo_actual = _decodificar_ruta_diff(raw)
+            linea_actual = 0
+            if archivo_actual and archivo_actual not in archivos_vistos:
+                archivos_vistos.add(archivo_actual)
+                archivos.append(archivo_actual)
+            continue
+        if raw.startswith("@@ "):
+            m = _HUNK_HEADER_RE.match(raw)
+            if m:
+                restantes_old = int(m.group(2)) if m.group(2) is not None else 1
+                linea_actual = int(m.group(3))
+                restantes_new = int(m.group(4)) if m.group(4) is not None else 1
+                en_hunk = (restantes_old > 0 or restantes_new > 0)
+            else:
+                m2 = re.search(r"\+(\d+)", raw)
+                linea_actual = int(m2.group(1)) if m2 else 0
+            continue
+
+    return archivos, agregadas
+
+
 def escanear_diff_seguridad(diff_text: str, prefijo_repo: str = "") -> dict[str, Any]:
     """Analiza un unified diff buscando secretos en lineas agregadas y cambios en dependencias.
 
@@ -291,78 +422,161 @@ def escanear_diff_seguridad(diff_text: str, prefijo_repo: str = "") -> dict[str,
     Nunca incluye el valor del secreto en el resultado.
     """
     secrets: list[dict[str, Any]] = []
-    dep_files: list[str] = []
-    dep_vistos: set[str] = set()
+    archivos, agregadas = iterar_diff_unificado(diff_text)
+    dep_files = [a for a in archivos if es_archivo_dependencias(a)]
 
-    archivo_actual: str | None = None
-    linea_actual = 0
-
-    for raw in (diff_text or "").splitlines():
-        if raw.startswith("+++ b/"):
-            archivo_actual = raw[6:].strip()
-            linea_actual = 0
-            if es_archivo_dependencias(archivo_actual) and archivo_actual not in dep_vistos:
-                dep_vistos.add(archivo_actual)
-                dep_files.append(archivo_actual)
+    for archivo_actual, num, linea in agregadas:
+        if _IGNORE_MARKER in linea:
             continue
-        if raw.startswith("+++ /dev/null"):
-            archivo_actual = None
+        etiqueta = f"{prefijo_repo}/{archivo_actual}" if prefijo_repo else archivo_actual
+        encontrado = False
+        for nombre_regla, patron in _SECRET_PATTERNS_STRICT:
+            m = patron.search(linea)
+            if m and not _es_placeholder(m.group(0)):
+                secrets.append({"file": etiqueta, "line": num, "rule": nombre_regla})
+                encontrado = True
+                break
+        if encontrado:
             continue
-        if raw.startswith("@@ "):
-            m = re.search(r"\+(\d+)", raw)
-            linea_actual = int(m.group(1)) if m else 0
+        if _NON_PROD_FILE_RE.search(archivo_actual):
             continue
-        if archivo_actual is None:
-            continue
-        if raw.startswith("+") and not raw.startswith("+++"):
-            linea = raw[1:]
-            num = linea_actual
-            linea_actual += 1
-            if _IGNORE_MARKER in linea:
+        m_cs = _SECRET_CONNSTR_RE.search(linea)
+        if m_cs:
+            pwd, host = m_cs.group(1), m_cs.group(2).split(":", 1)[0].lower()
+            if host not in _LOCAL_DB_HOSTS and not _es_placeholder(pwd):
+                secrets.append({"file": etiqueta, "line": num, "rule": "credencial en cadena de conexion"})
                 continue
-            etiqueta = f"{prefijo_repo}/{archivo_actual}" if prefijo_repo else archivo_actual
-            encontrado = False
-            for nombre_regla, patron in _SECRET_PATTERNS_STRICT:
-                m = patron.search(linea)
-                if m and not _es_placeholder(m.group(0)):
-                    secrets.append({"file": etiqueta, "line": num, "rule": nombre_regla})
-                    encontrado = True
-                    break
-            if encontrado:
-                continue
-            if _NON_PROD_FILE_RE.search(archivo_actual):
-                continue
-            m_cs = _SECRET_CONNSTR_RE.search(linea)
-            if m_cs:
-                pwd, host = m_cs.group(1), m_cs.group(2).split(":", 1)[0].lower()
-                if host not in _LOCAL_DB_HOSTS and not _es_placeholder(pwd):
-                    secrets.append({"file": etiqueta, "line": num, "rule": "credencial en cadena de conexion"})
-                    continue
-            m_as = _SECRET_ASSIGN_RE.search(linea)
-            if m_as and not _es_placeholder(m_as.group(1)):
-                secrets.append({"file": etiqueta, "line": num, "rule": "secreto/token hardcodeado"})
-        elif not raw.startswith("-"):
-            linea_actual += 1
+        m_as = _SECRET_ASSIGN_RE.search(linea)
+        if m_as and not _es_placeholder(m_as.group(1)):
+            secrets.append({"file": etiqueta, "line": num, "rule": "secreto/token hardcodeado"})
 
     return {"secrets": secrets, "dep_files": dep_files}
 
 
-def _git_diff_repo(repo: Path, base: str, head: str = "HEAD") -> str:
-    """Diff base..head de un repo git; cadena vacia si no se puede resolver."""
+def _diff_untracked_repo(repo: Path) -> str:
+    """Sintetiza un unified diff con los archivos sin trackear (no ignorados) del working tree."""
     import subprocess
     try:
-        r_mb = subprocess.run(
-            ["git", "merge-base", base, head],
-            cwd=str(repo), capture_output=True, text=True, timeout=30,
-        )
-        ref = r_mb.stdout.strip() if r_mb.returncode == 0 and r_mb.stdout.strip() else base
         r = subprocess.run(
-            ["git", "diff", "--no-ext-diff", "--no-textconv", "-U0", ref, head, "--"],
-            cwd=str(repo), capture_output=True, text=True, timeout=60,
+            ["git", "-c", "core.quotepath=false", "ls-files", "--others", "--exclude-standard", "-z"],
+            cwd=str(repo), capture_output=True, timeout=30,
         )
-        return r.stdout if r.returncode == 0 else ""
     except (OSError, subprocess.TimeoutExpired):
         return ""
+    if r.returncode != 0 or not r.stdout:
+        return ""
+    bloques: list[str] = []
+    for raw_rel in r.stdout.split(b"\x00"):
+        if not raw_rel:
+            continue
+        rel = raw_rel.decode("utf-8", errors="replace").replace("\\", "/")
+        ruta = repo / rel
+        try:
+            if not ruta.is_file() or ruta.is_symlink():
+                continue
+            if ruta.stat().st_size > _MAX_UNTRACKED_BYTES:
+                continue
+            datos = ruta.read_bytes()
+        except OSError:
+            continue
+        if b"\x00" in datos:
+            continue
+        lineas = datos.decode("utf-8", errors="replace").splitlines()
+        if not lineas:
+            continue
+        bloques.append(f"diff --git a/{rel} b/{rel}")
+        bloques.append("--- /dev/null")
+        bloques.append(f"+++ b/{rel}")
+        bloques.append(f"@@ -0,0 +1,{len(lineas)} @@")
+        bloques.extend(f"+{ln}" for ln in lineas)
+    return "\n".join(bloques) + ("\n" if bloques else "")
+
+
+def _git_diff_repo_ext(
+    repo: Path,
+    base: str,
+    head: str = "HEAD",
+    *,
+    incluir_working_tree: bool = False,
+    permitir_fallback_base: bool = False,
+) -> tuple[str, str | None]:
+    """Diff base..head (o base..working_tree) con deteccion de errores de medicion.
+
+    Devuelve `(diff_text, error_medicion)`.
+    """
+    import subprocess
+    if not repo.is_dir():
+        return "", f"repositorio inexistente: {repo}"
+    try:
+        r_git = subprocess.run(
+            ["git", "rev-parse", "--git-dir"],
+            cwd=str(repo), capture_output=True, text=True,
+            encoding="utf-8", errors="replace", timeout=15,
+        )
+        if r_git.returncode != 0:
+            return "", None  # no es un repo git
+
+        candidatos = [base]
+        if permitir_fallback_base:
+            for alt in (f"origin/{base}", "main", "origin/main", "master", "origin/master"):
+                if alt not in candidatos:
+                    candidatos.append(alt)
+
+        base_resuelta: str | None = None
+        for cand in candidatos:
+            rv = subprocess.run(
+                ["git", "rev-parse", "--verify", "--quiet", f"{cand}^{{commit}}"],
+                cwd=str(repo), capture_output=True, text=True,
+                encoding="utf-8", errors="replace", timeout=15,
+            )
+            if rv.returncode == 0 and rv.stdout.strip():
+                base_resuelta = cand
+                break
+
+        if base_resuelta is None:
+            r_head = subprocess.run(
+                ["git", "rev-parse", "--verify", "--quiet", f"{head}^{{commit}}"],
+                cwd=str(repo), capture_output=True, text=True,
+                encoding="utf-8", errors="replace", timeout=15,
+            )
+            if r_head.returncode != 0:
+                # Repo vacio sin commits todavia: si hay working tree untracked, escanearlo.
+                if incluir_working_tree:
+                    return _diff_untracked_repo(repo), None
+                return "", None
+            return "", f"no se pudo resolver la rama base '{base}' en {repo.name}"
+
+        r_mb = subprocess.run(
+            ["git", "merge-base", base_resuelta, head],
+            cwd=str(repo), capture_output=True, text=True,
+            encoding="utf-8", errors="replace", timeout=30,
+        )
+        ref = r_mb.stdout.strip() if r_mb.returncode == 0 and r_mb.stdout.strip() else base_resuelta
+        cmd = ["git", "-c", "core.quotepath=false", "diff", "--no-ext-diff", "--no-textconv", "-U0", ref]
+        if not incluir_working_tree:
+            cmd.append(head)
+        cmd.append("--")
+        r = subprocess.run(
+            cmd, cwd=str(repo), capture_output=True, text=True,
+            encoding="utf-8", errors="replace", timeout=60,
+        )
+        if r.returncode != 0:
+            detalle = (r.stderr or r.stdout).strip().splitlines()[:1]
+            return "", f"git diff fallo en {repo.name}: {detalle[0] if detalle else f'exit {r.returncode}'}"
+        diff_total = r.stdout
+        if incluir_working_tree:
+            untracked = _diff_untracked_repo(repo)
+            if untracked:
+                diff_total = (diff_total + ("\n" if diff_total and not diff_total.endswith("\n") else "") + untracked)
+        return diff_total, None
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return "", f"no se pudo ejecutar git diff en {repo.name}: {exc}"
+
+
+def _git_diff_repo(repo: Path, base: str, head: str = "HEAD") -> str:
+    """Diff base..head de un repo git; cadena vacia si no se puede resolver."""
+    diff, _ = _git_diff_repo_ext(repo, base, head, incluir_working_tree=False, permitir_fallback_base=False)
+    return diff
 
 
 def auditar_diff_feature(p: dict, data: dict, f: dict) -> dict[str, Any]:
@@ -372,42 +586,59 @@ def auditar_diff_feature(p: dict, data: dict, f: dict) -> dict[str, Any]:
       {
         "secrets": [{"file", "line", "rule"}],
         "deps_por_repo": [{"repo_name", "repo_path", "files": [...]}],
+        "errores_medicion": [str, ...],
       }
     """
     secrets: list[dict[str, Any]] = []
     deps_por_repo: list[dict[str, Any]] = []
+    errores_medicion: list[str] = []
 
     if "multi_repo" in f:
         try:
-            from multirepo import Invalid, check_registered
+            from multirepo import check_registered
             manifest = check_registered(p, f, data.get("rules") or {})
-        except Exception:
-            return {"secrets": [], "deps_por_repo": []}
+        except Exception as exc:
+            return {
+                "secrets": [],
+                "deps_por_repo": [],
+                "errores_medicion": [f"multi-repo invalido al auditar diff: {exc}"],
+            }
         for row in manifest.get("repos") or []:
             ruta = Path(row["repo"])
             nombre = row.get("microservicio") or ruta.name
-            diff = _git_diff_repo(ruta, row["base_sha"], row["source_sha"])
+            diff, err = _git_diff_repo_ext(ruta, row["base_sha"], row["source_sha"])
+            if err:
+                errores_medicion.append(err)
+                continue
             if not diff:
                 continue
             res = escanear_diff_seguridad(diff, prefijo_repo=nombre)
             secrets.extend(res["secrets"])
             if res["dep_files"]:
                 deps_por_repo.append({"repo_name": nombre, "repo_path": str(ruta), "files": res["dep_files"]})
-        return {"secrets": secrets, "deps_por_repo": deps_por_repo}
+        return {"secrets": secrets, "deps_por_repo": deps_por_repo, "errores_medicion": errores_medicion}
 
     wt = f.get("worktree")
     arbol = Path(wt) if wt and Path(wt).is_dir() else Path(p["root"])
+    base_explicita = bool(f.get("base_sha") or f.get("base_branch"))
     base = (
         f.get("base_sha")
         or f.get("base_branch")
         or (data.get("rules") or {}).get("rama_base")
         or "develop"
     )
-    diff = _git_diff_repo(arbol, base, "HEAD")
+    diff, err = _git_diff_repo_ext(
+        arbol, base, "HEAD",
+        incluir_working_tree=True,
+        permitir_fallback_base=not base_explicita,
+    )
+    if err:
+        errores_medicion.append(err)
+        return {"secrets": [], "deps_por_repo": [], "errores_medicion": errores_medicion}
     if not diff:
-        return {"secrets": [], "deps_por_repo": []}
+        return {"secrets": [], "deps_por_repo": [], "errores_medicion": []}
     res = escanear_diff_seguridad(diff)
     secrets.extend(res["secrets"])
     if res["dep_files"]:
         deps_por_repo.append({"repo_name": arbol.name, "repo_path": str(arbol), "files": res["dep_files"]})
-    return {"secrets": secrets, "deps_por_repo": deps_por_repo}
+    return {"secrets": secrets, "deps_por_repo": deps_por_repo, "errores_medicion": errores_medicion}

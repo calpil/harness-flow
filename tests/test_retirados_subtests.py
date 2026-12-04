@@ -719,8 +719,9 @@ class CitaSubtestTests(unittest.TestCase):
                          ["pkg::TestX/a", "pkg::TestX/b"])
 
     def test_el_primer_nivel_conserva_su_regla(self):
-        # Palabra en cualquier parte del texto, sello incluido: sin cambios.
-        self.assertEqual(self.falta(self.SELLO.replace("TestX/a", "TestY") + "\n", "pkg::TestY"), [])
+        # Palabra completa en el cuerpo del review (sin contar el sello, igual que subtests).
+        self.assertEqual(self.falta(self.SELLO.replace("TestX/a", "TestY") + "\n", "pkg::TestY"), ["pkg::TestY"])
+        self.assertEqual(self.falta("Baja revisada: TestY.\n", "pkg::TestY"), [])
         self.assertEqual(self.falta("ver TestY/sub\n", "pkg::TestY"), [])
         self.assertEqual(self.falta("TestYZ\n", "pkg::TestY"), ["pkg::TestY"])
 

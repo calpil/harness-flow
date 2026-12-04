@@ -160,9 +160,9 @@ Es el modo de toda feature cuyo modo registrado es `pair`:
    `[negativo]`, el test de rechazo va en la lista antes que el camino feliz.
    Antes de abrir archivos a ciegas, orientate con `codebase-memory-mcp`
    (`search_graph`, `trace_path`, `get_code_snippet`, `check_index_coverage`) y
-   `graphify-mcp` (`query_graph`, `get_neighbors`, `shortest_path` o CLI
-   `graphify affected|path --graph <ruta>`), confirmando siempre el archivo real
-   dentro del worktree.
+   con la CLI de graphify (`graphify query|affected|path --graph <ruta>`, la ruta
+   que imprime el brief; `graphify-mcp` solo si esta registrado con ese grafo),
+   confirmando siempre el archivo real dentro del worktree.
 1. **Revisa el plan y escribe la lista de tests (solo nombres):**
    - Contrasta el `## Plan vertical` contra el codigo del worktree. Si algo ya no
      encaja y cambia un AC, es la parada (1). Si no hay plan, escribe uno de ≤5

@@ -13,7 +13,7 @@ Usa esta skill si la solicitud encaja con la descripción. Antes de editar, conf
 
 ## Inspección obligatoria (lectura selectiva)
 
-- `Dockerfile`, `.dockerignore`, `nginx.conf`, `scripts/docker-entrypoint.sh`.
+- `Dockerfile`, `.dockerignore`, `nginx.conf`, `scripts/docker-entrypoint.sh` (script del repo del producto, el stack no lo instala: si falta, identifica el entrypoint real de la imagen).
 - `config/runtime-config.template.json`, `docs/platform/deployment.md`, `pipelines/deploy.yml`.
 - `package.json` / lockfile; .npmrc SIN credenciales persistidas.
 

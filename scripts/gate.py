@@ -1164,6 +1164,26 @@ def cmd_verify(args) -> None:
         sys.exit("[!!] spec stale: no verificar multi-repo sin aprobacion fresca")
     if not cmds:
         print("[i]  ningun AC declara comando: los verifica el reviewer a mano.")
+        # Mecanismo 3 (Guardrails deterministas): corre igualmente aunque no haya comandos en AC.
+        import guardrails
+        try:
+            gr = guardrails.auditar_feature(p, data, f)
+            bloqueos_gr = gr["bloqueos"]
+            errores_gr = gr["errores_medicion"]
+            avisos_gr = gr["avisos"]
+            fallos_gr = len(bloqueos_gr) + len(errores_gr)
+            estado_gr = "PASS" if fallos_gr == 0 else "FAIL"
+            print(f"-- guardrails deterministas: {estado_gr} ({len(bloqueos_gr)} bloqueo(s), {len(avisos_gr)} aviso(s))")
+            for bl in bloqueos_gr:
+                loc = f"{bl['file']}:{bl['line']}" if bl["line"] else bl["file"]
+                print(f"   [!!] [{bl['id']}] {loc}: {bl['mensaje']}")
+            for em in errores_gr:
+                print(f"   [!!] SIN MEDIR: {em}")
+            if fallos_gr:
+                sys.exit(1)
+        except ValueError as exc:
+            print(f"-- guardrails deterministas: FAIL ({exc})")
+            sys.exit(1)
         return
     timeout = int(data["rules"].get("verify_timeout_segundos", 900))
     # Los AC miden el arbol de la FEATURE. Correrlos desde la raiz mide develop:
@@ -1193,7 +1213,8 @@ def cmd_verify(args) -> None:
         print(f"-- {ac}: {cmd}")
         try:
             r = subprocess.run(cmd, shell=True, cwd=str(cwd),
-                               capture_output=True, text=True, timeout=timeout)
+                               capture_output=True, text=True,
+                               encoding="utf-8", errors="replace", timeout=timeout)
             code, salida = r.returncode, (r.stdout + r.stderr)[-4000:]
         except subprocess.TimeoutExpired:
             code, salida = 124, f"TIMEOUT tras {timeout}s"
@@ -1303,7 +1324,9 @@ def git_merge(p: dict, f: dict, destino: str) -> str:
     code, actual = git(["rev-parse", "--abbrev-ref", "HEAD"], repo)
     if code != 0:
         sys.exit(f"[!!] no pude leer la rama actual de {repo}:\n{actual}")
-    if actual.strip() != destino:
+    rama_previa = actual.strip()
+    cambio_rama = rama_previa != destino
+    if cambio_rama:
         code, out = git(["checkout", destino], repo)
         if code != 0:
             sys.exit(f"[!!] no pude pararme en '{destino}':\n{out}")
@@ -1312,6 +1335,8 @@ def git_merge(p: dict, f: dict, destino: str) -> str:
                      "-m", f"merge: {rama} -> {destino} (cierre de feature del arnes)"], repo)
     if code != 0:
         git(["merge", "--abort"], repo)
+        if cambio_rama and rama_previa and rama_previa != "HEAD":
+            git(["checkout", rama_previa], repo)
         sys.exit(f"[!!] el merge de '{rama}' en '{destino}' fallo (abortado, nada quedo a medias):\n{out}\n"
                  "     Resolvelo a mano y volve a cerrar.")
 
@@ -1454,7 +1479,14 @@ def cmd_close(args) -> None:
                     or type(lv.get("fallos")) is not int or not lv.get("at")):
                 fallos.append("verify ausente, vacio o no registrado")
             elif lv["fallos"] != 0:
-                fallos.append(f"verify con {lv['fallos']} AC en rojo")
+                gr_f = lv.get("guardrails_fallos") if type(lv.get("guardrails_fallos")) is int else 0
+                ac_f = max(0, lv["fallos"] - gr_f)
+                if ac_f > 0 and gr_f > 0:
+                    fallos.append(f"verify con {ac_f} AC en rojo y {gr_f} bloqueo(s) de guardrails")
+                elif gr_f > 0:
+                    fallos.append(f"verify fallo por guardrails ({gr_f} bloqueo(s); AC en verde)")
+                else:
+                    fallos.append(f"verify con {lv['fallos']} AC en rojo")
             else:
                 # Un verify viejo, corrido cuando el spec tenia otros AC, no es
                 # un veredicto sobre el spec actual: 'N/N verde' puede venir de
@@ -1533,6 +1565,8 @@ def cmd_close(args) -> None:
         # cambios en manifiestos/lockfiles avisan para confirmar `stack.py auditar` (A06).
         import seguridad
         sec = seguridad.auditar_diff_feature(p, data, f)
+        for em in sec.get("errores_medicion") or []:
+            fallos.append(f"seguridad (no se pudo medir): {em}")
         for s in sec["secrets"]:
             fallos.append(
                 f"seguridad (OWASP A02): posible {s['rule']} en {s['file']}:{s['line']} "
@@ -1716,8 +1750,12 @@ def cmd_close(args) -> None:
                 for x in parte["fallos"]:
                     print(f"     - {x}")
             else:
-                if parte:
+                if parte and (parte.get("actualizadas") or not parte.get("omitidas")):
                     print("[ok] contexto refrescado")
+                elif parte:
+                    # Ninguna raiz cambio de HEAD ni vencio por edad: decir "refrescado"
+                    # seria afirmar un update que no corrio.
+                    print(f"[ok] contexto al dia: ninguna raiz cambio ({', '.join(parte['omitidas'])})")
             # cbm pendiente no es un fallo del cierre ni del grafo: el arnes lo
             # reintenta solo. Se dice aparte para que nadie improvise con el daemon.
             for linea in contexto.lineas_cbm_pendiente(

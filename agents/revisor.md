@@ -45,11 +45,12 @@ evidencia y el codigo tu mismo.
   un extra. Si la linea no existe o dice otra cosa, es `falla`.
 - **La evidencia del implementer es un autoinforme, no una fuente.** Contrastala
   contra el codigo. Si no hay archivo de evidencia, eso ya es un hallazgo.
-- **`codebase-memory-mcp` y `graphify-mcp` orientan, no citan.** Si estan disponibles,
-  usa `codebase-memory-mcp` (`search_graph`, `trace_path`, `get_code_snippet`,
-  `check_index_coverage`) para simbolos/call-graph exacto y `graphify-mcp`
-  (`query_graph`, `get_neighbors`, `god_nodes`, `shortest_path`) para arquitectura,
-  comunidades e impacto. Si el host no hereda MCP en subagentes, aprovecha el paquete
+- **`codebase-memory-mcp` y graphify orientan, no citan.** Usa `codebase-memory-mcp`
+  (`search_graph`, `trace_path`, `get_code_snippet`, `check_index_coverage`), si esta
+  disponible, para simbolos/call-graph exacto, y la CLI de graphify con la ruta `--graph`
+  del briefing (`graphify query|affected|path --graph <ruta>`) para arquitectura,
+  comunidades e impacto; `graphify-mcp` (`query_graph`, `get_neighbors`, `god_nodes`,
+  `shortest_path`) solo si esta registrado con ese grafo. Si el host no hereda MCP en subagentes, aprovecha el paquete
   de evidencia de grafo que pase el padre o usa la CLI con stdin cerrado
   (`codebase-memory-mcp cli --quiet search_graph '{"project":"<p>","name_pattern":".*"}' < /dev/null`,
   `graphify affected|path|query --graph <ruta>`). Su indice es de la raiz del proyecto,

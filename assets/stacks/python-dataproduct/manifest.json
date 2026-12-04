@@ -81,7 +81,8 @@
     "minimum_version": "3.11"
   },
   "runners": {
-    "test_command": "pytest -q"
+    "test_command": "pytest -q",
+    "skills_validator": "node scripts/validate-agent-skills.mjs"
   },
   "layout": {
     "codigo": [

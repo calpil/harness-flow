@@ -281,34 +281,36 @@ def activar_modo_aislado(activar: bool, *, base: Path | None = None) -> Path:
 def snippets_mcp(wrapper_path: Path | None = None) -> str:
     ruta = str((wrapper_path or Path(__file__).resolve()))
     py = sys.executable
+    py_j = json.dumps(py, ensure_ascii=False)
+    ruta_j = json.dumps(ruta, ensure_ascii=False)
     return f"""Configura el servidor MCP `codebase-memory-mcp` apuntando a este wrapper para
 aislar un daemon por proyecto (fuera de `/tmp`, sin choques entre proyectos):
 
 1. Claude Code (`~/.claude.json` -> `mcpServers`):
 {{
   "codebase-memory-mcp": {{
-    "command": "{py}",
-    "args": ["{ruta}"]
+    "command": {py_j},
+    "args": [{ruta_j}]
   }}
 }}
 
 2. AGY / Antigravity (`~/.gemini/config/mcp_config.json`) y Gemini CLI (`~/.gemini/settings.json`):
 {{
   "codebase-memory-mcp": {{
-    "command": "{py}",
-    "args": ["{ruta}"]
+    "command": {py_j},
+    "args": [{ruta_j}]
   }}
 }}
 
 3. Grok (`~/.grok/config.toml`) y OpenAI Codex (`~/.codex/config.toml`):
 [mcp_servers.codebase-memory-mcp]
-command = "{py}"
-args = ["{ruta}"]
+command = {py_j}
+args = [{ruta_j}]
 
 4. Hermes (`~/.hermes/config.yaml` -> `mcp_servers`):
 codebase-memory-mcp:
-  command: "{py}"
-  args: ["{ruta}"]
+  command: {py_j}
+  args: [{ruta_j}]
 
 Activa tambien el modo aislado para `contexto.py` (sincroniza CLI y MCP):
   {shlex.quote(py)} {shlex.quote(ruta)} --harness-activar

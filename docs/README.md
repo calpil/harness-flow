@@ -13,6 +13,7 @@ Bienvenido al directorio de documentación técnica y memorias de arquitectura d
 | [`principios-karpathy-ste100-harness-flow.md`](principios-karpathy-ste100-harness-flow.md) | Informe especializado sobre los **7 principios de Andrej Karpathy** y la norma aeroespacial **ASD-STE100** para comunicación de alta densidad y micro-reportes. | Implementers, Revisores y Diseñadores de Prompts |
 | [`diagnostico-normalizacion-de-stacks.md`](diagnostico-normalizacion-de-stacks.md) | **Diagnóstico de la normalización en dos proyectos reales** (ADR e Innova Real Estate, 2026-11-12): qué se midió, qué estaba mal en el arnés, qué se corrigió, qué queda por hacer en cada proyecto y cómo correr la suite con el toolchain de frontend. | Mantenedores del arnés y dueños de los proyectos |
 | [`explicacion-y-diagnostico.md`](explicacion-y-diagnostico.md) | **Diagnóstico de salud y auditoría estructural** del arnés: verificación de gates, postmerge medido, scripts neutralizados y telemetría de procesos CBM. | Mantenedores del arnés y Administradores de Infraestructura |
+| [`auditoria-harness-flow.md`](auditoria-harness-flow.md) | **Auditoría técnica profunda** (2026-11-22, sobre `98403d8`): 24 hallazgos verificados con reproducción determinista (falsos verdes, bypass de guardrails/OWASP, rollback, YAML, `evals`, `atlassian`, `entorno`, validadores de stacks) y plan de remediación en 3 olas. | Mantenedores del arnés e Ingenieros de Plataforma |
 
 ---
 

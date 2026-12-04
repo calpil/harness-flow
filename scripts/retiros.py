@@ -686,17 +686,17 @@ def verificar_frontend_historico(repo, base_sha, source_sha, target_sha, declara
 def sin_cita(texto, declarados) -> list[str]:
     """Bajas Go que el review sellado no nombra: el revisor no las vio.
 
-    Un test de primer nivel conserva su regla: su nombre como palabra en el texto.
-    Un SUBTEST exige `TestX/<segs>` o el id entero como palabra completa en una
-    linea que no sea del sello (la misma regla de linea que la cita frontend)."""
-    faltan, lineas = [], None
+    Un test de primer nivel conserva su regla: su nombre como palabra en el cuerpo
+    del review (sin contar el sello). Un SUBTEST exige `TestX/<segs>` o el id
+    entero como palabra completa en una linea que no sea del sello."""
+    lineas = [x for x in _sin_sello(texto or "").splitlines() if not SELLO.match(x)]
+    cuerpo = "\n".join(lineas)
+    faltan = []
     for p, t in sorted(declarados):
         if not partes(t)[1]:
-            if not re.search(rf"(?<![A-Za-z0-9_]){re.escape(t)}(?![A-Za-z0-9_])", texto):
+            if not re.search(rf"(?<![A-Za-z0-9_]){re.escape(t)}(?![A-Za-z0-9_])", cuerpo):
                 faltan.append(f"{p}::{t}")
             continue
-        if lineas is None:
-            lineas = [x for x in _sin_sello(texto or "").splitlines() if not SELLO.match(x)]
         if not any(_nombra(linea, t) or _nombra(linea, f"{p}::{t}") for linea in lineas):
             faltan.append(f"{p}::{t}")
     return faltan

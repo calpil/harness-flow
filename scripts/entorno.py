@@ -157,9 +157,15 @@ def _desde_launcher() -> Path | None:
         texto = Path(launcher).read_text(encoding="utf-8", errors="ignore")
     except OSError:
         return None
-    for m in re.finditer(r'(?P<q>["\']?)(?P<ruta>[^"\'\s]*?(?:pythonw\.exe|python\.exe|python3(?:\.\d+)?|python))(?P=q)(?=[\s"\']|$)',
-                         texto):
-        cand = Path(os.path.expandvars(m.group("ruta"))).expanduser()
+    # Soportar rutas con espacios entre comillas (p. ej. "C:\Program Files\Python312\python.exe")
+    # y rutas sin comillas ni espacios.
+    pat = (
+        r'(?P<q>["\'])(?P<ruta_q>[^"\'\r\n]+?(?:pythonw\.exe|python\.exe|python3(?:\.\d+)?|python))(?P=q)'
+        r'|(?P<ruta>[^"\'\s]+?(?:pythonw\.exe|python\.exe|python3(?:\.\d+)?|python))(?=[\s"\']|$)'
+    )
+    for m in re.finditer(pat, texto):
+        cruda = m.group("ruta_q") or m.group("ruta")
+        cand = Path(os.path.expandvars(cruda)).expanduser()
         if cand.is_absolute() and cand.exists():
             return cand
     return None
@@ -265,12 +271,16 @@ def main() -> int:
                 # Nunca se instala en un interprete que no sea el venv neutro:
                 # ni el python del sistema (host hermes lo resolvia global) ni el
                 # venv del proyecto del usuario, que quedaria contaminado.
-                if py.resolve() != _bin_python(venv_neutro()).resolve():
-                    venv = venv_neutro()
-                    r = subprocess.run([str(py), "-m", "venv", str(venv)], stdout=sys.stderr)
-                    if r.returncode != 0:
-                        return r.returncode
-                    py = _bin_python(venv)
+                # Comparar sin resolver el symlink final del binario: en POSIX
+                # venv/bin/python suele ser un symlink al interprete base.
+                venv = venv_neutro()
+                py_neutro = _bin_python(venv)
+                if py.parent.resolve() != py_neutro.parent.resolve():
+                    if not py_neutro.is_file():
+                        r = subprocess.run([str(py), "-m", "venv", str(venv)], stdout=sys.stderr)
+                        if r.returncode != 0:
+                            return r.returncode
+                    py = py_neutro
                 r = subprocess.run([str(py), "-m", "pip", "install", "psycopg[binary]"], stdout=sys.stderr)
                 if r.returncode != 0:
                     return r.returncode

@@ -16,7 +16,7 @@ Inspeccionar archivos pertinentes antes de modificar (y parar al tener evidencia
 - `config/configuration.contract.yaml`
 - `src/server/config/server-config.ts`
 - `src/shared/config/`
-- `scripts/bootstrap-local.mjs`
+- `scripts/bootstrap-local.mjs` (script del repo del producto, el stack no lo instala: si falta, mira qué ejecuta `npm run bootstrap:local`)
 
 - `AGENTS.md` y `docs/ai/ARCHITECTURE_RULES.md` para invariantes; verificar exports y contratos externos en vez de suponerlos.
 

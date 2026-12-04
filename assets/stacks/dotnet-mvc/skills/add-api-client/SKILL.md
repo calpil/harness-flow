@@ -1,6 +1,6 @@
 ---
 name: add-api-client
-description: Agrega una llamada a la API REST o un cliente HTTP tipado nuevo al portal .NET MVC: interfaz, contrato, traducción de Problem Details, registro y pruebas con handler de prueba.
+description: "Agrega una llamada a la API REST o un cliente HTTP tipado nuevo al portal .NET MVC: interfaz, contrato, traducción de Problem Details, registro y pruebas con handler de prueba."
 ---
 
 # Add API Client — CALPIL .NET MVC

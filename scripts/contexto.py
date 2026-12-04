@@ -62,6 +62,75 @@ def _edad_raiz_h(g: Path) -> float | None:
     return (time.time() - mtime) / 3600
 
 
+# La edad sola no dice si el grafo corresponde al codigo: un cierre integra una
+# feature y el grafo, con menos de `max_horas`, seguia "fresco" sin ella. El sello
+# guarda ademas el HEAD de cada repo que el grafo cubre; si alguno cambio, la raiz
+# esta vencida aunque sea de hace cinco minutos.
+_PREFIJO_HUELLA = "head "
+_NO_SON_REPOS = ("docs", "harness", "node_modules", "graphify-out")
+
+
+def _git_lee(carpeta: Path, *args: str) -> str | None:
+    """Una lectura de git, corta y sin efectos. No pasa por `_run`: esa es la via de
+    los comandos del refresco (graphify, hub, vault), y medir el HEAD no es refrescar."""
+    try:
+        r = subprocess.run(["git", "-C", str(carpeta), *args], stdin=subprocess.DEVNULL,
+                           capture_output=True, text=True, timeout=20)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return r.stdout.strip() if r.returncode == 0 else None
+
+
+def _huella_raiz(raiz: Path) -> str | None:
+    """HEAD de la raiz y de sus repos hijos, en una linea. None si ninguno es un repo git.
+
+    Una raiz puede ser un repo (el front) o una carpeta con un repo por servicio:
+    el grafo de esa carpeta cubre a todos. Los worktrees no cuentan: son trabajo
+    en curso de otro repo.
+    """
+    raiz = Path(raiz)
+    # La raiz cuenta si esta dentro de un repo (ella misma, o una carpeta de un monorepo).
+    candidatos = [raiz] if _git_lee(raiz, "rev-parse", "--is-inside-work-tree") == "true" else []
+    try:
+        hijos = sorted(raiz.iterdir())
+    except OSError:
+        hijos = []
+    for d in hijos:
+        if (d.is_dir() and not d.is_symlink() and not d.name.startswith(".")
+                and not d.name.endswith("-wt") and d.name not in _NO_SON_REPOS and _es_clon(d)):
+            candidatos.append(d)
+    partes = []
+    for d in candidatos:
+        head = _git_lee(d, "rev-parse", "HEAD")
+        if head:
+            partes.append(f"{'.' if d == raiz else d.name}={head}")
+    return ";".join(partes) or None
+
+
+def _huella_sellada(g: Path) -> str | None:
+    """La huella que dejo el ultimo refresco correcto; None si el sello no la trae."""
+    try:
+        lineas = (g.parent / SELLO_VERIFICADO).read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return None
+    for linea in lineas:
+        if linea.startswith(_PREFIJO_HUELLA):
+            return linea[len(_PREFIJO_HUELLA):].strip() or None
+    return None
+
+
+def _codigo_cambio(g: Path, raiz: Path) -> bool:
+    """True si el grafo existe y algun repo de la raiz ya no esta en el HEAD con que se refresco.
+
+    Sin git no hay huella y manda la edad. Un grafo sin huella sellada (hecho antes
+    de este control, o a mano) no prueba a que codigo corresponde: cuenta como cambio.
+    """
+    if not g.exists():
+        return False
+    actual = _huella_raiz(raiz)
+    return bool(actual) and actual != _huella_sellada(g)
+
+
 def _vault_vencido(p: dict) -> bool:
     """El vault sale del backlog y de spec/tests/evidencia/review/verify/PRD/SDD, no del grafo.
 
@@ -166,9 +235,10 @@ def estado_contexto(p: dict) -> dict:
             "nombre": r["nombre"], "path": str(r["path"]),
             "graph": str(g), "existe": g.exists(), "edad_h": _edad_raiz_h(g),
             "declarada": r.get("declarada", True),
+            "cambio": _codigo_cambio(g, Path(r["path"])),
         })
     vencidas = [r["nombre"] for r in out["raices"]
-                if not r["existe"] or (r["edad_h"] or 0) > out["max_horas"]]
+                if not r["existe"] or (r["edad_h"] or 0) > out["max_horas"] or r["cambio"]]
     if not out["combinado"]["existe"] and len(out["raices"]) > 1:
         vencidas.append("(combinado)")
     elif out["combinado"]["existe"] and len(out["raices"]) > 1:
@@ -181,6 +251,51 @@ def estado_contexto(p: dict) -> dict:
     out["vencidas"] = sorted(set(vencidas))
     out["fresco"] = not out["vencidas"]
     return out
+
+
+def _graphify_mcp_registrado(p: dict) -> bool | None:
+    """True/False si la configuracion MCP de este host nombra a graphify; None si no se puede saber.
+
+    El registro es opcional (las consultas van por la CLI con `--graph`), pero los
+    comandos lo ofrecen: si el binario esta y el host no lo tiene, se dice una vez
+    en vez de dejar que el agente busque tools que no existen.
+    """
+    host = _host()
+    casa = Path.home()
+    if host == "claude":
+        servidores: dict = {}
+        for ruta, del_proyecto in ((casa / ".claude.json", False), (p["root"] / ".mcp.json", True)):
+            try:
+                datos = json.loads(ruta.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            if not isinstance(datos, dict):
+                continue
+            servidores.update(datos.get("mcpServers") or {})
+            if not del_proyecto:
+                propio = (datos.get("projects") or {}).get(str(p["root"])) or {}
+                servidores.update(propio.get("mcpServers") or {})
+        return any("graphify" in json.dumps([k, v]).lower() for k, v in servidores.items())
+    archivo = {"codex": casa / ".codex" / "config.toml", "hermes": casa / ".hermes" / "config.yaml",
+               "grok": casa / ".grok" / "config.toml"}.get(host)
+    if archivo is None:
+        return None
+    try:
+        return "graphify" in archivo.read_text(encoding="utf-8", errors="ignore").lower()
+    except OSError:
+        return False
+
+
+def lineas_graphify_mcp(p: dict, e: dict, grafo: Path) -> list[str]:
+    """Una linea si graphify-mcp esta instalado y este host no lo tiene registrado.
+
+    Solo lo piden `estado.py` y `contexto.py estado`: leer la configuracion del host
+    no entra en `estado_contexto`, que el brief llama en cada feature.
+    """
+    if not e.get("graphify_mcp") or _graphify_mcp_registrado(p) is not False:
+        return []
+    return [f"[i] graphify-mcp esta instalado pero no registrado en este host: las consultas van por la CLI "
+            f"(graphify query|affected|path --graph {grafo}). Registro opcional: references/contexto.md"]
 
 
 def _estado_vault(e: dict) -> str:
@@ -200,7 +315,9 @@ def cmd_estado(args) -> None:
         print("   [!] graphify no esta en el PATH: el grafo no se puede refrescar aqui.")
     for r in e["raices"]:
         edad = "ausente" if not r["existe"] else f"{r['edad_h']:.1f}h"
-        marca = "" if r["existe"] and r["edad_h"] <= e["max_horas"] else "  <- vencido"
+        marca = ("" if r["existe"] and r["edad_h"] <= e["max_horas"] and not r["cambio"]
+                 else "  <- vencido (el codigo cambio desde el ultimo refresco)" if r["existe"] and r["cambio"]
+                 else "  <- vencido")
         origen = "" if r["declarada"] else "  (raiz del arnes, no declarada)"
         print(f"   grafo[{r['nombre']}]: {edad}{marca}{origen}")
     c = e["combinado"]
@@ -216,9 +333,13 @@ def cmd_estado(args) -> None:
               "       corre: contexto.py init-grafos")
     for aviso in e.get("grafo_avisos") or []:
         print(f"   [!] grafo con problemas: {aviso}")
+    for linea in lineas_graphify_mcp(p, e, graph_path(p)):
+        print("   " + linea)
     for linea in lineas_cbm_pendiente(e["cbm_pendientes"], e["cbm_daemon_sin_socket"],
                                       e.get("cbm_daemon_sin_identidad")):
         print("  " + linea)
+    for linea in lineas_cbm_sin_indexar(p):
+        print("   " + linea)
     if e["fresco"]:
         print("   [ok] contexto fresco")
     else:
@@ -247,7 +368,7 @@ def _desactivado() -> bool:
     graphify sobre el arbol real, que en un test es carisimo y ajeno a lo que
     se esta probando. No cambia el veredicto de ningun gate.
     """
-    return os.environ.get("HARNESS_SIN_CONTEXTO", "").strip() not in ("", "0", "false")
+    return os.environ.get("HARNESS_SIN_CONTEXTO", "").strip().lower() not in ("", "0", "false", "no", "off")
 
 
 def _nodos_en_worktrees(nodos: list) -> int:
@@ -330,7 +451,7 @@ def _nodos_en_node_modules(nodos: list) -> int:
 
 def _cbm_desactivado() -> bool:
     """HARNESS_SIN_CBM=1 apaga solo el indexado de codebase-memory-mcp."""
-    return os.environ.get("HARNESS_SIN_CBM", "").strip() not in ("", "0", "false")
+    return os.environ.get("HARNESS_SIN_CBM", "").strip().lower() not in ("", "0", "false", "no", "off")
 
 
 def _cbm_aislado_activo(p: dict | None = None) -> bool:
@@ -715,6 +836,90 @@ def _lineas_diagnostico(pendientes: dict) -> list[str]:
     return []
 
 
+def _cbm_unidades(p: dict) -> list[dict]:
+    """Lo que cbm indexa: UN repo por proyecto. [{nombre, path}].
+
+    Una raiz declarada puede ser un repo (el front) o una carpeta con un repo por
+    servicio. cbm exige probar la rama, y una carpeta no tiene: antes se omitia
+    entera ("no es un repo git") y el backend no se reindexaba nunca. Ahora cada
+    repo hijo es su propia unidad, con su guarda de rama y su sello por HEAD.
+    """
+    unidades: list[dict] = []
+    vistas: set[str] = set()
+
+    def agregar(nombre: str, ruta: Path) -> None:
+        if str(ruta) not in vistas:
+            vistas.add(str(ruta))
+            unidades.append({"nombre": nombre, "path": ruta})
+
+    for r in raices_grafo(p):
+        raiz = Path(r["path"])
+        hijos = []
+        if not (raiz / ".git").exists():
+            try:
+                hijos = [d for d in sorted(raiz.iterdir())
+                         if d.is_dir() and not d.is_symlink() and not d.name.startswith(".")
+                         and not d.name.endswith("-wt") and d.name not in _NO_SON_REPOS and _es_clon(d)]
+            except OSError:
+                hijos = []
+        if hijos:
+            for d in hijos:
+                agregar(d.name, d)
+        else:
+            agregar(r["nombre"], raiz)   # un repo, o una carpeta sin repos: lo dira la guarda de rama
+    return unidades
+
+
+def _cbm_proyecto_de(salida: str) -> str | None:
+    """El nombre de proyecto que cbm le dio a lo indexado: es el parametro `project` de sus tools."""
+    try:
+        valor = json.loads(salida).get("project")
+    except (ValueError, AttributeError):
+        hallado = re.search(r'"project"\s*:\s*"([^"]+)"', salida or "")
+        valor = hallado.group(1) if hallado else None
+    return valor if isinstance(valor, str) and valor else None
+
+
+def lineas_cbm_sin_indexar(p: dict) -> list[str]:
+    """Lo que cbm no tiene y por que, medido ahora. Vacio si cbm esta apagado o no instalado.
+
+    Una raiz que cbm no indexa quedaba en una linea del refresco y en ningun otro
+    lado: el agente consultaba un indice de hace meses, o ninguno, sin saberlo.
+    """
+    if _cbm_desactivado() or not shutil.which("codebase-memory-mcp"):
+        return []
+    permitidas = tuple(grafos_config(p).get("ramas_indexables") or RAMAS_CBM)
+    indexado = _cbm_estado(p)["indexado"]
+    lineas, nunca = [], []
+    for u in _cbm_unidades(p):
+        ok, motivo = _rama_indexable(Path(u["path"]), permitidas)
+        if not ok:
+            lineas.append(f"[i] codebase-memory no indexa {u['nombre']}: {motivo}")
+        elif str(u["path"]) not in indexado:
+            nunca.append(u["nombre"])
+    if nunca:
+        lineas.append(f"[i] codebase-memory aun no indexo {', '.join(nunca)}: lo hace el proximo "
+                      "refresco o cierre (o ahora: contexto.py cbm)")
+    return lineas
+
+
+def lineas_cbm_proyectos(p: dict, micros: list[str]) -> list[str]:
+    """El `project` de cbm de cada repo de la feature, para que el agente no lo adivine."""
+    indexado = _cbm_estado(p)["indexado"]
+    nombres = {m.split("/")[-1] for m in micros}
+    raiz = str(p["root"].resolve())
+    todos = [(s.get("nombre") or Path(clave).name, s["project"], clave)
+             for clave, s in indexado.items() if isinstance(s, dict) and s.get("project")]
+    propios = [x for x in todos if x[0] in nombres or Path(x[2]).name in nombres
+               or str(Path(x[2]).resolve()) == raiz]
+    filas = propios if nombres and propios else todos
+    if not filas:
+        return []
+    return ["  proyectos de codebase-memory (parametro `project` de sus tools): "
+            + "; ".join(f"{n} = {proy}" for n, proy, _ in filas[:8])
+            + (f" (+{len(filas) - 8})" if len(filas) > 8 else "")]
+
+
 def cbm_indexar(p: dict, parte: dict, verboso: bool, *, forzar=False,
                 intentos: int | None = None, respetar_enfriamiento=False) -> None:
     """Indexa (o reindexa) cada raiz declarada en codebase-memory-mcp.
@@ -745,8 +950,11 @@ def cbm_indexar(p: dict, parte: dict, verboso: bool, *, forzar=False,
     intentos = intentos or int(_env_num("HARNESS_CBM_INTENTOS", CBM_INTENTOS))
     permitidas = tuple(grafos_config(p).get("ramas_indexables") or RAMAS_CBM)
     estado = _cbm_estado(p)
-    raices = raices_grafo(p)
+    raices = _cbm_unidades(p)
     claves = {str(Path(r["path"])) for r in raices}
+    # Un sello "al dia" vale contra el daemon donde se indexo: al pasar al modo aislado
+    # el cache del proyecto arranca vacio, y sin esto se seguia dando por indexado.
+    aislado = bool(_cbm_aislado_activo(p))
     for k in [k for k in estado["pendientes"] if k not in claves]:
         del estado["pendientes"][k]  # raiz que ya no se declara
 
@@ -762,7 +970,8 @@ def cbm_indexar(p: dict, parte: dict, verboso: bool, *, forzar=False,
             continue
         huella = _cbm_huella(raiz)
         sello = estado["indexado"].get(clave) or {}
-        if not forzar and huella and huella[1] and sello.get("head") == huella[0]:
+        if (not forzar and huella and huella[1] and sello.get("head") == huella[0]
+                and bool(sello.get("aislado")) == aislado):
             cbm["al_dia"].append(nombre)
             estado["pendientes"].pop(clave, None)
             if verboso:
@@ -823,7 +1032,9 @@ def cbm_indexar(p: dict, parte: dict, verboso: bool, *, forzar=False,
                 estable = bool(huella and huella[1] and _cbm_huella(raiz) == huella)
                 estado["indexado"][clave] = {
                     "nombre": nombre, "at": now_iso(),
-                    "head": huella[0] if estable else None}
+                    "head": huella[0] if estable else None,
+                    "project": _cbm_proyecto_de(salida) or (estado["indexado"].get(clave) or {}).get("project"),
+                    "aislado": aislado}
                 resultado = "completo (primera vez)" if nueva else "incremental"
             elif clase == "transitorio":
                 if diag is None:
@@ -925,10 +1136,11 @@ def refrescar(p: dict, *, forzar=False, max_horas=None, con_vault=True,
     subrepos = e.get("subrepos_sin_grafos") or []
     for r in e["raices"]:
         raiz = Path(r["path"])
-        vencido = forzar or not r["existe"] or (r["edad_h"] or 0) > tope
+        vencido = forzar or not r["existe"] or (r["edad_h"] or 0) > tope or r.get("cambio")
         if not vencido:
             parte["omitidas"].append(r["nombre"])
             continue
+        huella = _huella_raiz(raiz)   # antes de correr: es el codigo que graphify va a leer
         sub = "update" if r["existe"] else "extract"
         cmd = ["graphify", sub, str(raiz)] + (["--code-only"] if sub == "extract" else [])
         code, out = _run(cmd, raiz)
@@ -948,7 +1160,7 @@ def refrescar(p: dict, *, forzar=False, max_horas=None, con_vault=True,
             parte["actualizadas"].append(r["nombre"])
             # Verificado al dia aunque graphify no haya reescrito nada.
             (Path(r["graph"]).parent / SELLO_VERIFICADO).write_text(
-                now_iso() + "\n", encoding="utf-8")
+                now_iso() + "\n" + (f"{_PREFIJO_HUELLA}{huella}\n" if huella else ""), encoding="utf-8")
         if verboso:
             print(f"   graphify {sub} {r['nombre']}: {'ok' if ok else 'FALLO'}")
 
@@ -1191,7 +1403,12 @@ def _servicio_de(src: str) -> str | None:
     return m.group(1) if m else None
 
 
-_PREFIJOS_RUIDO_SUPERFICIE = ("docs/vault/", ".claude/", ".agents/", ".gemini/", ".grok/")
+# Lo que el arnes genera o instala no es codigo del producto: el vault, la normativa
+# de cada host y los validadores. Vale a cualquier profundidad: en una raiz con un
+# repo por servicio la ruta es `ms-x/.claude/skills/...`, no `.claude/...`.
+_RUIDO_SUPERFICIE = re.compile(
+    r"(^|/)(docs/vault|\.claude|\.agents|\.gemini|\.grok)/"
+    r"|(^|/)scripts/(check-architecture\.(py|mjs)|validate-agent-skills\.mjs)$")
 
 
 def superficie(graph: dict, micros: list[str], tope=12, *,
@@ -1224,9 +1441,15 @@ def superficie(graph: dict, micros: list[str], tope=12, *,
                 return True
         return False
 
+    def _quitar_prefijo_rel(valor: Any) -> str:
+        ruta = str(valor or "").replace("\\", "/")
+        while ruta.startswith("./"):
+            ruta = ruta[2:]
+        return ruta.lstrip("/")
+
     def archivo_de(n: dict) -> str:
-        ruta = str(n.get("source_file") or "").replace("\\", "/").lstrip("./")
-        if not ruta or ruta.startswith(_PREFIJOS_RUIDO_SUPERFICIE):
+        ruta = _quitar_prefijo_rel(n.get("source_file"))
+        if not ruta or _RUIDO_SUPERFICIE.search(ruta):
             return ""
         repo = _repo_canonico(n)
         if repo and not ruta.startswith(repo + "/") and repo not in ruta.split("/")[:2]:
@@ -1234,8 +1457,8 @@ def superficie(graph: dict, micros: list[str], tope=12, *,
         return ruta
 
     def ambito_de(n: dict) -> str | None:
-        ruta = str(n.get("source_file") or "").replace("\\", "/").lstrip("./")
-        if not ruta or ruta.startswith(_PREFIJOS_RUIDO_SUPERFICIE):
+        ruta = _quitar_prefijo_rel(n.get("source_file"))
+        if not ruta or _RUIDO_SUPERFICIE.search(ruta):
             return None
         crudo = str(n.get("repo") or "").strip()
         repo = _repo_canonico(n)
@@ -1390,7 +1613,7 @@ def _docs_humanos(p: dict) -> list[Path]:
                    and (rel != ("vault",) or d == "notas")]
         if rel == ("vault",):
             continue
-        out += [Path(raiz) / a for a in archivos if a.endswith(".md")]
+        out += [Path(raiz) / a for a in archivos if a.endswith(".md") and (Path(raiz) / a).is_file()]
     return out
 
 
@@ -1398,6 +1621,13 @@ def _menciona(texto: str, nombres: list[str]) -> bool:
     # Con borde: 'admin' no debe enganchar 'administrador' ni 'front-admin'.
     return any(re.search(rf"(?<![\w-]){re.escape(n)}(?![\w-])", texto)
                for n in nombres)
+
+
+def _mtime_seguro(q: Path) -> float:
+    try:
+        return q.stat().st_mtime
+    except OSError:
+        return 0.0
 
 
 def _relacionados(p: dict, data: dict, f: dict, micros: list[str],
@@ -1414,7 +1644,7 @@ def _relacionados(p: dict, data: dict, f: dict, micros: list[str],
     fid = str(f["id"])
     tok = re.compile(rf"(?:^|[-_]){re.escape(fid)}(?:[-_]|$)")
     propios = {spec_path(p, f).resolve(), impl_path(p, f).resolve()}  # ya en el pie
-    docs = sorted(_docs_humanos(p), key=lambda q: -q.stat().st_mtime)
+    docs = sorted(_docs_humanos(p), key=lambda q: -_mtime_seguro(q))
 
     def rel(q: Path) -> str:
         return q.relative_to(p["root"]).as_posix()
@@ -1702,7 +1932,9 @@ def _lineas_skills(repos_del_stack: list[Path], sid: str, skills: list[str]) -> 
     """
     if not skills:
         return []
+    import stack
     grupos: dict[tuple[str, str], list[str]] = {}
+    con_anexos: set[tuple[str, str]] = set()
     sin_archivo: list[str] = []
     for nombre in skills:
         ruta, origen = _skill_md(repos_del_stack, sid, nombre)
@@ -1710,8 +1942,10 @@ def _lineas_skills(repos_del_stack: list[Path], sid: str, skills: list[str]) -> 
             sin_archivo.append(nombre)
             continue
         desc = _descripcion_skill(ruta)
-        grupos.setdefault((str(ruta.parent.parent), origen), []).append(
-            f"  - {nombre}: {desc}" if desc else f"  - {nombre}")
+        grupo = (str(ruta.parent.parent), origen)
+        grupos.setdefault(grupo, []).append(f"  - {nombre}: {desc}" if desc else f"  - {nombre}")
+        if stack.anexos_skill(ruta):
+            con_anexos.add(grupo)
     import normas
     L = [f"--- SKILLS DEL STACK {sid} ({len(skills)}): antes de una tarea que una de ellas cubre, "
          "ABRE su SKILL.md y siguela"]
@@ -1721,6 +1955,10 @@ def _lineas_skills(repos_del_stack: list[Path], sid: str, skills: list[str]) -> 
         # tener permiso para abrir un archivo fuera del proyecto.
         repo = ["--repo", str(Path(base).parent.parent)] if origen != "plantilla de harness-flow" else []
         L.append("    para leer una: " + normas.comando("stack.py", "skill", "<nombre>", "--stack", sid, *repo))
+        if (base, origen) in con_anexos:
+            # Varias skills enlazan un playbook o una matriz ("leer al ejecutar"): se leen igual.
+            L.append("    sus anexos (references/, examples/): el mismo comando con --archivo <ruta>; "
+                     "la salida de la skill los lista")
         L += filas
     if sin_archivo:
         L.append(f"  [!] sin SKILL.md localizable: {', '.join(sin_archivo)}")
@@ -2063,8 +2301,9 @@ def cmd_brief(args) -> None:
         L.append(f"  [!] multi-repo sin harness/grafos.json ({', '.join(e['subrepos_sin_grafos'][:5])}): "
                  "contexto.py init-grafos")
     L.append(f"  consulta estructural: codebase-memory-mcp (search_graph, trace_path, get_code_snippet, "
-             f"check_index_coverage) | graphify-mcp (query_graph, get_neighbors, god_nodes, shortest_path) "
-             f"o CLI `graphify query|affected|path --graph {gp}`")
+             f"check_index_coverage) | graphify por CLI: `graphify query|affected|path|explain --graph {gp}` "
+             f"(graphify-mcp solo si esta registrado con ese grafo)")
+    L += lineas_cbm_proyectos(p, micros)
 
     lec = _lecciones(data)
     if lec:

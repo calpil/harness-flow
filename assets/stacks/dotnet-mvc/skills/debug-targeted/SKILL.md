@@ -1,6 +1,6 @@
 ---
 name: debug-targeted
-description: Diagnostica y corrige un bug del portal .NET MVC con el mínimo cambio: reproducir, ubicar si es vista, controller, cliente o API, prueba de regresión que falla y corrección.
+description: "Diagnostica y corrige un bug del portal .NET MVC con el mínimo cambio: reproducir, ubicar si es vista, controller, cliente o API, prueba de regresión que falla y corrección."
 ---
 
 # Debug Targeted — CALPIL .NET MVC

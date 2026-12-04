@@ -1,6 +1,6 @@
 ---
 name: add-api-endpoint
-description: Diseña e implementa un endpoint REST versionado en la API .NET layered: DTOs validados, controller delgado, lógica en el service, Problem Details y pruebas HTTP.
+description: "Diseña e implementa un endpoint REST versionado en la API .NET layered: DTOs validados, controller delgado, lógica en el service, Problem Details y pruebas HTTP."
 ---
 
 # Add API Endpoint — CALPIL .NET Layered

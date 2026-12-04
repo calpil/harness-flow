@@ -1,6 +1,6 @@
 ---
 name: debug-targeted
-description: Diagnostica y corrige un bug de la API .NET layered con el mínimo cambio: reproducir, escribir la prueba de regresión que falla, corregir la causa y validar.
+description: "Diagnostica y corrige un bug de la API .NET layered con el mínimo cambio: reproducir, escribir la prueba de regresión que falla, corregir la causa y validar."
 ---
 
 # Debug Targeted — CALPIL .NET Layered

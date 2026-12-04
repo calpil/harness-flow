@@ -7,7 +7,20 @@ description: Implement a scoped business capability in this CALPIL NestJS backen
 
 Follow `AGENTS.md`. Build the smallest complete vertical slice that satisfies the requested business behavior.
 
-## Workflow
+## Objetivo y activación
+
+Use when a request asks for a new business capability or for extending an existing one end to end. Build the smallest complete vertical slice; for a change limited to one boundary use the specific skill (`add-api-endpoint`, `add-persistence`, `add-auth-authorization`).
+
+## Inspección obligatoria
+
+Before creating structure, inspect:
+
+- `AGENTS.md` and the stack rules;
+- the closest analogous capability and how its layers are laid out;
+- the Nest module that will wire the capability;
+- existing ports and shared platform code that can be reused instead of duplicated.
+
+## Procedimiento ejecutable
 
 1. Identify the owning business capability and inspect the closest analogous feature before creating structure.
 2. Write down the behavior, inputs, outputs, business rules, errors and external dependencies implied by the request.
@@ -23,7 +36,21 @@ Follow `AGENTS.md`. Build the smallest complete vertical slice that satisfies th
 6. Add tests at every changed behavior boundary, using `write-tests` guidance.
 7. Run focused validation, including `npm run architecture` whenever the change touches dependencies, modules, ports, adapters, persistence, controllers or capability structure; then broaden only if multiple boundaries changed.
 
-## Design rules
+## Patrón de implementación
+
+```text
+adapter/in  ->  application (ports/in, services, ports/out)  ->  domain
+adapter/out implements application/ports/out
+Nest module = composition root
+```
+
+### Error handling
+
+Define errors where the rule is owned. Domain invariant errors belong in domain; application coordination/not-found errors may belong in application/domain depending on the established pattern. Transport adapters map those errors to the shared Problem Details contract; they do not invent alternate envelopes.
+
+## Decisiones y anti-patrones
+
+### Design rules
 
 - Dependency direction is non-negotiable: `adapter/in -> application -> domain`; outbound adapters implement `application/ports/out`. Application/domain never import adapters.
 - Nest module wiring is the composition root. It may know concrete adapters; the use case must depend on port tokens/contracts rather than concrete repositories/SDK clients.
@@ -36,10 +63,16 @@ Follow `AGENTS.md`. Build the smallest complete vertical slice that satisfies th
 - Keep public contracts stable unless changing them is part of the request.
 - Do not introduce generic `common`, `helpers` or `utils` abstractions without a clear owner and repeated need.
 
-## Error handling
-
-Define errors where the rule is owned. Domain invariant errors belong in domain; application coordination/not-found errors may belong in application/domain depending on the established pattern. Transport adapters map those errors to the shared Problem Details contract; they do not invent alternate envelopes.
-
-## Definition of done
+## Verificación / Definition of Done
 
 The feature is complete when the requested behavior works end-to-end through the required boundaries, tests prove success and meaningful negative paths, module wiring is explicit, no framework/persistence concern leaked inward, and focused validation is green.
+
+## Contrato de entrega del agente
+
+The agent's final message must report:
+
+1. Capability implemented and the layers it actually needed.
+2. Inbound and outbound ports added or reused, and where they are wired.
+3. Files changed, grouped by layer (`domain`, `application`, `adapter/in`, `adapter/out`, module wiring).
+4. Commands actually run and their result, including `npm run architecture` when the change is architecture-relevant.
+5. Checks that could not be run, with the exact command or environment needed to complete them.

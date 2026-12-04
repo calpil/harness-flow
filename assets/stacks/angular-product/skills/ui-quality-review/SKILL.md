@@ -1,6 +1,6 @@
 ---
 name: ui-quality-review
-description: Revisar UX de portal Angular con Design System: estados, navegación, formularios, listados y responsive. Úsala en pantallas nuevas y antes de merges de UI.
+description: "Revisar UX de portal Angular con Design System: estados, navegación, formularios, listados y responsive. Úsala en pantallas nuevas y antes de merges de UI."
 ---
 
 # Ui Quality Review — CALPIL Angular Golden Path

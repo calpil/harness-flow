@@ -64,11 +64,15 @@ def main() -> None:
         print(f"[ok] {hist}")
 
     if a.atlassian_site or a.jira_project or a.confluence_space:
-        (h / "atlassian.json").write_text(json.dumps({
-            "site": a.atlassian_site, "jira_project": a.jira_project,
-            "confluence_space": a.confluence_space, "issue_type": a.jira_issue_type,
-        }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        print(f"[ok] {h/'atlassian.json'} (sin credenciales, versionable)")
+        atl = h / "atlassian.json"
+        if not atl.exists():
+            atl.write_text(json.dumps({
+                "site": a.atlassian_site, "jira_project": a.jira_project,
+                "confluence_space": a.confluence_space, "issue_type": a.jira_issue_type,
+            }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            print(f"[ok] {atl} (sin credenciales, versionable)")
+        else:
+            print(f"[i]  {atl} ya existe, no se sobreescribe (usa atlassian.py bind para cambiarlo)")
 
     gi = root / ".gitignore"
     prev = gi.read_text(encoding="utf-8") if gi.exists() else ""

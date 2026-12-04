@@ -51,9 +51,11 @@ def check_springboot_architecture(root_dir: Path) -> tuple[list[str], list[str]]
         warnings.append("Composition Root no canónico: no se encontró clase anotada con @SpringBootApplication en src/main/java/")
 
     # 2. Domain purity & Application isolation
-    for jf in root_dir.glob("src/**/*.java"):
-        if "target" in jf.parts:
-            continue
+    all_java = [jf for jf in root_dir.glob("src/**/*.java") if "target" not in jf.parts and "build" not in jf.parts]
+    if not all_java:
+        warnings.append("No se encontraron archivos .java bajo src/: pureza de dominio y aislamiento NO se midieron.")
+
+    for jf in all_java:
         rel = jf.relative_to(root_dir)
         parts_lower = [p.lower() for p in rel.parts]
         is_test = "test" in parts_lower or jf.name.endswith("Test.java")
@@ -78,7 +80,8 @@ def check_springboot_architecture(root_dir: Path) -> tuple[list[str], list[str]]
         # Regla: Application aislado de adaptadores
         if "application" in parts_lower and not is_test:
             for imp in imports:
-                if "adapter" in imp.lower() and not imp.endswith(".ports.."):
+                imp_l = imp.lower()
+                if "adapter" in imp_l and ".port." not in imp_l and ".ports." not in imp_l:
                     errors.append(f"{rel}: Application no debe importar adaptadores concretos ('{imp}')")
 
         # Regla: Tests deterministas
@@ -94,6 +97,10 @@ def main() -> int:
     args = parser.parse_args()
 
     repo = Path(args.repo).resolve()
+    if not repo.is_dir():
+        print(f"[X] Fallo normativo: directorio de repositorio inexistente: {repo}", file=sys.stderr)
+        return 2
+
     errors, warnings = check_springboot_architecture(repo)
 
     if warnings:
@@ -106,6 +113,10 @@ def main() -> int:
         for e in errors:
             print(f"  - {e}")
         return 1
+
+    if any("NO se midieron" in w for w in warnings):
+        print("[WARN] Arquitectura Spring Boot sin archivos .java bajo src/: límites hexagonales NO se midieron.")
+        return 0
 
     print("[OK] Arquitectura hexagonal Spring Boot validada: Dominio puro, Application aislada y Tests deterministas.")
     return 0

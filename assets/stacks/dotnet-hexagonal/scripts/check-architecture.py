@@ -202,6 +202,9 @@ def main() -> int:
     args = parser.parse_args()
 
     repo = Path(args.repo).resolve()
+    if not repo.is_dir():
+        print(f"[X] Fallo normativo: directorio de repositorio inexistente: {repo}", file=sys.stderr)
+        return 2
     errors, warnings = check_dotnet_architecture(repo)
 
     if warnings:

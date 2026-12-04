@@ -7,12 +7,14 @@ description: "Upgrade Maven pom.xml and dependency/plugin versions to the latest
 
 > Skill compatible con todos los agentes (Claude Code, OpenAI Codex, Gemini CLI, Antigravity, Hermes, Grok, Kimi). Rutas: `.agents/skills/maven-upgrade/` o `.claude/skills/maven-upgrade/`. Cada conclusión exige evidencia: no completar casillas con suposiciones.
 
-## Cuándo activar y no activar
+## Objetivo y activación
 
 **Activar** cuando el usuario pide trabajo de maven upgrade / compatibility and security o una historia/cambio que involucra esa superficie.
 **No activar** para solicitudes ajenas al alcance; no modificar dependencias, seguridad ni documentación no relacionada para inflar el diff.
 
-## Contrato de entrada (descubrir antes de tocar código)
+## Inspección obligatoria
+
+### Contrato de entrada (descubrir antes de tocar código)
 
 1. `pom.xml` actual, Maven wrapper y versión JDK.
 2. Repositorio de artefactos accesible, restricciones de licencia y política interna.
@@ -20,14 +22,14 @@ description: "Upgrade Maven pom.xml and dependency/plugin versions to the latest
 
 Si falta una definición no bloqueante, continuar con supuesto explícito conservador y anotarlo; **nunca asumir aprobaciones, identidades o riesgo de producción**. Si falta requisito esencial de seguridad/integridad, dejarlo como bloqueo y no declarar listo.
 
-## Preflight obligatorio
+### Preflight
 
 1. Confirmar raíz del repositorio y revisar `git status --short` para no pisar cambios ajenos.
 2. Leer los archivos de la superficie implicada (no todo el repo); identificar cómo se prueba actualmente.
 3. Distinguir hechos observados, hipótesis, supuestos y decisiones pendientes.
 4. Crear mini-plan: archivos, riesgos, tests y efectos colaterales antes de editar.
 
-## Workflow obligatorio, en secuencia
+## Procedimiento ejecutable
 
 1. **Fase 01** — Capturar `git status`, JDK, Maven, parent, properties, plugins y overrides explícitos; emitir snapshot del baseline.
 2. **Fase 02** — Ejecutar help:effective-pom, dependency:tree y dependency:analyze antes de tocar versiones.
@@ -40,13 +42,9 @@ Si falta una definición no bloqueante, continuar con supuesto explícito conser
 9. **Fase 09** — Comparar effective POM/tree antes/después, correr tests unitarios, ArchUnit, integración PostgreSQL y Maven verify.
 10. **Fase 10** — Actualizar evidencia de versiones, changelog, restricciones, rollback y declarar explícitamente gates no ejecutados.
 
-## Guardrails y condiciones de bloqueo
+## Patrón de implementación
 
-- **NO**: No incorporar RC/M/SNAPSHOT ni inventar versión de Maven Central.
-- **NO**: No quitar pisos de seguridad de `commons-compress`, Spring/Jackson o transitive sin evidencia.
-- **NO**: No declarar éxito con `-DskipTests` ni esconder falta de Docker como test aprobado.
-
-## Operación paso a paso y ejemplos (leer al ejecutar)
+### Operación paso a paso y ejemplos (leer al ejecutar)
 
 - [PLAYBOOK: patrones, contratos, comandos, fallos y ejemplos](./references/PLAYBOOK.md)
 - [ACCEPTANCE: matriz auditable de evidencia y pruebas](./references/ACCEPTANCE.md)
@@ -55,7 +53,7 @@ Si falta una definición no bloqueante, continuar con supuesto explícito conser
 - [Playbook Maven previo — referencia preservada](./references/UPGRADE_PLAYBOOK.md)
 - [Matriz de evidencia Maven](./references/EVIDENCE_MATRIX.md)
 
-## Comandos útiles — usar solo en el contexto adecuado
+### Comandos útiles — usar solo en el contexto adecuado
 
 ```bash
 ./mvnw -v
@@ -68,7 +66,13 @@ Si falta una definición no bloqueante, continuar con supuesto explícito conser
 
 Los comandos con `Nombre...` o `group:artifact` son **plantillas**: sustituir por nombres reales antes de ejecutar. No usar build offline como prueba de versions GA; no interpretar `skipped` como aprobado.
 
-## Definition of Done específico
+## Decisiones y anti-patrones
+
+- **NO**: No incorporar RC/M/SNAPSHOT ni inventar versión de Maven Central.
+- **NO**: No quitar pisos de seguridad de `commons-compress`, Spring/Jackson o transitive sin evidencia.
+- **NO**: No declarar éxito con `-DskipTests` ni esconder falta de Docker como test aprobado.
+
+## Verificación / Definition of Done
 
 - [ ] Matriz versión→origen→compatibilidad→evidencia completa, sin versiones inventadas.
 - [ ] No regresan los mínimos de seguridad y el dependency tree realmente resuelto es coherente.
@@ -79,7 +83,7 @@ Los comandos con `Nombre...` o `group:artifact` son **plantillas**: sustituir po
 - La documentación canónica de ingeniería existente (si está en checkout) vive en `docs/ai/`; leer solo la guía del dominio afectado: `ARCHITECTURE_RULES.md`, `TESTING_RULES.md`, `SECURITY_RULES.md`, `DEPENDENCY_POLICY.md`, `DEFINITION_OF_DONE.md`.
 - La ruta del ejemplo `workitems` **no** es requisito de los equipos, ni fuente de verdad corporativa si se elimina.
 
-## Contrato de salida obligatorio
+## Contrato de entrega del agente
 
 Al concluir devolver: **(a)** resultado y alcance real; **(b)** tabla archivo→cambio→motivo; **(c)** contrato/riesgo/alternativas; **(d)** comandos realmente ejecutados y salida resumida con PASS/FAIL/SKIPPED/BLOCKED/NOT RUN; **(e)** pruebas faltantes + forma de ejecutarlas; **(f)** dependencias/compatibilidad/rollback; **(g)** documentos/ADR/changelog tocados; **(h)** decisión pendiente y owner si corresponde.
 

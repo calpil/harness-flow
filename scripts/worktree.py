@@ -211,7 +211,21 @@ def cmd_start(args) -> None:
         _contexto(p, fid, args)
         return
 
-    repo = p["root"] / args.repo if args.repo else p["root"]
+    if args.repo:
+        from comun import servicios_del_proyecto
+        servs = servicios_del_proyecto(p)
+        if args.repo in servs:
+            repo = Path(servs[args.repo]["path"]).resolve()
+        else:
+            cand = (p["root"] / args.repo).resolve()
+            if not cand.is_relative_to(p["root"].resolve()):
+                sys.exit(
+                    f"[!!] --repo '{args.repo}' apunta fuera de {p['root']} y no es un servicio "
+                    "declarado en harness/grafos.json."
+                )
+            repo = cand
+    else:
+        repo = p["root"]
     if not (repo / ".git").exists():
         sys.exit(f"[!!] {repo} no es un repo git.\n"
                  "     Proyecto multi-repo: pasa --repo <microservicio>, o prepara el\n"
@@ -358,7 +372,8 @@ def cmd_drop(args) -> None:
     wt = f.get("worktree")
     if not wt:
         sys.exit(f"[!!] la feature #{f['id']} no tiene worktree registrado.")
-    _eliminar_worktree_local(p, f)
+    if Path(wt).exists() and not _eliminar_worktree_local(p, f):
+        sys.exit(f"[!!] no se pudo eliminar el worktree {wt}: el registro en el backlog se conserva.")
     f.pop("worktree", None)
     save_backlog(p, data)
 

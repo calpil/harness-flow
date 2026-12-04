@@ -10,12 +10,15 @@ Verifica:
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import sys
 from pathlib import Path
 
 CLIENT_HOOKS_RE = re.compile(r'\b(?:useState|useEffect|useLayoutEffect|useReducer|useContext)\s*\(')
 SLEEP_RE = re.compile(r'\b(?:setTimeout|sleep)\s*\(')
+IGNORED_DIRS = frozenset({"node_modules", ".next", "dist", ".git", "coverage", "build"})
+SOURCE_EXTS = (".tsx", ".ts", ".jsx", ".js")
 
 
 def check_nextjs_architecture(root_dir: Path) -> tuple[list[str], list[str]]:
@@ -28,10 +31,12 @@ def check_nextjs_architecture(root_dir: Path) -> tuple[list[str], list[str]]:
         errors.append("Composition Root ausente: se esperaba App Router bajo 'src/app/' o 'app/'")
 
     # 2. Server Components por defecto
-    ts_files = [
-        f for f in root_dir.glob("**/*.{tsx,ts,jsx,js}")
-        if "node_modules" not in f.parts and ".next" not in f.parts and "dist" not in f.parts
-    ]
+    ts_files: list[Path] = []
+    for actual, dirs, files in os.walk(root_dir):
+        dirs[:] = sorted(d for d in dirs if d not in IGNORED_DIRS and not d.startswith("."))
+        for fname in sorted(files):
+            if fname.endswith(SOURCE_EXTS):
+                ts_files.append(Path(actual) / fname)
 
     for f in ts_files:
         rel = f.relative_to(root_dir)
@@ -62,6 +67,9 @@ def main() -> int:
     args = parser.parse_args()
 
     repo = Path(args.repo).resolve()
+    if not repo.is_dir():
+        print(f"[X] Fallo normativo: directorio de repositorio inexistente: {repo}", file=sys.stderr)
+        return 2
     errors, warnings = check_nextjs_architecture(repo)
 
     if warnings:

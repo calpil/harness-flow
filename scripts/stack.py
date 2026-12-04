@@ -10,6 +10,7 @@ Soporta:
 from __future__ import annotations
 
 import argparse
+import fnmatch
 import json
 import os
 import re
@@ -28,11 +29,26 @@ import copias  # noqa: E402
 # propia cada SKILL.md que encuentra, salvo en references/, templates/, assets/ y
 # scripts/. En la raiz, las plantillas de cada stack entraban a su indice.
 STACKS_DIR = Path(__file__).resolve().parent.parent / "assets" / "stacks"
+_STACK_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
+
+
+def _dir_stack(stack_id: str | None) -> Path | None:
+    """Devuelve el directorio del stack bajo STACKS_DIR si el id es valido y contenido."""
+    if not isinstance(stack_id, str) or not _STACK_ID_RE.fullmatch(stack_id):
+        return None
+    base = STACKS_DIR.resolve()
+    cand = (STACKS_DIR / stack_id).resolve()
+    if cand == base or not cand.is_relative_to(base):
+        return None
+    return cand
 
 
 def cargar_manifest(stack_id: str) -> dict[str, Any]:
-    manifest_path = STACKS_DIR / stack_id / "manifest.json"
-    if not manifest_path.exists():
+    stack_dir = _dir_stack(stack_id)
+    if stack_dir is None:
+        raise SystemExit(f"[!!] Stack '{stack_id}' invalido o fuera de {STACKS_DIR}")
+    manifest_path = stack_dir / "manifest.json"
+    if not manifest_path.is_file():
         raise SystemExit(f"[!!] Stack '{stack_id}' no encontrado en {STACKS_DIR}")
     try:
         return json.loads(manifest_path.read_text(encoding="utf-8"))
@@ -101,13 +117,13 @@ def evaluar_stack_manifest(manifest: dict[str, Any], repo: Path) -> tuple[int, l
             indicators.append(f)
             score += 20
 
-    # 4. Extensiones: al menos un archivo con la extensión
+    # 4. Extensiones: al menos un archivo con la extensión (sin recorrer node_modules/.git/etc.)
     extensions = detection.get("extensions", [])
     if extensions:
         has_ext = False
         for ext in extensions:
             pattern = f"*{ext}" if ext.startswith(".") else f"*.{ext}"
-            if list(repo.glob(pattern)) or list(repo.glob(f"**/{pattern}")):
+            if _existe_archivo_por_patron(repo, pattern):
                 has_ext = True
                 indicators.append(f"archivos {ext}")
                 score += 15
@@ -334,7 +350,18 @@ def repos_sin_declarar(root: Path) -> list[dict[str, Any]]:
 
 
 _CARPETAS_AJENAS = frozenset(("node_modules", "vendor", "dist", "build", "target", "bin", "obj",
-                              "coverage", "tmp", "venv"))
+                              "coverage", "tmp", "venv", ".venv", "__pycache__", ".git", ".next",
+                              ".gradle", ".build"))
+
+
+def _existe_archivo_por_patron(repo: Path, pattern: str) -> bool:
+    """True si existe al menos un archivo que cumpla `pattern`, omitiendo dependencias/build."""
+    for _, dirs, files in os.walk(repo):
+        dirs[:] = [d for d in dirs if d not in _CARPETAS_AJENAS and not d.startswith(".")]
+        for fname in files:
+            if fnmatch.fnmatch(fname, pattern):
+                return True
+    return False
 
 
 def _carpetas(carpeta: Path) -> list[Path]:
@@ -484,6 +511,7 @@ def verificar_cumplimiento(repo: Path, stack_id: str | None = None,
             "heredado": None,
             "copias_viejas": [],
             "copias_modificadas": [],
+            "copias_faltantes": [],
             "multi_llm_ready": True,
             "full_multi_llm_parity": False,
             "hosts_active": [],
@@ -546,18 +574,41 @@ def verificar_cumplimiento(repo: Path, stack_id: str | None = None,
     arch_ok = True
     arch_errors: list[str] = []
     arch_avisos: list[str] = []
-    arch_script = STACKS_DIR / stack_id / "scripts" / "check-architecture.py"
-    if arch_script.exists():
+    stack_dir = _dir_stack(stack_id)
+    arch_script = (stack_dir / "scripts" / "check-architecture.py") if stack_dir else None
+    if arch_script and arch_script.is_file():
         code, out = _run_cmd([sys.executable, str(arch_script), "--repo", str(repo)])
-        # Lo que el verificador dice que NO midio no se pierde al traducir su exit a un OK.
-        arch_avisos = [line.strip() for line in out.splitlines()
-                       if line.startswith("[WARN]") or "NO medid" in line or "NO se midi" in line]
+        # Separar explicitamente secciones de advertencias vs errores: una advertencia
+        # nunca es error bloqueante, y un fallo sin bullets (crash/timeout) nunca pasa en verde.
+        seccion: str | None = None
+        for line in out.splitlines():
+            s = line.strip()
+            if s.startswith("[WARN]"):
+                arch_avisos.append(s)
+                seccion = None
+                continue
+            if "Advertencias de arquitectura" in s:
+                seccion = "warn"
+                continue
+            if s.startswith(("[X]", "[ARCH-ERROR]")) or "Violaciones de arquitectura" in s:
+                seccion = "error"
+                continue
+            if line.startswith("  - "):
+                if seccion == "warn":
+                    arch_avisos.append(s)
+                elif code != 0:
+                    arch_errors.append(s)
+                    findings.append(f"Arquitectura {stack_id}: {s}")
+                continue
+            if "NO medid" in s or "NO se midi" in s or "NO verificad" in s:
+                arch_avisos.append(s)
         if code != 0:
             arch_ok = False
-            for line in out.splitlines():
-                if line.startswith("  - "):
-                    arch_errors.append(line.strip())
-                    findings.append(f"Arquitectura {stack_id}: {line.strip()}")
+            if not arch_errors:
+                detalle = next((ln.strip() for ln in reversed(out.splitlines()) if ln.strip()), f"exit {code}")
+                err_txt = f"verificador de arquitectura fallo (exit {code}): {detalle[:200]}"
+                arch_errors.append(err_txt)
+                findings.append(f"Arquitectura {stack_id}: {err_txt}")
     heredado = codigo_fuera_de_la_norma(repo, stack_id)
 
     # C2. Copias instaladas: viejas (se actualizan) o editadas por el proyecto (se conservan)
@@ -572,6 +623,22 @@ def verificar_cumplimiento(repo: Path, stack_id: str | None = None,
     if copias_modificadas:
         warnings.append(f"{len(copias_modificadas)} copias editadas por el proyecto, distintas de la plantilla: "
                         f"{', '.join(copias_modificadas[:5])}{'...' if len(copias_modificadas) > 5 else ''}")
+    # C3. Paridad entre hosts. `missing_rules` y `missing_skills` solo ven lo que falta en
+    # TODOS los hosts: una skill presente en .claude y ausente en .agents o .gemini pasaba
+    # por instalada, y el host al que le faltaba trabajaba sin su copia nativa.
+    en_todos = set(missing_rules) | set(missing_skills)
+    de_norma = set(_ETIQUETA_REGLA.values()) | set(_ETIQUETA_SKILL.values())
+    copias_faltantes = [i["rel"] for i in plan
+                        if i["estado"] == copias.FALTA and i["etiqueta"] in de_norma
+                        and Path(i["rel"]).name not in en_todos]
+    if copias_faltantes:
+        findings.append(f"Copias que faltan en algun host ({len(copias_faltantes)}): "
+                        f"{', '.join(copias_faltantes[:5])}{'...' if len(copias_faltantes) > 5 else ''} "
+                        "(stack.py normalizar las instala)")
+    if any(i["rel"] == ".graphifyignore" and i["estado"] == copias.FALTA for i in plan):
+        copias_faltantes.append(".graphifyignore")
+        findings.append("Falta .graphifyignore: graphify indexa la normativa instalada como si fuera "
+                        "codigo del producto (stack.py normalizar lo crea)")
     for nombre in sorted({i["regla"] for i in plan if i.get("alcance")}):
         alcance = next(i["alcance"] for i in plan if i.get("regla") == nombre and i.get("alcance"))
         warnings.append(f"{nombre}: el codigo del repo no cabe en los globs de la plantilla "
@@ -603,7 +670,7 @@ def verificar_cumplimiento(repo: Path, stack_id: str | None = None,
 
     multi_llm_ready = (not missing_rules) and (len(missing_skills) == 0) and has_agents_md
 
-    compliant = (len(findings) == 0)
+    compliant = (len(findings) == 0) and arch_ok
 
     return {
         "compliant": compliant,
@@ -620,6 +687,7 @@ def verificar_cumplimiento(repo: Path, stack_id: str | None = None,
         "heredado": heredado,
         "copias_viejas": copias_viejas,
         "copias_modificadas": copias_modificadas,
+        "copias_faltantes": copias_faltantes,
         "multi_llm_ready": multi_llm_ready,
         "full_multi_llm_parity": full_multi_llm_parity,
         "has_gemini_md": has_gemini_md,
@@ -666,7 +734,8 @@ def ruta_skill(nombre: str, stack_id: str | None = None, repo: Path | None = Non
         repo = repo.resolve()
         if not stack_id and repo.is_dir():
             stack_id = detectar_stack_directorio(repo)["stack"]
-        del_stack = bool(stack_id) and (STACKS_DIR / stack_id / "skills" / nombre / "SKILL.md").is_file()
+        sdir = _dir_stack(stack_id)
+        del_stack = sdir is not None and (sdir / "skills" / nombre / "SKILL.md").is_file()
         for carpeta in (".claude", ".agents", ".gemini"):
             ruta = repo / carpeta / "skills" / nombre / "SKILL.md"
             # Una copia que quedo vieja no le gana a la plantilla vigente.
@@ -675,9 +744,10 @@ def ruta_skill(nombre: str, stack_id: str | None = None, repo: Path | None = Non
                 return ruta, f"copia del repo, {carpeta}/skills"
     if not stack_id or stack_id == "generico":
         return None, "indica --stack <id> (stack.py stacks los lista) o un --repo con stack detectable"
-    if not (STACKS_DIR / stack_id).is_dir():
+    sdir = _dir_stack(stack_id)
+    if sdir is None or not sdir.is_dir():
         return None, f"el stack {stack_id} no existe (stack.py stacks los lista)"
-    ruta = STACKS_DIR / stack_id / "skills" / nombre / "SKILL.md"
+    ruta = sdir / "skills" / nombre / "SKILL.md"
     if ruta.is_file():
         return ruta, "plantilla de harness-flow"
     disponibles = ", ".join(sorted(_skills_del_stack(stack_id))) or "ninguna"
@@ -685,14 +755,87 @@ def ruta_skill(nombre: str, stack_id: str | None = None, repo: Path | None = Non
 
 
 def _skills_del_stack(stack_id: str) -> set[str]:
-    origen = STACKS_DIR / stack_id / "skills"
+    sdir = _dir_stack(stack_id)
+    if sdir is None:
+        return set()
+    origen = sdir / "skills"
     if not origen.is_dir():
         return set()
     return {d.name for d in origen.iterdir() if (d / "SKILL.md").is_file()}
 
 
+def anexos_skill(skill_md: Path) -> list[str]:
+    """Archivos que acompanan a un SKILL.md (references/, examples/, scripts/), relativos a su carpeta.
+
+    Un SKILL.md los enlaza con rutas relativas ("leer al ejecutar"). `stack.py skill`
+    imprimia solo el SKILL.md: un agente delegado, que no puede abrir archivos fuera
+    del proyecto, recibia la skill sin su playbook ni su matriz de aceptacion.
+    """
+    carpeta = skill_md.parent
+    raiz = carpeta.resolve()
+    anexos = []
+    for rel in copias.archivos_de(carpeta):
+        ruta = carpeta / rel
+        if rel == "SKILL.md" or any(parte.startswith(".") for parte in Path(rel).parts):
+            continue
+        if raiz in ruta.resolve().parents:   # un enlace hacia fuera de la skill no es un anexo
+            anexos.append(rel)
+    return anexos
+
+
+def ruta_anexo(skill_md: Path, rel: str) -> tuple[Path | None, str]:
+    """(archivo, "") del anexo `rel` de la skill, como lo enlaza su SKILL.md; (None, motivo) si no existe.
+
+    Solo se entrega lo que `anexos_skill` lista: una ruta que sale de la carpeta no existe.
+    """
+    disponibles = anexos_skill(skill_md)
+    limpio = (rel or "").strip()
+    while limpio.startswith("./"):
+        limpio = limpio[2:]
+    if limpio in disponibles:
+        return skill_md.parent / limpio, ""
+    # Una skill puede enlazar el anexo de otra del mismo stack: `../<skill>/references/x.md`.
+    partes = limpio.split("/")
+    if len(partes) >= 3 and partes[0] == ".." and re.fullmatch(r"[\w.-]+", partes[1]) and partes[1] != "..":
+        hermana = skill_md.parent.parent / partes[1] / "SKILL.md"
+        if hermana.is_file():
+            return ruta_anexo(hermana, "/".join(partes[2:]))
+    if not disponibles:
+        return None, f"la skill no tiene anexos: no existe {rel!r}"
+    return None, f"la skill no tiene el anexo {rel!r}. Tiene: {', '.join(disponibles)}"
+
+
+def anexos_de_otras_skills(skill_md: Path) -> list[str]:
+    """Enlaces del SKILL.md a anexos de otra skill del stack (`../<skill>/...`) que existen."""
+    enlaces = re.findall(r"\]\((\.\./[^\s)#]+)", skill_md.read_text(encoding="utf-8"))
+    return [e for e in dict.fromkeys(enlaces) if ruta_anexo(skill_md, e)[0] is not None]
+
+
 _ETIQUETA_REGLA = {".claude": "regla", ".agents": "regla compartida", ".gemini": "regla Gemini/AGY"}
 _ETIQUETA_SKILL = {".claude": "skill", ".agents": "skill compartida", ".gemini": "skill Gemini/AGY"}
+
+
+# graphify indexa lo que encuentra en el repo, tambien las copias de normativa que el
+# arnes instala para cada host (cada skill, tres veces) y sus validadores: en un repo
+# chico pasan a ser casi todo el grafo y tapan el codigo en `god-nodes` y en las
+# consultas. Se excluyen con un bloque propio en `.graphifyignore`; lo que el proyecto
+# escribio fuera del bloque no se toca.
+GRAFO_INI = "# >>> harness-flow: normativa del stack instalada por el arnes (no es codigo del producto) >>>"
+GRAFO_FIN = "# <<< harness-flow <<<"
+_CARPETAS_DE_NORMATIVA = tuple(f"{host}/{tipo}/" for host in (".claude", ".agents", ".gemini", ".grok")
+                               for tipo in ("rules", "skills"))
+
+
+def graphifyignore_con_bloque(actual: str | None, validadores: list[str]) -> str:
+    """El `.graphifyignore` del repo con el bloque del arnes al dia; el resto, intacto."""
+    bloque = "\n".join([GRAFO_INI, *_CARPETAS_DE_NORMATIVA, *validadores, GRAFO_FIN]) + "\n"
+    if not (actual or "").strip():
+        return bloque
+    ini, fin = actual.find(GRAFO_INI), actual.find(GRAFO_FIN)
+    if 0 <= ini < fin:
+        cola = actual[fin + len(GRAFO_FIN):]
+        return actual[:ini] + bloque + cola.lstrip("\n")
+    return actual.rstrip("\n") + "\n\n" + bloque
 
 
 def plan_de_copias(repo: Path, stack_id: str, excluidas=frozenset()) -> list[dict[str, Any]]:
@@ -757,6 +900,14 @@ def plan_de_copias(repo: Path, stack_id: str, excluidas=frozenset()) -> list[dic
         archivo(f"scripts/{validador.name}", validador.read_bytes(),
                 lambda actual, validador=validador: copias.fue_version_de_archivo(validador, actual),
                 "validador", ejecutable=validador.suffix in (".py", ".sh", ".mjs"))
+
+    # Un `.graphifyignore` sin el bloque, o con uno anterior, se completa: el bloque es
+    # del arnes. Por eso cualquier diferencia cuenta como vieja, nunca como editada.
+    ignore = repo / ".graphifyignore"
+    actual_txt = ignore.read_text(encoding="utf-8", errors="replace") if ignore.is_file() else None
+    archivo(".graphifyignore",
+            graphifyignore_con_bloque(actual_txt, [f"scripts/{v.name}" for v in validadores]).encode("utf-8"),
+            lambda actual: True, "exclusion del grafo")
     return plan
 
 
@@ -1185,9 +1336,12 @@ def auditar_seguridad_y_versiones(
             pom = repo / "pom.xml"
             if pom.exists():
                 txt = pom.read_text(encoding="utf-8", errors="ignore")
-                m = re.search(
-                    r"<artifactId>\s*spring-boot-starter-parent\s*</artifactId>.*?<version>\s*([0-9.]+)",
-                    txt, re.DOTALL,
+                m_parent = re.search(r"<parent\b[^>]*>(.*?)</parent>", txt, re.DOTALL)
+                bloque_parent = m_parent.group(1) if m_parent else ""
+                m = (
+                    re.search(r"<version>\s*([0-9.]+)", bloque_parent)
+                    if re.search(r"<artifactId>\s*spring-boot-starter-parent\s*</artifactId>", bloque_parent)
+                    else None
                 )
                 if m and seguridad.version_menor(m.group(1), min_version):
                     warnings.append(f"Versión de Spring Boot en pom.xml ({m.group(1)}) es inferior a la mínima recomendada ({min_version})")
@@ -1301,9 +1455,13 @@ def auditar_seguridad_y_versiones(
                     )
                     estado = AUDITORIA_CON_HALLAZGOS
                 elif dast_status == "error":
-                    warnings.append(
+                    msg_dast = (
                         f"OWASP ZAP DAST falló al ejecutarse sobre {objetivo_txt} (exit {code}); revisa salida y conectividad"
                     )
+                    warnings.append(msg_dast)
+                    findings.append(msg_dast)
+                    if estado == AUDITORIA_LIMPIA:
+                        estado = AUDITORIA_SIN_MEDIR
                 elif dast_status == "warnings":
                     warnings.append(
                         f"OWASP ZAP DAST detectó alertas en {objetivo_txt} "
@@ -1319,7 +1477,11 @@ def auditar_seguridad_y_versiones(
                 f"docker run --rm -t zaproxy/zap-stable zap-baseline.py -t {docker_target} -J zap-report.json"
             )
             dast_cmd_str = suggested_cmd
-            warnings.append("Docker no disponible para ejecutar OWASP ZAP DAST en local. Se sugiere ejecutar en pipeline.")
+            msg_skip = "Docker no disponible para ejecutar OWASP ZAP DAST en local. Se sugiere ejecutar en pipeline."
+            warnings.append(msg_skip)
+            findings.append(msg_skip)
+            if estado == AUDITORIA_LIMPIA:
+                estado = AUDITORIA_SIN_MEDIR
 
         dast_info = {
             "enabled": True,
@@ -1968,7 +2130,7 @@ def auto_normalizar_y_asegurar_cumplimiento(
         # Nivel 1: Entorno y Metadatos (.claude/rules, .agents/rules, .gemini/rules, skills, AGENTS.md)
         # -------------------------------------------------------------
         if (not diag["rules_ok"] or not diag["skills_ok"] or not diag["multi_llm_ready"]
-                or diag["copias_viejas"]):
+                or diag["copias_viejas"] or diag["copias_faltantes"]):
             if auto_normalizar_nivel_1:
                 norm_res = normalizar_repositorio(target_path, stack_id, dry_run=False, rules=rules_proj,
                                                   conservar_versionadas=True)
@@ -1991,12 +2153,15 @@ def auto_normalizar_y_asegurar_cumplimiento(
         # -------------------------------------------------------------
         # Nivel 2: Código Fuente / Arquitectura (check-architecture.py)
         # -------------------------------------------------------------
-        if not diag["architecture_ok"] and diag["architecture_errors"]:
+        if not diag["architecture_ok"]:
+            errores_arq = list(diag["architecture_errors"]) or [
+                f"verificador de arquitectura {stack_id} fallo sin detalle"
+            ]
             resultado["nivel_2_violaciones"].extend([
-                f"{target_path.name} [{stack_id}]: {err}" for err in diag["architecture_errors"]
+                f"{target_path.name} [{stack_id}]: {err}" for err in errores_arq
             ])
             violadores.append({"repo": target_path, "stack": stack_id, "nombre": d["name"],
-                               "errores": list(diag["architecture_errors"])})
+                               "errores": errores_arq})
 
     if pendientes_por_repo:
         # Una copia vieja que el repo versiona no se reescribe sola: quedaria como cambio
@@ -2250,6 +2415,9 @@ def main() -> None:
     p_sk.add_argument("nombre", help="nombre de la skill (add-feature, write-tests...)")
     p_sk.add_argument("--stack", help="stack al que pertenece (por defecto, el detectado en --repo)")
     p_sk.add_argument("--repo", default=None, help="repo cuya copia instalada se prefiere a la plantilla")
+    p_sk.add_argument("--archivo", default=None,
+                      help="imprime un anexo de la skill en vez del SKILL.md, con la ruta que usa su enlace "
+                           "(references/PLAYBOOK.md)")
 
     args = ap.parse_args()
 
@@ -2258,8 +2426,34 @@ def main() -> None:
         if ruta is None:
             print(f"[!!] skill: {origen}", file=sys.stderr)
             sys.exit(2)
+        import normas
+        propio = ["stack.py", "skill", args.nombre]
+        propio += ["--stack", args.stack] if args.stack else []
+        propio += ["--repo", str(Path(args.repo).resolve())] if args.repo else []
+        if args.archivo:
+            anexo, motivo = ruta_anexo(ruta, args.archivo)
+            if anexo is None:
+                print(f"[!!] skill {args.nombre}: {motivo}", file=sys.stderr)
+                sys.exit(2)
+            try:
+                texto = anexo.read_text(encoding="utf-8")
+            except UnicodeDecodeError:
+                print(f"[!!] skill {args.nombre}: {args.archivo} no es un archivo de texto: {anexo}", file=sys.stderr)
+                sys.exit(2)
+            rel = Path(os.path.relpath(anexo, ruta.parent)).as_posix()   # `../<skill>/...` si es de otra skill
+            print(f"# anexo {rel} de la skill {args.nombre} ({origen}: {anexo})\n")
+            print(texto)
+            sys.exit(0)
         print(f"# skill {args.nombre} ({origen}: {ruta})\n")
         print(ruta.read_text(encoding="utf-8"))
+        anexos = anexos_skill(ruta) + anexos_de_otras_skills(ruta)
+        if anexos:
+            # Los enlaces relativos del SKILL.md apuntan a estos archivos: con el comando
+            # se leen sin abrir la carpeta de la skill.
+            print(f"\n# anexos de la skill {args.nombre} ({len(anexos)}): sus enlaces relativos apuntan aqui")
+            print("# para leer uno: " + normas.comando(*propio, "--archivo", "<ruta>"))
+            for rel in anexos:
+                print(f"#   {rel}")
         sys.exit(0)
 
     if args.cmd == "arquitectura":
@@ -2268,10 +2462,12 @@ def main() -> None:
         # Sin repo, sin stack o sin verificador no hay medicion: exit 2, nunca verde.
         destino = Path(args.repo).resolve()
         sid = args.stack or (detectar_stack_directorio(destino)["stack"] if destino.is_dir() else "generico")
-        script = STACKS_DIR / sid / "scripts" / "check-architecture.py"
-        if not destino.is_dir() or sid == "generico" or not script.is_file():
+        sdir = _dir_stack(sid)
+        script = (sdir / "scripts" / "check-architecture.py") if sdir else None
+        if not destino.is_dir() or sid == "generico" or script is None or not script.is_file():
             motivo = ("el repo no existe" if not destino.is_dir()
                       else "no se detecto un stack normativo" if sid == "generico"
+                      else f"el stack {sid} es invalido" if sdir is None
                       else f"el stack {sid} no trae verificador")
             print(f"[!!] arquitectura: no se pudo medir {destino}: {motivo}", file=sys.stderr)
             sys.exit(2)

@@ -1,13 +1,22 @@
 ---
 name: auto-git-commit
-description: Finaliza automáticamente cada solicitud de desarrollo con un git add selectivo y un commit local descriptivo, tras validar los cambios, sin push. Se ejecuta al concluir cada prompt que modifica archivos del repositorio.
+description: Cierra una tarea de implementación con un git add selectivo y un commit local descriptivo en la rama de trabajo, tras validar los cambios, sin push. Aplica solo al implementar; no al redactar specs, revisar código ni cerrar una feature.
 ---
 
-# Auto Git Commit — cierre obligatorio de prompts
+# Auto Git Commit — commit local al cerrar una tarea de implementación
 
 ## Objetivo y activación
 
-Aplicar esta skill al cierre de todo prompt que modifique archivos versionados del repositorio.
+Aplicar esta skill al cerrar una tarea de **implementación** que modificó archivos versionados, en la rama de trabajo de esa tarea.
+
+No aplica, aunque el prompt haya modificado archivos:
+
+- al redactar o aprobar documentos de producto o specs;
+- al revisar código: quien revisa no commitea ni modifica código;
+- al integrar o cerrar una feature: eso lo hace el flujo de cierre;
+- sobre la rama de integración (`main`, `develop`) cuando el trabajo vive en una rama o worktree de feature.
+
+En un proyecto gobernado por harness-flow manda su flujo: quien implementa commitea en la rama de la feature, con funcionalidad y refactor en commits separados, y los demás roles no commitean por esta skill.
 
 La autorización cubre únicamente `git add` selectivo y `git commit` local. No autoriza `git push`, creación de PR, tags, releases ni despliegues.
 

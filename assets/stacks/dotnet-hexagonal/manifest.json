@@ -100,7 +100,7 @@
   },
   "runners": {
     "test_command": "dotnet test",
-    "skills_validator": "node assets/stacks/dotnet-hexagonal/scripts/validate-agent-skills.mjs"
+    "skills_validator": "node scripts/validate-agent-skills.mjs"
   },
   "layout": {
     "codigo": [

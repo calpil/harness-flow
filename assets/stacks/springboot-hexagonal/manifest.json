@@ -88,6 +88,7 @@
   },
   "runners": {
     "test_command": "./mvnw test",
+    "skills_validator": "node scripts/validate-agent-skills.mjs",
     "verify_arch": "./mvnw test -Dtest=*ArchitectureTest"
   },
   "layout": {

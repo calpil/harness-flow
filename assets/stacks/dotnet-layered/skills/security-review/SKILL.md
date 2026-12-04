@@ -1,6 +1,6 @@
 ---
 name: security-review
-description: Revisa la seguridad de la API .NET layered: inyección SQL, secretos, validación de entrada, fugas en errores, cabeceras, TLS a SQL Server, privilegios e imagen.
+description: "Revisa la seguridad de la API .NET layered: inyección SQL, secretos, validación de entrada, fugas en errores, cabeceras, TLS a SQL Server, privilegios e imagen."
 ---
 
 # Security Review — CALPIL .NET Layered

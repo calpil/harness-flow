@@ -34,6 +34,7 @@ de normalización (ver [`arquitectura-heredada.md`](arquitectura-heredada.md)).
 | --- | --- | --- |
 | Instalar rules, skills, `AGENTS.md` y validadores | `stack.py normalizar` | En cada arranque de sesión (`estado.py`) y a mano |
 | Ajustar el alcance de las reglas al código real | `stack.py normalizar` | En cada normalización |
+| Excluir la normativa instalada del grafo (`.graphifyignore`) | `stack.py normalizar` | En cada normalización; ver [`contexto.md`](contexto.md) |
 | Actualizar una copia que quedó vieja | `stack.py normalizar` | Ver "Copias viejas" |
 | Decir cuánto código vive fuera de la norma | `stack.py verificar`, `estado.py`, `arquitectura.py inventario` | Siempre |
 | Llevar el código a la norma | Features `--kind normalizacion` | Decisión del usuario |
@@ -177,6 +178,44 @@ sesión ni basura: es la normativa nueva sin commitear.
    - En el repo que no versiona el validador (usa el de la skill) solo cambian
      reglas: comprueba que el verificador de la skill siga dando lo mismo.
 
+## Cada host recibe su copia
+
+Las rules y las skills se instalan tres veces: `.claude/`, `.agents/` y
+`.gemini/`. Una skill presente en una carpeta y ausente en otra deja a ese host
+sin su copia nativa.
+
+- `stack.py verificar` lo reporta como hallazgo (`Copias que faltan en algun
+  host`) y sale con exit 1. `Skills operativas: OK` solo dice que la skill existe
+  en al menos un host.
+- El arranque de sesión (`estado.py`) repone lo que falta, igual que instala una
+  skill nueva. No toca la copia que el proyecto editó.
+- Una skill de `rules.stack_skills_excluidas` no cuenta como faltante.
+
+## Un solo contrato para las skills de stack
+
+Cada stack instala `scripts/validate-agent-skills.mjs` y lo declara en
+`runners.skills_validator` como `node scripts/validate-agent-skills.mjs`: la
+ruta donde queda en el repo. El archivo es el mismo en los 12 stacks. Exige a
+cada `SKILL.md`:
+
+- frontmatter con `name` igual a la carpeta y `description` de 35 a 1024 caracteres;
+- las siete secciones, con `## Procedimiento ejecutable` seguida de `## Patrón de
+  implementación`: Objetivo y activación, Inspección obligatoria, Procedimiento
+  ejecutable, Patrón de implementación, Decisiones y anti-patrones, Verificación
+  / Definition of Done y Contrato de entrega del agente;
+- al menos cinco pasos numerados en el procedimiento y 45 líneas en total;
+- enlaces relativos que existan.
+
+La suite lo corre contra las plantillas de los 12 stacks
+([`tests/test_skills_de_stack.py`](../tests/test_skills_de_stack.py)); necesita
+`node` en el PATH y falla si no está. Una skill nueva o un stack nuevo que no
+cumpla el contrato deja la suite en rojo. Para validar las copias de un repo:
+
+```bash
+node scripts/validate-agent-skills.mjs            # .agents/skills, .claude/skills o .gemini/skills
+node scripts/validate-agent-skills.mjs .claude/skills
+```
+
 ## Grok, en el rol y no en el commit
 
 `stack.py normalizar` no escribe `.grok/`. Grok carga `.grok/rules/` y
@@ -203,7 +242,7 @@ versionada la trae la rama.
 | --- | --- |
 | `✅ COMPLIANT` | Instalación completa, sin violaciones, sin código fuera de la norma y sin avisos del verificador |
 | `⚠️ INSTALACION CONFORME; ARQUITECTURA CON PENDIENTES` | Hay código fuera de la norma, o el verificador avisó que no midió algo |
-| `❌ NON-COMPLIANT` | Falta instalar algo, hay copias viejas o el verificador encontró violaciones |
+| `❌ NON-COMPLIANT` | Falta instalar algo (también en un solo host), hay copias viejas o el verificador encontró violaciones |
 
 - `N archivos en M carpetas viven fuera de la norma`: código dentro del alcance
   del layout y fuera de su estructura. Es el mismo número de `arquitectura.py
@@ -237,3 +276,6 @@ del stack y nada los frena`. Adoptarlo es decisión del usuario.
 
 [`tests/test_copias.py`](../tests/test_copias.py): alcance de las reglas, copias
 viejas y modificadas, repos del proyecto, `verificar` y worktrees.
+
+[`tests/test_skills_de_stack.py`](../tests/test_skills_de_stack.py): el validador
+único, el contrato de cada skill y la paridad entre hosts.

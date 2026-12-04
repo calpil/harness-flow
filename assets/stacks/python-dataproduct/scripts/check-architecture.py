@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import os
 import re
 import sys
 from pathlib import Path
@@ -24,36 +25,54 @@ FORBIDDEN_DOMAIN_MODULES = [
 ]
 
 SLEEP_RE = re.compile(r'\btime\.sleep\s*\(')
+IGNORED_DIRS = frozenset({
+    ".git", "node_modules", "__pycache__", "build", "dist",
+    "venv", ".venv", "env", ".env", ".tox", ".mypy_cache", ".pytest_cache", ".ruff_cache",
+})
 
 
-def extract_imports(py_source: str) -> list[str]:
-    imports = []
+def extract_imports(py_source: str) -> tuple[list[str], str | None]:
+    imports: list[str] = []
     try:
         tree = ast.parse(py_source)
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Import):
-                for alias in node.names:
-                    imports.append(alias.name)
-            elif isinstance(node, ast.ImportFrom):
-                if node.module:
-                    imports.append(node.module)
-    except Exception:
-        pass
-    return imports
+    except SyntaxError as exc:
+        return [], f"error de sintaxis Python en línea {exc.lineno}: {exc.msg}"
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                imports.append(alias.name)
+        elif isinstance(node, ast.ImportFrom):
+            if node.module:
+                imports.append(node.module)
+    return imports, None
+
+
+def _listar_py(root_dir: Path) -> list[Path]:
+    encontrados: list[Path] = []
+    for actual, dirs, files in os.walk(root_dir):
+        dirs[:] = sorted(d for d in dirs if d not in IGNORED_DIRS and not d.startswith("."))
+        for fname in sorted(files):
+            if fname.endswith(".py"):
+                encontrados.append(Path(actual) / fname)
+    return encontrados
 
 
 def check_python_architecture(root_dir: Path) -> tuple[list[str], list[str]]:
     errors: list[str] = []
     warnings: list[str] = []
 
+    py_files = _listar_py(root_dir)
+    if not py_files:
+        warnings.append("No se encontraron archivos .py: pureza de dominio y tests deterministas NO se midieron.")
+        return errors, warnings
+
     # 1. Composition Root
-    main_files = list(root_dir.glob("src/**/main.py")) + list(root_dir.glob("src/**/app.py"))
-    if not main_files and list(root_dir.glob("src/**/*.py")):
+    src_py = [f for f in py_files if "src" in f.relative_to(root_dir).parts[:-1]]
+    main_files = [f for f in src_py if f.name in ("main.py", "app.py")]
+    if not main_files and src_py:
         warnings.append("Composition Root no canónico: no se encontró 'main.py' ni 'app.py' bajo src/")
 
     # 2. Domain purity & tests deterministas
-    py_files = [f for f in root_dir.glob("**/*.py") if "venv" not in f.parts and ".venv" not in f.parts]
-
     for pf in py_files:
         rel = pf.relative_to(root_dir)
         parts_lower = [p.lower() for p in rel.parts]
@@ -65,7 +84,10 @@ def check_python_architecture(root_dir: Path) -> tuple[list[str], list[str]]:
             warnings.append(f"No se pudo leer {rel}: {exc}")
             continue
 
-        imports = extract_imports(content)
+        imports, syntax_err = extract_imports(content)
+        if syntax_err:
+            errors.append(f"{rel}: {syntax_err} (no se pudieron verificar imports)")
+            continue
 
         # Regla: Dominio puro
         if "domain" in parts_lower and not is_test:
@@ -89,6 +111,10 @@ def main() -> int:
     args = parser.parse_args()
 
     repo = Path(args.repo).resolve()
+    if not repo.is_dir():
+        print(f"[X] Fallo normativo: directorio de repositorio inexistente: {repo}", file=sys.stderr)
+        return 2
+
     errors, warnings = check_python_architecture(repo)
 
     if warnings:
@@ -101,6 +127,10 @@ def main() -> int:
         for e in errors:
             print(f"  - {e}")
         return 1
+
+    if any("NO se midieron" in w for w in warnings):
+        print("[WARN] Arquitectura Python sin archivos .py: límites NO se midieron.")
+        return 0
 
     print("[OK] Arquitectura Python Data Product validada: Dominio puro y Tests deterministas.")
     return 0

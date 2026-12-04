@@ -1,6 +1,6 @@
 ---
 name: add-feature
-description: Implementa una feature nueva de punta a punta en el portal .NET MVC: cliente de API, modelos de vista, controller, vistas Razor, navegación y pruebas, sin acceso a datos.
+description: "Implementa una feature nueva de punta a punta en el portal .NET MVC: cliente de API, modelos de vista, controller, vistas Razor, navegación y pruebas, sin acceso a datos."
 ---
 
 # Add Feature — CALPIL .NET MVC

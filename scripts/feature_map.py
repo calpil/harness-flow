@@ -37,17 +37,36 @@ COSTURAS_MAPA = frozenset({
 })
 
 _REPRO_ENCABEZADO_RE = re.compile(
-    r"(?im)^\s*(?:#{1,4}\s+reproducci[oó]n\b.*|[-*]?\s*\*\*?reproducci[oó]n\*\*?\s*:.*)$"
+    r"(?im)^\s*(?:#{1,4}\s+reproducci[oó]n\b.*|[-*]?\s*(?:\*\*?)?reproducci[oó]n(?:\*\*?)?\s*:.*)$"
 )
 _EVIDENCIA_REPRO_RE = re.compile(
-    r"`[^`\n]{3,}`"
+    r"(?=`[^`\n]{4,}`)`[^`\n]*(?:\s|/|:|--|=[A-Za-z0-9]|\.[A-Za-z0-9]{1,8}\b)[^`\n]*`"
     r"|\b[\w./-]+\.[A-Za-z0-9]{1,8}:\d+\b"
     r"|https?://\S+"
     r"|\b(?:playwright|cypress|devtools|curl|pytest|go\s+test|npm\s+test|vitest|exit\s+\d+|HTTP\s+\d{3})\b"
     r"|\b[\w./-]+\.(?:png|jpe?g|webp|mp4|webm|log|har|trace\.zip)\b",
     re.IGNORECASE,
 )
-_PLACEHOLDER_RE = re.compile(r"<[^>\n]{2,}>")
+_HTML_TAGS = frozenset({
+    "a", "abbr", "area", "article", "aside", "audio", "b", "base", "blockquote", "body",
+    "br", "button", "canvas", "caption", "cite", "code", "dd", "details", "dialog", "div",
+    "dl", "dt", "em", "fieldset", "figcaption", "figure", "footer", "form", "h1", "h2",
+    "h3", "h4", "h5", "h6", "head", "header", "hr", "html", "i", "iframe", "img", "input",
+    "label", "legend", "li", "link", "main", "mark", "meta", "nav", "ol", "option",
+    "output", "p", "picture", "pre", "progress", "s", "script", "section", "select",
+    "slot", "source", "span", "strong", "style", "summary", "svg", "table", "tbody",
+    "td", "template", "textarea", "tfoot", "th", "thead", "time", "title", "tr", "u",
+    "ul", "video",
+})
+_PLACEHOLDER_TOKEN_RE = re.compile(r"(?<![A-Za-z0-9_])<([A-Za-z][^<>=\n/]*[^\s<>=\n/])>")
+
+
+def _tiene_placeholder(texto: str) -> bool:
+    for m in _PLACEHOLDER_TOKEN_RE.finditer(texto or ""):
+        if m.group(1).lower() in _HTML_TAGS:
+            continue
+        return True
+    return False
 
 
 def ruta_mapa(p: dict) -> Path:
@@ -113,7 +132,7 @@ def validar_entrada(entry_id: str, entry: Any) -> list[str]:
         return [f"entrada '{entry_id}' debe ser un objeto JSON"]
     fallos: list[str] = []
     nombre = str(entry.get("nombre") or "").strip()
-    if not nombre or _PLACEHOLDER_RE.search(nombre):
+    if not nombre or _tiene_placeholder(nombre):
         fallos.append(f"entrada '{entry_id}': falta 'nombre' valido")
 
     accesos = []
@@ -122,14 +141,14 @@ def validar_entrada(entry_id: str, entry: Any) -> list[str]:
         if not isinstance(vals, list):
             fallos.append(f"entrada '{entry_id}': '{clave}' debe ser una lista")
             continue
-        accesos.extend(str(x).strip() for x in vals if str(x).strip() and not _PLACEHOLDER_RE.search(str(x)))
+        accesos.extend(str(x).strip() for x in vals if str(x).strip() and not _tiene_placeholder(str(x)))
     if not accesos:
         fallos.append(
             f"entrada '{entry_id}': declara al menos un acceso (rutas_ui, endpoints o pasos_acceso)"
         )
 
     verificar = str(entry.get("como_verificar") or "").strip()
-    if not verificar or _PLACEHOLDER_RE.search(verificar):
+    if not verificar or _tiene_placeholder(verificar):
         fallos.append(f"entrada '{entry_id}': falta 'como_verificar' (comando o flujo concreto de comprobacion)")
     return fallos
 
@@ -191,15 +210,32 @@ def tiene_evidencia_reproduccion(impl_text: str) -> tuple[bool, str]:
     while i < len(lineas):
         ln = lineas[i]
         if _REPRO_ENCABEZADO_RE.match(ln):
-            # Si es linea 'Reproduccion: texto', conservar texto despues de ':'
-            if not ln.lstrip().startswith("#"):
+            es_encabezado = ln.lstrip().startswith("#")
+            indent_hdr = len(ln) - len(ln.lstrip())
+            if not es_encabezado:
                 despues = ln.split(":", 1)[1].strip() if ":" in ln else ""
                 cuerpo = [despues] if despues else []
             else:
                 cuerpo = []
             i += 1
-            while i < len(lineas) and not re.match(r"^\s*#{1,4}\s+", lineas[i]):
-                cuerpo.append(lineas[i])
+            while i < len(lineas):
+                nxt = lineas[i]
+                if re.match(r"^\s*#{1,4}\s+", nxt):
+                    break
+                if not es_encabezado:
+                    indent_nxt = len(nxt) - len(nxt.lstrip())
+                    if re.match(r"^\s*[-*+]\s+", nxt) and indent_nxt <= indent_hdr:
+                        break
+                    if re.match(r"^\s*(?:AC-\d+\b|\*\*AC-\d+)", nxt):
+                        break
+                    if not nxt.strip():
+                        # Linea en blanco cierra el item inline si no hay continuacion indentada.
+                        j = i + 1
+                        while j < len(lineas) and not lineas[j].strip():
+                            j += 1
+                        if j >= len(lineas) or (len(lineas[j]) - len(lineas[j].lstrip())) <= indent_hdr:
+                            break
+                cuerpo.append(nxt)
                 i += 1
             bloques.append("\n".join(cuerpo).strip())
             continue
@@ -536,7 +572,11 @@ def cmd_verificar(args) -> None:
         f = get_feature(data, args.feature)
         sp = spec_path(p, f)
         stext = sp.read_text(encoding="utf-8") if sp.exists() else ""
-        fallos, avisos = validar_feature(p, data, f, stext, modo_check=False)
+        f_eval = dict(f, autocomprobacion=True) if getattr(args, "estricto", False) else f
+        fallos, avisos = validar_feature(p, data, f_eval, stext, modo_check=False)
+        if not getattr(args, "estricto", False) and not f.get("autocomprobacion") and avisos:
+            print("[i]  la exigencia del Feature Map entra al aprobar el spec (gate.py approve-spec); "
+                  "usa --estricto para comprobar en modo bloqueante ahora")
     else:
         try:
             mapa = cargar_mapa(p)
@@ -554,7 +594,10 @@ def cmd_verificar(args) -> None:
         for x in fallos:
             print(f"     - {x}")
         sys.exit(1)
-    print("[ok] feature-map valido" + (f" para feature #{args.feature}" if args.feature else ""))
+    if args.feature and avisos:
+        print(f"[i]  feature-map sin bloqueos para feature #{args.feature} ({len(avisos)} aviso(s))")
+    else:
+        print("[ok] feature-map valido" + (f" para feature #{args.feature}" if args.feature else ""))
 
 
 def main() -> None:
@@ -593,6 +636,8 @@ def main() -> None:
 
     s = sub.add_parser("verificar", help="valida el Feature Map completo o para una feature (exit!=0 si falla)")
     s.add_argument("--feature")
+    s.add_argument("--estricto", action="store_true",
+                   help="evalua en modo bloqueante aunque el spec aun no haya sido aprobado")
     s.set_defaults(fn=cmd_verificar)
 
     a = ap.parse_args()

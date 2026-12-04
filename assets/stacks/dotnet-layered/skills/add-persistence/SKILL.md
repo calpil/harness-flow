@@ -1,6 +1,6 @@
 ---
 name: add-persistence
-description: Agrega o cambia persistencia en SQL Server con Dapper: migración T-SQL numerada, consultas parametrizadas, procedimientos almacenados, rowversion y pruebas de integración.
+description: "Agrega o cambia persistencia en SQL Server con Dapper: migración T-SQL numerada, consultas parametrizadas, procedimientos almacenados, rowversion y pruebas de integración."
 ---
 
 # Add Persistence — CALPIL .NET Layered

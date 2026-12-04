@@ -40,6 +40,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from comun import (  # noqa: E402
     bitacora, get_feature, git, load_backlog, now_iso, paths,
 )
+import copias  # noqa: E402
 import seguridad  # noqa: E402
 
 # Extensiones de codigo fuente sobre las que aplica la politica de comentarios.
@@ -265,10 +266,8 @@ def _match_glob(ruta: str, patrones: list[str] | None) -> bool:
         return True
     norm = ruta.replace("\\", "/")
     for pat in patrones:
-        p = pat.replace("\\", "/")
-        if fnmatch.fnmatch(norm, p):
-            return True
-        if p.startswith("**/") and fnmatch.fnmatch(norm, p[3:]):
+        p = str(pat).replace("\\", "/")
+        if copias.regex_glob(p).match(norm):
             return True
     return False
 
@@ -372,122 +371,118 @@ def escanear_diff_guardrails(
         except (KeyError, re.error) as exc:
             raise ValueError(f"guardrail '{r.get('id', '?')}' tiene regex invalido: {exc}")
 
-    archivo_actual: str | None = None
-    linea_actual = 0
+    _, agregadas = seguridad.iterar_diff_unificado(diff_text)
 
-    for raw in (diff_text or "").splitlines():
-        if raw.startswith("+++ b/"):
-            archivo_actual = raw[6:].strip()
-            linea_actual = 0
-            continue
-        if raw.startswith("+++ /dev/null"):
-            archivo_actual = None
-            continue
-        if raw.startswith("@@ "):
-            m = re.search(r"\+(\d+)", raw)
-            linea_actual = int(m.group(1)) if m else 0
-            continue
-        if archivo_actual is None:
-            continue
-        if raw.startswith("+") and not raw.startswith("+++"):
-            linea = raw[1:]
-            num = linea_actual
-            linea_actual += 1
-            etiqueta = f"{prefijo_repo}/{archivo_actual}" if prefijo_repo else archivo_actual
-            es_no_prod = bool(_NON_PROD_FILE_RE.search(archivo_actual))
+    for archivo_actual, num, linea in agregadas:
+        etiqueta = f"{prefijo_repo}/{archivo_actual}" if prefijo_repo else archivo_actual
+        es_no_prod = bool(_NON_PROD_FILE_RE.search(archivo_actual))
 
-            # 1. Reglas de patron
-            for r, pat in reglas_comp:
-                if r.get("excluir_no_prod", True) and es_no_prod:
-                    continue
-                if not _match_glob(archivo_actual, r.get("globs")):
-                    continue
-                if r.get("excluir") and _match_glob(archivo_actual, r.get("excluir")):
-                    continue
-                if not pat.search(linea):
-                    continue
-                if _exencion_valida(linea, r["id"]):
-                    continue
-                hit = {
-                    "id": r["id"],
-                    "file": etiqueta,
-                    "line": num,
-                    "severidad": r.get("severidad", "block"),
-                    "mensaje": r.get("mensaje") or r.get("descripcion") or r["id"],
-                }
-                (bloqueos if hit["severidad"] == "block" else avisos).append(hit)
+        # 1. Reglas de patron
+        for r, pat in reglas_comp:
+            if r.get("excluir_no_prod", True) and es_no_prod:
+                continue
+            if not _match_glob(archivo_actual, r.get("globs")):
+                continue
+            if r.get("excluir") and _match_glob(archivo_actual, r.get("excluir")):
+                continue
+            if not pat.search(linea):
+                continue
+            if _exencion_valida(linea, r["id"]):
+                continue
+            hit = {
+                "id": r["id"],
+                "file": etiqueta,
+                "line": num,
+                "severidad": r.get("severidad", "block"),
+                "mensaje": r.get("mensaje") or r.get("descripcion") or r["id"],
+            }
+            (bloqueos if hit["severidad"] == "block" else avisos).append(hit)
 
-            # 2. Politica de comentarios (solo codigo fuente de produccion)
-            if modo_com != "off" and not es_no_prod:
-                es_com, limpio = _es_comentario_standalone(archivo_actual, linea)
-                if es_com:
-                    rid_com = "comentarios-sin-comentarios" if modo_com == "sin-comentarios" else "comentarios-anti-ruido"
-                    if rid_com not in desact and not _exencion_valida(linea, rid_com):
-                        if modo_com == "sin-comentarios":
-                            bloqueos.append({
-                                "id": rid_com,
-                                "file": etiqueta,
-                                "line": num,
-                                "severidad": "block",
-                                "mensaje": (
-                                    "perfil 'sin-comentarios' activo: elimina comentarios en codigo de produccion "
-                                    "(o usa exencion auditada `harness-ignore-guardrail: comentarios-sin-comentarios <motivo>`)"
-                                ),
-                            })
-                        elif _COMENTARIO_RUIDO_IA_RE.match(limpio):
-                            bloqueos.append({
-                                "id": rid_com,
-                                "file": etiqueta,
-                                "line": num,
-                                "severidad": "block",
-                                "mensaje": (
-                                    "comentario narrativo/ruido de IA detectado; elimina comentarios de diario "
-                                    "y conserva solo invariantes o contratos reales"
-                                ),
-                            })
-
-            # 3. Fronteras entre modulos / features
-            if not es_no_prod:
-                for fr in fronteras:
-                    mod = _capturar_modulo(archivo_actual, str(fr.get("origen") or ""))
-                    if mod is None:
-                        continue
-                    pat_txt = str(fr.get("import_prohibido") or "").replace("<modulo>", re.escape(mod))
-                    if not pat_txt:
-                        continue
-                    try:
-                        pat_fr = re.compile(pat_txt)
-                    except re.error as exc:
-                        raise ValueError(f"frontera '{fr.get('id', '?')}' tiene regex invalido: {exc}")
-                    if pat_fr.search(linea) and not _exencion_valida(linea, fr["id"]):
-                        hit = {
-                            "id": fr["id"],
+        # 2. Politica de comentarios (solo codigo fuente de produccion)
+        if modo_com != "off" and not es_no_prod:
+            es_com, limpio = _es_comentario_standalone(archivo_actual, linea)
+            if es_com:
+                rid_com = "comentarios-sin-comentarios" if modo_com == "sin-comentarios" else "comentarios-anti-ruido"
+                if rid_com not in desact and not _exencion_valida(linea, rid_com):
+                    if modo_com == "sin-comentarios":
+                        bloqueos.append({
+                            "id": rid_com,
                             "file": etiqueta,
                             "line": num,
-                            "severidad": fr.get("severidad", "block"),
-                            "mensaje": fr.get("mensaje") or fr.get("descripcion") or fr["id"],
-                        }
-                        (bloqueos if hit["severidad"] == "block" else avisos).append(hit)
-        elif not raw.startswith("-"):
-            linea_actual += 1
+                            "severidad": "block",
+                            "mensaje": (
+                                "perfil 'sin-comentarios' activo: elimina comentarios en codigo de produccion "
+                                "(o usa exencion auditada `harness-ignore-guardrail: comentarios-sin-comentarios <motivo>`)"
+                            ),
+                        })
+                    elif _COMENTARIO_RUIDO_IA_RE.match(limpio):
+                        bloqueos.append({
+                            "id": rid_com,
+                            "file": etiqueta,
+                            "line": num,
+                            "severidad": "block",
+                            "mensaje": (
+                                "comentario narrativo/ruido de IA detectado; elimina comentarios de diario "
+                                "y conserva solo invariantes o contratos reales"
+                            ),
+                        })
+
+        # 3. Fronteras entre modulos / features
+        if not es_no_prod:
+            for fr in fronteras:
+                mod = _capturar_modulo(archivo_actual, str(fr.get("origen") or ""))
+                if mod is None:
+                    continue
+                pat_txt = str(fr.get("import_prohibido") or "").replace("<modulo>", re.escape(mod))
+                if not pat_txt:
+                    continue
+                try:
+                    pat_fr = re.compile(pat_txt)
+                except re.error as exc:
+                    raise ValueError(f"frontera '{fr.get('id', '?')}' tiene regex invalido: {exc}")
+                if pat_fr.search(linea) and not _exencion_valida(linea, fr["id"]):
+                    hit = {
+                        "id": fr["id"],
+                        "file": etiqueta,
+                        "line": num,
+                        "severidad": fr.get("severidad", "block"),
+                        "mensaje": fr.get("mensaje") or fr.get("descripcion") or fr["id"],
+                    }
+                    (bloqueos if hit["severidad"] == "block" else avisos).append(hit)
 
     return {"bloqueos": bloqueos, "avisos": avisos}
 
 
-def _ejecutar_comandos_guardrail(cfg: dict[str, Any], cwd: Path) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[str]]:
+def _ejecutar_comandos_guardrail(
+    cfg: dict[str, Any],
+    cwd: Path,
+    *,
+    stack_id: str | None = None,
+    repo_name: str | None = None,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[str]]:
     """Ejecuta los comandos deterministas declarados en harness/guardrails.json."""
     bloqueos: list[dict[str, Any]] = []
     avisos: list[dict[str, Any]] = []
     errores_medicion: list[str] = []
+    nombre_repo = repo_name or cwd.name
     for c in cfg.get("comandos") or []:
         if not isinstance(c, dict) or not c.get("comando"):
+            continue
+        stacks_req = c.get("stacks")
+        if stacks_req and stack_id not in stacks_req:
+            continue
+        repos_req = c.get("repos")
+        if repos_req and nombre_repo not in repos_req and cwd.name not in repos_req:
             continue
         cid = str(c.get("id") or "cmd-guardrail")
         sev = str(c.get("severidad") or "block")
         timeout = int(c.get("timeout") or 120)
         cmd = str(c["comando"])
         try:
-            r = subprocess.run(cmd, shell=True, cwd=str(cwd), capture_output=True, text=True, timeout=timeout)
+            r = subprocess.run(
+                cmd, shell=True, cwd=str(cwd), capture_output=True, text=True,
+                encoding="utf-8", errors="replace", timeout=timeout,
+            )
             code = r.returncode
             salida = (r.stdout + r.stderr).strip()[-600:]
         except subprocess.TimeoutExpired:
@@ -503,7 +498,7 @@ def _ejecutar_comandos_guardrail(cfg: dict[str, Any], cwd: Path) -> tuple[list[d
             continue
         hit = {
             "id": cid,
-            "file": str(cwd.name),
+            "file": str(nombre_repo),
             "line": 0,
             "severidad": sev,
             "mensaje": f"comando `{cmd}` fallo (exit {code})" + (f": {salida.splitlines()[-1][:140]}" if salida else ""),
@@ -522,24 +517,30 @@ def _detectar_stack_seguro(ruta: Path) -> str | None:
 
 
 def _diff_repo_pendiente(repo: Path) -> str:
-    """Diff de cambios no commiteados + staged, o contra HEAD~1 si el arbol esta limpio."""
+    """Diff de cambios no commiteados + staged + untracked, o contra HEAD~1 si el arbol esta limpio."""
     try:
         r = subprocess.run(
-            ["git", "diff", "--no-ext-diff", "--no-textconv", "-U0", "HEAD", "--"],
-            cwd=str(repo), capture_output=True, text=True, timeout=60,
+            ["git", "-c", "core.quotepath=false", "diff", "--no-ext-diff", "--no-textconv", "-U0", "HEAD", "--"],
+            cwd=str(repo), capture_output=True, text=True,
+            encoding="utf-8", errors="replace", timeout=60,
         )
-        if r.returncode == 0 and r.stdout.strip():
-            return r.stdout
+        untracked = seguridad._diff_untracked_repo(repo)
+        pendiente = (r.stdout if r.returncode == 0 else "")
+        if untracked:
+            pendiente = pendiente + ("\n" if pendiente and not pendiente.endswith("\n") else "") + untracked
+        if pendiente.strip():
+            return pendiente
         r2 = subprocess.run(
-            ["git", "diff", "--no-ext-diff", "--no-textconv", "-U0", "HEAD~1", "HEAD", "--"],
-            cwd=str(repo), capture_output=True, text=True, timeout=60,
+            ["git", "-c", "core.quotepath=false", "diff", "--no-ext-diff", "--no-textconv", "-U0", "HEAD~1", "HEAD", "--"],
+            cwd=str(repo), capture_output=True, text=True,
+            encoding="utf-8", errors="replace", timeout=60,
         )
         return r2.stdout if r2.returncode == 0 else ""
     except (OSError, subprocess.TimeoutExpired):
         return ""
 
 
-def auditar_feature(p: dict, data: dict, f: dict) -> dict[str, Any]:
+def auditar_feature(p: dict, data: dict, f: dict, *, incluir_working_tree: bool = True) -> dict[str, Any]:
     """Audita el diff real de la feature (monorepo o multi-repo) + comandos guardrail."""
     cfg = cargar_config(p)
     bloqueos: list[dict[str, Any]] = []
@@ -550,19 +551,26 @@ def auditar_feature(p: dict, data: dict, f: dict) -> dict[str, Any]:
         try:
             from multirepo import check_registered
             manifest = check_registered(p, f, data.get("rules") or {})
-        except Exception:
-            return {"bloqueos": [], "avisos": [], "errores_medicion": [], "perfil": cfg.get("comentarios", "anti-ruido")}
+        except Exception as exc:
+            return {
+                "bloqueos": [],
+                "avisos": [],
+                "errores_medicion": [f"multi-repo invalido al auditar guardrails: {exc}"],
+                "perfil": cfg.get("comentarios", "anti-ruido"),
+            }
         for row in manifest.get("repos") or []:
             ruta = Path(row["repo"])
             wt = Path(row["worktree"]) if row.get("worktree") and Path(row["worktree"]).is_dir() else ruta
             nombre = row.get("microservicio") or ruta.name
-            diff = seguridad._git_diff_repo(ruta, row["base_sha"], row["source_sha"])
-            if diff:
-                sid = _detectar_stack_seguro(wt)
+            sid = _detectar_stack_seguro(wt)
+            diff, err = seguridad._git_diff_repo_ext(ruta, row["base_sha"], row["source_sha"])
+            if err:
+                errores_medicion.append(err)
+            elif diff:
                 res = escanear_diff_guardrails(diff, cfg, stack_id=sid, prefijo_repo=nombre)
                 bloqueos.extend(res["bloqueos"])
                 avisos.extend(res["avisos"])
-            cb, ca, ce = _ejecutar_comandos_guardrail(cfg, wt)
+            cb, ca, ce = _ejecutar_comandos_guardrail(cfg, wt, stack_id=sid, repo_name=nombre)
             bloqueos.extend(cb); avisos.extend(ca); errores_medicion.extend(ce)
         return {
             "bloqueos": bloqueos,
@@ -573,19 +581,26 @@ def auditar_feature(p: dict, data: dict, f: dict) -> dict[str, Any]:
 
     wt = f.get("worktree")
     arbol = Path(wt) if wt and Path(wt).is_dir() else Path(p["root"])
+    base_explicita = bool(f.get("base_sha") or f.get("base_branch"))
     base = (
         f.get("base_sha")
         or f.get("base_branch")
         or (data.get("rules") or {}).get("rama_base")
         or "develop"
     )
-    diff = seguridad._git_diff_repo(arbol, base, "HEAD")
-    if diff:
-        sid = _detectar_stack_seguro(arbol)
+    sid = _detectar_stack_seguro(arbol)
+    diff, err = seguridad._git_diff_repo_ext(
+        arbol, base, "HEAD",
+        incluir_working_tree=incluir_working_tree,
+        permitir_fallback_base=not base_explicita,
+    )
+    if err:
+        errores_medicion.append(err)
+    elif diff:
         res = escanear_diff_guardrails(diff, cfg, stack_id=sid)
         bloqueos.extend(res["bloqueos"])
         avisos.extend(res["avisos"])
-    cb, ca, ce = _ejecutar_comandos_guardrail(cfg, arbol)
+    cb, ca, ce = _ejecutar_comandos_guardrail(cfg, arbol, stack_id=sid, repo_name=arbol.name)
     bloqueos.extend(cb); avisos.extend(ca); errores_medicion.extend(ce)
     return {
         "bloqueos": bloqueos,
@@ -682,6 +697,7 @@ def _agregar_regla(
         sys.exit("[!!] --mensaje no puede estar vacio")
 
     cfg = cargar_config(p)
+    previa = next((r for r in (cfg.get("reglas") or []) if r.get("id") == rid), None)
     nueva: dict[str, Any] = {
         "id": rid,
         "descripcion": mensaje.strip(),
@@ -689,7 +705,7 @@ def _agregar_regla(
         "patron": patron,
         "mensaje": mensaje.strip(),
         "excluir_no_prod": True,
-        "added_at": now_iso(),
+        "added_at": (previa or {}).get("added_at") or now_iso(),
     }
     if globs:
         nueva["globs"] = globs
@@ -703,15 +719,23 @@ def _agregar_regla(
     reglas = [r for r in (cfg.get("reglas") or []) if r.get("id") != rid]
     reglas.append(nueva)
     cfg["reglas"] = reglas
-    (cfg.get("reglas_desactivadas") or {}).pop(rid, None)
+    desact = cfg.get("reglas_desactivadas") or {}
+    for k in [k for k in desact if str(k).lower() == rid.lower()]:
+        desact.pop(k, None)
     guardar_config(p, cfg)
     return nueva
+
+
+def _sin_saltos(texto: str) -> bool:
+    return not any(ord(c) < 32 or ord(c) == 127 or c in "\x85\u2028\u2029" for c in texto)
 
 
 def _exigir_si(args, accion: str) -> str:
     """Un guardrail prohibe algo en todo el proyecto: lo propone el agente y lo decide el usuario."""
     quien = (getattr(args, "por", None) or "").strip()
     if args.yes and quien:
+        if not _sin_saltos(quien):
+            sys.exit("[!!] --por debe ir en una sola linea sin caracteres de control")
         return quien
     try:
         re.compile(args.patron)
@@ -819,7 +843,7 @@ def cmd_check(args) -> None:
             sid = _detectar_stack_seguro(repo)
             diff = _diff_repo_pendiente(repo)
             scan = escanear_diff_guardrails(diff, cfg, stack_id=sid)
-            cb, ca, ce = _ejecutar_comandos_guardrail(cfg, repo)
+            cb, ca, ce = _ejecutar_comandos_guardrail(cfg, repo, stack_id=sid, repo_name=repo.name)
             res = {
                 "bloqueos": scan["bloqueos"] + cb,
                 "avisos": scan["avisos"] + ca,
@@ -887,22 +911,47 @@ def hook_propio(repo: Path) -> bool:
         return False
 
 
-def _texto_hook(p: dict) -> str:
+_ARBOL_VACIO = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+_DESDE_HOOK_RE = re.compile(r"--desde\s+(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)")
+
+
+def _desde_de_hook(destino: Path) -> str | None:
+    try:
+        m = _DESDE_HOOK_RE.search(destino.read_text(encoding="utf-8", errors="ignore"))
+        return m.group(1) if m else None
+    except OSError:
+        return None
+
+
+def _texto_hook(p: dict, *, desde: str | None = None) -> str:
     orden = " ".join(shlex.quote(Path(x).as_posix()) for x in (sys.executable, Path(__file__).resolve()))
     return ("#!/bin/sh\n"
             f"# {MARCA_HOOK}: instalado por guardrails.py instalar-hook. Lo quita: guardrails.py quitar-hook\n"
             "# Bloquea la subida si las lineas nuevas infringen un guardrail del proyecto.\n"
             f"exec {orden} hook-pre-push --raiz {shlex.quote(p['root'].as_posix())} "
-            f"--desde {now_iso()} \"$@\"\n")
+            f"--desde {desde or now_iso()} \"$@\"\n")
 
 
 def _base_de_subida(repo: Path, local: str, remoto_sha: str, remoto: str, rama_base: str) -> str | None:
     if remoto_sha != _CEROS:
         return remoto_sha
-    for ref in (f"{remoto}/{rama_base}", rama_base):   # rama nueva: lo que no venia de la rama base
+    candidatos: list[str] = []
+    for ref in (
+        f"{remoto}/{rama_base}", rama_base,
+        f"{remoto}/HEAD",
+        f"{remoto}/main", "main",
+        f"{remoto}/master", "master",
+    ):
+        if ref not in candidatos:
+            candidatos.append(ref)
+    for ref in candidatos:   # rama nueva: lo que no venia de la rama base
         code, out = git(["merge-base", local, ref], repo)
         if code == 0 and out.strip():
             return out.strip()
+    # Primer push de un repo nuevo o rama huerfana: auditar todo contra el arbol vacio de git.
+    code, _ = git(["cat-file", "-e", f"{local}^{{commit}}"], repo)
+    if code == 0:
+        return _ARBOL_VACIO
     return None
 
 
@@ -949,12 +998,13 @@ def cmd_instalar_hook(args) -> None:
         elif code == 0 and out.strip():
             print(f"[!] {repo}: usa core.hooksPath ({out.strip()}); no se toca. Agrega tu esta linea a "
                   f"su pre-push:\n      {orden}")
-        elif destino.exists() and not hook_propio(repo):
+        elif (destino.exists() or destino.is_symlink()) and not hook_propio(repo):
             print(f"[!] {repo}: ya tiene un pre-push propio; no se reemplaza. Agrega tu esta linea:\n"
                   f"      {orden}")
         else:
+            desde_prev = _desde_de_hook(destino) if hook_propio(repo) else None
             destino.parent.mkdir(parents=True, exist_ok=True)
-            destino.write_text(_texto_hook(p), encoding="utf-8")
+            destino.write_text(_texto_hook(p, desde=desde_prev), encoding="utf-8")
             destino.chmod(0o755)
             hechos += 1
             print(f"[ok] {repo}: hook pre-push instalado")
@@ -996,8 +1046,10 @@ def cmd_hook_pre_push(args) -> None:
             fallos.append(f"{partes[0]}: no se pudo medir contra que se sube (sin base comun con "
                           f"{rama_base}); un guardrail sin medir no pasa")
             continue
-        r = subprocess.run(["git", "diff", "--no-ext-diff", "--no-textconv", "-U0", base, partes[1], "--"],
-                           cwd=str(repo), capture_output=True, text=True)
+        r = subprocess.run(
+            ["git", "-c", "core.quotepath=false", "diff", "--no-ext-diff", "--no-textconv", "-U0", base, partes[1], "--"],
+            cwd=str(repo), capture_output=True, text=True, encoding="utf-8", errors="replace",
+        )
         if r.returncode != 0:
             fallos.append(f"{partes[0]}: git diff fallo; un guardrail sin medir no pasa")
             continue

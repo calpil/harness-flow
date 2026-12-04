@@ -226,6 +226,9 @@ def main() -> None:
     args = ap.parse_args()
 
     repo_path = Path(args.repo).resolve()
+    if not repo_path.is_dir():
+        print(f"[ARCH-ERROR] Directorio de repositorio inexistente: {repo_path}", file=sys.stderr)
+        sys.exit(2)
     errors, warnings, apps, libs = verificar_workspace(repo_path)
 
     for w in warnings:

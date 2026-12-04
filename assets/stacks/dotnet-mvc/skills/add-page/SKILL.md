@@ -1,6 +1,6 @@
 ---
 name: add-page
-description: Agrega una página o formulario al portal ASP.NET Core MVC: acción delgada, modelo de vista, vista Razor sin código en línea, antiforgery, sesión y pruebas sobre el HTML.
+description: "Agrega una página o formulario al portal ASP.NET Core MVC: acción delgada, modelo de vista, vista Razor sin código en línea, antiforgery, sesión y pruebas sobre el HTML."
 ---
 
 # Add Page — CALPIL .NET MVC

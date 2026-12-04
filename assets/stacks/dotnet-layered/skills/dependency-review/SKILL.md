@@ -1,6 +1,6 @@
 ---
 name: dependency-review
-description: Evalúa el alta o actualización de un paquete NuGet en la API .NET layered: necesidad, estabilidad, vulnerabilidades, versiones centralizadas y lock file.
+description: "Evalúa el alta o actualización de un paquete NuGet en la API .NET layered: necesidad, estabilidad, vulnerabilidades, versiones centralizadas y lock file."
 ---
 
 # Dependency Review — CALPIL .NET Layered

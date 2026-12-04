@@ -835,20 +835,23 @@ def _avanzar_base_local(
     if code != 0:
         return False
     local_sha = local_base.strip()
+    code, actual = _git_cmd(["rev-parse", "--abbrev-ref", "HEAD"], repo)
+    en_base = (code == 0 and actual.strip() == base)
     if local_sha == new_sha:
-        return False
+        if not en_base:
+            return False
+        code, dirty = _git_cmd(["status", "--porcelain", "--", rel_backlog], repo)
+        return code == 0 and not dirty.strip()
     code, _ = _git_cmd(["merge-base", "--is-ancestor", local_sha, new_sha], repo)
     if code != 0:
         return False  # la rama base local tiene commits propios: no se toca
 
-    code, actual = _git_cmd(["rev-parse", "--abbrev-ref", "HEAD"], repo)
-    en_base = (code == 0 and actual.strip() == base)
     if not en_base:
         code, _ = _git_cmd(["update-ref", f"refs/heads/{base}", new_sha, local_sha], repo)
         return False  # el archivo del working tree actual no corresponde a <base>
 
-    # Estamos parados en <base>: solo hacemos ff-only si el backlog no tiene cambios sucios.
-    code, dirty = _git_cmd(["status", "--porcelain", "--", rel_backlog], repo)
+    # Estamos parados en <base>: solo hacemos ff-only si el arbol rastreado esta limpio.
+    code, dirty = _git_cmd(["status", "--porcelain", "--untracked-files=no"], repo)
     if code != 0 or dirty.strip():
         return False
     code, _ = _git_cmd(["merge", "--ff-only", new_sha], repo)

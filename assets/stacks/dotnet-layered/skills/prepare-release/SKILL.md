@@ -1,6 +1,6 @@
 ---
 name: prepare-release
-description: Verificación final de un release de la API .NET layered: validación completa, migraciones, imagen Docker, versión SemVer, changelog y notas de despliegue.
+description: "Verificación final de un release de la API .NET layered: validación completa, migraciones, imagen Docker, versión SemVer, changelog y notas de despliegue."
 ---
 
 # Prepare Release — CALPIL .NET Layered

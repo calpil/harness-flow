@@ -1,6 +1,6 @@
 ---
 name: add-feature
-description: Implementa una vertical funcional nueva en la API .NET layered: carpeta de feature con controller, service, repositorio Dapper, migración T-SQL, registro en Program.cs y pruebas.
+description: "Implementa una vertical funcional nueva en la API .NET layered: carpeta de feature con controller, service, repositorio Dapper, migración T-SQL, registro en Program.cs y pruebas."
 ---
 
 # Add Feature — CALPIL .NET Layered

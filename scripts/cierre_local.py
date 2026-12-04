@@ -22,7 +22,8 @@ def _censo(p):
 
 
 def outputs(p, fid):
-    return [p['backlog'], p['progress'] / 'history.md',
+    return [p['backlog'], p['harness'] / 'arquitectura-base.json',
+            p['progress'] / 'history.md',
             p['progress'] / f'current-{fid}.md',
             p['docs'] / 'prd' / 'PRD-master.md', p['docs'] / 'sdd.md']
 

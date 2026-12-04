@@ -74,7 +74,7 @@ def lineas_brief(data: dict, f: dict, micros: list[str]) -> list[str]:
     """Lo que quien escribe el spec o implementa tiene que resolver aqui."""
     import normas
     suyos = de_la_feature(data, f["id"])
-    sueltos = del_proyecto(data, micros) if micros else []
+    sueltos = del_proyecto(data, micros)
     if not suyos and not sueltos:
         return []
     L = [""]
@@ -121,7 +121,7 @@ def _una_linea(valor: str, nombre: str) -> str:
     limpio = (valor or "").strip()
     if not limpio:
         sys.exit(f"[!!] {nombre} no puede quedar vacio")
-    if any(c in limpio for c in "\n\r\x85  ") or len(limpio) > TOPE_TEXTO:
+    if any(c in limpio for c in "\n\r\x85\u2028\u2029") or len(limpio) > TOPE_TEXTO:
         sys.exit(f"[!!] {nombre} va en una sola linea de hasta {TOPE_TEXTO} caracteres: "
                  "el detalle va en el spec o en la propuesta de enmienda")
     return limpio
@@ -183,7 +183,8 @@ def cmd_list(args) -> None:
     data = load_backlog(paths())
     filas = todos(data) if args.todos else abiertos(data)
     if args.feature is not None:
-        filas = [h for h in filas if str(h.get("feature")) == str(args.feature)]
+        fid_filtro = str(args.feature).lstrip("#")
+        filas = [h for h in filas if str(h.get("feature")) == fid_filtro]
     if not filas:
         print("sin hallazgos" + ("" if args.todos else " abiertos"))
         return

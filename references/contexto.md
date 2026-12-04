@@ -50,8 +50,15 @@ indexan 0 nodos de los servicios; (2) si hay carpetas `*-wt/`, graphify indexa
 worktrees viejos. `_grafo_utilizable` ahora detecta y rechaza ambos casos (nodos
 en `*-wt` y grafos multi-repo sin nodos de sus sub-repos) igual que `node_modules`.
 
-`refrescar` solo toca lo vencido (`max_horas`, 12 por defecto); `--forzar`
-reconstruye todo. Sin graphify en el PATH reporta el fallo y salta grafo y hub,
+`refrescar` solo toca lo vencido; `--forzar` reconstruye todo. Una raiz esta
+vencida si su grafo no existe, si tiene mas de `max_horas` (12 por defecto) o si
+**el codigo cambio**: el sello `graphify-out/.harness_verificado` guarda el HEAD
+de cada repo que el grafo cubre (la raiz y sus repos hijos) y se compara con el
+actual. Por eso el cierre de una feature actualiza el grafo de las raices que
+integro aunque tengan cinco minutos, y un `git pull` o un merge hecho fuera del
+arnes se ve en el `estado` y en el brief siguientes. Sin git no hay huella y
+manda la edad. Un grafo hecho antes de este control, o a mano, no trae huella:
+cuenta como vencido una vez. Sin graphify en el PATH reporta el fallo y salta grafo y hub,
 pero regenera igual el vault: no depende del grafo. Nunca lanza excepcion:
 devuelve un parte JSON y sale con exit≠0 si algo fallo, asi que **un refresco a
 medias no se reporta como exito**.
@@ -137,8 +144,13 @@ del revisor lo dicen en la primera linea en vez de fingir estar al dia.
 
 ## graphify-mcp (consulta de arquitectura, comunidades e impacto)
 
-`graphify` incluye el servidor MCP oficial `graphify-mcp` (`graphify/serve.py`), que
-complementa a `codebase-memory-mcp`:
+**El camino principal es la CLI con `--graph`.** El brief y `contexto.py estado`
+imprimen la ruta del grafo del proyecto (el combinado si hay varias raices):
+`graphify query|affected|path|explain|god-nodes --graph <ruta>`. Funciona igual
+en cualquier host y en un subagente, sin registrar nada.
+
+`graphify` incluye ademas el servidor MCP oficial `graphify-mcp` (`graphify/serve.py`).
+Es **opcional** y complementa a `codebase-memory-mcp`:
 
 | Necesidad al consultar codigo | Herramienta principal |
 |---|---|
@@ -151,26 +163,38 @@ complementa a `codebase-memory-mcp`:
 recarga automaticamente el `graph.json` cuando cambia su `mtime` y soporta varios proyectos en
 cache LRU (`GRAPHIFY_MAX_CONTEXTS=8`).
 
-**Registro del servidor MCP por host** (ajusta la ruta de `graphify-mcp` si `which graphify-mcp`
-devuelve otra):
+**Registro opcional del servidor MCP.** `graphify-mcp` abre el grafo que se le pasa
+como argumento. **Sin argumentos abre `graphify-out/graph.json` de la carpeta
+actual**, y el parametro `project_path` de sus tools resuelve tambien a
+`<proyecto>/graphify-out/graph.json`: en un proyecto con varias raices ese es
+solo el grafo de la raiz, no el combinado que usan el brief, el hub y el vault.
+Registralo con la ruta del grafo del proyecto (ajusta la de `graphify-mcp` si
+`which graphify-mcp` devuelve otra):
 
-- **Claude Code (`~/.claude.json` → `mcpServers`) / AGY / Gemini CLI (`mcpServers`):**
+- **Claude Code (`.mcp.json` del proyecto, o `~/.claude.json` → `mcpServers`) / AGY / Gemini CLI (`mcpServers`):**
   ```json
   "graphify": {
     "command": "/Users/<usuario>/.local/bin/graphify-mcp",
-    "args": []
+    "args": ["/ruta/al/proyecto/graphify-out/merged-graph.json"]
   }
   ```
 - **Codex (`~/.codex/config.toml`) / Grok (`~/.grok/config.toml`):**
   ```toml
   [mcp_servers.graphify]
   command = "/Users/<usuario>/.local/bin/graphify-mcp"
+  args = ["/ruta/al/proyecto/graphify-out/merged-graph.json"]
   ```
 - **Hermes (`~/.hermes/config.yaml` → `mcp_servers`):**
   ```yaml
   graphify:
     command: "/Users/<usuario>/.local/bin/graphify-mcp"
+    args: ["/ruta/al/proyecto/graphify-out/merged-graph.json"]
   ```
+
+Con una sola raiz la ruta es `<raiz>/graphify-out/graph.json`. Un registro global
+sirve a un solo proyecto: con varios, va por proyecto. `estado.py` y `contexto.py
+estado` avisan con una linea `[i]` cuando el binario esta instalado y el host no
+lo tiene registrado; no es un fallo.
 
 `agents/revisor.md` incluye `mcp__graphify__*` junto a `mcp__codebase-memory-mcp__*`. El brief
 imprime siempre la ruta exacta `--graph <ruta>` del grafo activo para consultas puntuales.
@@ -205,8 +229,10 @@ usar la CLI **siempre con stdin cerrado** (`< /dev/null`):
 El resultado es un indice, no evidencia: un AC no se da por cumplido por un nodo.
 
 **Reindexar**: `contexto.py cbm` (o `refrescar`, o el `close --status done`)
-llama `index_repository` por cada raiz de `harness/grafos.json` (o la raiz del
-arnes). La primera vez sobre una raiz indexa el proyecto entero; despues es
+llama `index_repository` por cada **repo**: una raiz de `harness/grafos.json` (o
+la raiz del arnes) que es un repo se indexa entera; una raiz que es una carpeta
+con un repo por servicio se indexa repo por repo, cada uno como su propio
+proyecto de cbm, con su guarda de rama y su sello por HEAD. La primera vez sobre una raiz indexa el proyecto entero; despues es
 incremental, que cubre la feature recien integrada. Exige `"status":"indexed"`,
 no solo exit 0. Nunca bloquea el cierre; si falla, queda en el parte.
 `HARNESS_SIN_CBM=1` lo apaga (CI y tests del arnes).
@@ -375,6 +401,16 @@ como `Al fallar: ...` y las ultimas 20 quedan en `diagnosticos` de
 `graphify-out/.cbm_estado.json`. Si el aviso reaparece, esos datos dicen si fue carga,
 memoria, churn del watcher o sesiones cortadas, en vez de adivinar.
 
+**La normativa instalada no entra al grafo.** `stack.py normalizar` deja en el
+`.graphifyignore` de cada repo un bloque propio (entre las marcas `harness-flow`)
+con las carpetas `rules/` y `skills/` de `.claude`, `.agents`, `.gemini` y `.grok`
+y los validadores que instala. Sin el, `graphify update` las indexa como
+documentos: cada skill, tres veces. Medido en proyectos reales eran entre el 2 % y
+el 29 % de los nodos, y en un repo chico casi todo el grafo. graphify respeta el
+`.graphifyignore` de un repo aunque el grafo se construya desde la carpeta que lo
+contiene. Lo que el proyecto escribio fuera del bloque no se toca. La superficie
+del brief descarta ademas esas rutas a cualquier profundidad (`ms-x/.claude/...`).
+
 **`node_modules` no se indexa, ni en cbm ni en graphify.** Las dos herramientas lo
 excluyen por diseno, a cualquier profundidad y con o sin `.gitignore`. Comprobado en
 cbm 0.11.0 y graphify 0.9.73 con un repo de prueba con `node_modules` suelto y anidado
@@ -403,7 +439,35 @@ modifica repos ajenos por su cuenta.
 Variables: `HARNESS_CBM_INTENTOS` (3), `HARNESS_CBM_ESPERA_S` (5, base del
 backoff), `HARNESS_CBM_ENFRIAMIENTO_S` (600).
 
-**Solo ramas estables, nunca worktrees.** Se indexa una raiz solo si esta parada
+**Una carpeta de repos no es un proyecto.** cbm exige probar la rama, y una
+carpeta no tiene: antes una raiz como `{"nombre": "micros", "path":
+"~/GolandProjects/miproyecto"}` se omitia entera con "no es un repo git" y el
+backend no se reindexaba nunca (en un proyecto real el indice tenia dos meses y
+cientos de commits de atraso). Ahora cada repo hijo es su unidad; los worktrees
+(`*-wt`) y `docs/`, `harness/` no cuentan. Una carpeta sin repos sigue omitida,
+con su motivo.
+
+**Lo que no esta indexado se dice.** `estado.py` y `contexto.py estado` listan,
+medido en el momento, cada repo que cbm no indexa y por que (rama de feature,
+worktree, sin git) y los que todavia no se indexaron nunca. Antes eso era una
+linea del refresco y nada mas.
+
+**El brief nombra el proyecto.** Las tools de cbm piden `project`, y cada repo es
+uno distinto (`Users-...-ms-payment-service`). El sello guarda el nombre que
+devuelve `index_repository`; el brief y el briefing del revisor listan el de
+cada repo de la feature en la linea `proyectos de codebase-memory`. No lo
+busques en `list_projects`.
+
+**El sello vale contra el daemon donde se indexo.** Guarda si fue el global o el
+aislado del proyecto: al cambiar de modo el cache nuevo arranca vacio y la raiz
+deja de contar como al dia.
+
+**Los tests del arnes no indexan.** Un test que corre `worktree.py start` o
+`gate.py close` sin `HARNESS_SIN_CONTEXTO`/`HARNESS_SIN_CBM` indexa su carpeta
+temporal en el daemon compartido y la deja ahi: asi se juntaron decenas de
+proyectos `tmp.../proyecto` que ya no existian.
+
+**Solo ramas estables, nunca worktrees.** Se indexa un repo solo si esta parado
 en `develop`, `main`, `master` o `release`/`release/*`/`release-*`. Un worktree de
 feature se omite siempre, aunque su rama se llame `develop`: es trabajo en curso,
 y indexarlo meteria codigo sin integrar bajo un proyecto que nadie limpia. Se

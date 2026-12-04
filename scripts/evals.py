@@ -18,6 +18,7 @@ import argparse
 import getpass
 import hashlib
 import json
+import math
 import os
 import re
 import sys
@@ -35,7 +36,39 @@ MAX_RONDAS_DEFAULT = 3
 # score al menos este margen sobre el control, el examen no mide lo que la skill aporta.
 MARGEN_CONTROL = 0.15
 TOPE_SKILLS_HIGIENE = 15
-_PLACEHOLDER_RE = re.compile(r"<[^>\n]{2,}>|<!--")
+_HTML_TAGS = frozenset({
+    "a", "abbr", "area", "article", "aside", "audio", "b", "base", "blockquote", "body",
+    "br", "button", "canvas", "caption", "cite", "code", "dd", "details", "dialog", "div",
+    "dl", "dt", "em", "fieldset", "figcaption", "figure", "footer", "form", "h1", "h2",
+    "h3", "h4", "h5", "h6", "head", "header", "hr", "html", "i", "iframe", "img", "input",
+    "label", "legend", "li", "link", "main", "mark", "meta", "nav", "ol", "option",
+    "output", "p", "picture", "pre", "progress", "s", "script", "section", "select",
+    "slot", "source", "span", "strong", "style", "summary", "svg", "table", "tbody",
+    "td", "template", "textarea", "tfoot", "th", "thead", "time", "title", "tr", "u",
+    "ul", "video",
+})
+_PLACEHOLDER_TOKEN_RE = re.compile(r"(?<![A-Za-z0-9_])<([A-Za-z][^<>=\n/]*[^\s<>=\n/])>")
+
+
+def _tiene_placeholder(texto: str) -> bool:
+    if not texto:
+        return False
+    if "<!--" in texto:
+        return True
+    for m in _PLACEHOLDER_TOKEN_RE.finditer(texto):
+        interior = m.group(1)
+        if interior.lower() in _HTML_TAGS:
+            continue
+        return True
+    return False
+
+
+def _es_numero_finito(val: Any) -> bool:
+    return isinstance(val, (int, float)) and not isinstance(val, bool) and math.isfinite(float(val))
+
+
+def _es_entero(val: Any) -> bool:
+    return isinstance(val, int) and not isinstance(val, bool)
 _STOPWORDS = frozenset({
     "use", "when", "para", "como", "cuando", "esta", "este", "esto", "sobre",
     "desde", "hasta", "entre", "todos", "todas", "una", "uno", "unos", "unas",
@@ -138,7 +171,7 @@ def _extraer_reglas_skill(skill_md: Path) -> list[str]:
             break
         if en_reglas and s.startswith(("- ", "* ")):
             item = s[2:].strip()
-            if item and not _PLACEHOLDER_RE.search(item):
+            if item and not _tiene_placeholder(item):
                 reglas.append(item[:160])
     return reglas[:5]
 
@@ -149,14 +182,17 @@ def validar_suite(suite: Any) -> list[str]:
         return ["la suite debe ser un objeto JSON"]
     fallos: list[str] = []
     umbral = suite.get("umbral", UMBRAL_DEFAULT)
-    if not isinstance(umbral, (int, float)) or not (0.0 < float(umbral) <= 1.0):
+    if not _es_numero_finito(umbral) or not (0.0 < float(umbral) <= 1.0):
         fallos.append(f"umbral invalido ({umbral!r}): debe estar en (0, 1]")
     corridas = suite.get("corridas_por_caso", CORRIDAS_DEFAULT)
-    if not isinstance(corridas, int) or corridas < 1:
+    if not _es_entero(corridas) or corridas < 1:
         fallos.append(f"corridas_por_caso invalido ({corridas!r}): debe ser entero >= 1")
     control = suite.get("corridas_control", 0)
-    if type(control) is not int or control < 0:
+    if not _es_entero(control) or control < 0:
         fallos.append(f"corridas_control invalido ({control!r}): debe ser entero >= 0")
+    max_rondas = suite.get("max_rondas_mejora", MAX_RONDAS_DEFAULT)
+    if not _es_entero(max_rondas) or max_rondas < 1:
+        fallos.append(f"max_rondas_mejora invalido ({max_rondas!r}): debe ser entero >= 1")
     casos = suite.get("casos")
     if not isinstance(casos, list) or not casos:
         fallos.append("la suite debe declarar al menos un caso en 'casos'")
@@ -171,7 +207,7 @@ def validar_suite(suite: Any) -> list[str]:
             fallos.append(f"caso #{idx} sin id unico ('{cid}')")
         ids_vistos.add(cid)
         tarea = str(c.get("tarea") or "").strip()
-        if not tarea or _PLACEHOLDER_RE.search(tarea):
+        if not tarea or _tiene_placeholder(tarea):
             fallos.append(f"caso {cid or idx}: falta 'tarea' concreta sin placeholders")
         criterios = c.get("criterios")
         if not isinstance(criterios, list) or not criterios:
@@ -188,10 +224,10 @@ def validar_suite(suite: Any) -> list[str]:
             if not crid or crid in cids:
                 fallos.append(f"caso {cid}: criterio #{j} sin id unico")
             cids.add(crid)
-            if not desc or _PLACEHOLDER_RE.search(desc):
+            if not desc or _tiene_placeholder(desc):
                 fallos.append(f"caso {cid}/{crid or j}: falta descripcion concreta sin placeholders")
-            if not isinstance(peso, (int, float)) or float(peso) <= 0:
-                fallos.append(f"caso {cid}/{crid or j}: peso debe ser > 0")
+            if not _es_numero_finito(peso) or float(peso) <= 0:
+                fallos.append(f"caso {cid}/{crid or j}: peso debe ser finito y > 0")
     return fallos
 
 
@@ -247,19 +283,23 @@ def evaluar_ronda(suite: dict[str, Any], payload: Any,
             errores.append(f"caso {cid} corrida #{num}: falta lista 'criterios'")
             continue
         evaluados: dict[str, dict[str, Any]] = {}
-        for cr_row in criterios_eval:
+        for j_cr, cr_row in enumerate(criterios_eval, 1):
             if not isinstance(cr_row, dict):
+                errores.append(f"caso {cid} corrida #{num} criterio #{j_cr}: debe ser un objeto")
                 continue
             crid = str(cr_row.get("id") or "").strip()
             if crid not in criterios_esperados:
                 errores.append(f"caso {cid} corrida #{num}: criterio desconocido '{crid}'")
+                continue
+            if crid in evaluados:
+                errores.append(f"caso {cid} corrida #{num}: criterio duplicado '{crid}'")
                 continue
             cumplido = cr_row.get("cumplido")
             evidencia = str(cr_row.get("evidencia") or "").strip()
             if type(cumplido) is not bool:
                 errores.append(f"caso {cid} corrida #{num} {crid}: 'cumplido' debe ser booleano")
                 continue
-            if len(evidencia) < 5 or _PLACEHOLDER_RE.search(evidencia):
+            if len(evidencia) < 5 or _tiene_placeholder(evidencia):
                 errores.append(
                     f"caso {cid} corrida #{num} {crid}: 'evidencia' vacia o con placeholder (no cuenta)"
                 )
@@ -308,12 +348,16 @@ def evaluar_ronda(suite: dict[str, Any], payload: Any,
     brechas_cuenta: dict[str, dict[str, Any]] = {}
     scores_casos: list[float] = []
 
-    scores_control: list[float] = []
+    scores_control_por_caso: list[float] = []
+    corridas_control_total = 0
     for cid, caso in casos_map.items():
         criterios_def = {str(cr["id"]): cr for cr in caso["criterios"]}
         peso_total = sum(float(cr.get("peso", 1.0)) for cr in caso["criterios"])
-        scores_control += [_score_corrida(r, criterios_def, peso_total)
-                           for n, r in por_caso[cid].items() if (cid, n) in control]
+        ctl_caso = [_score_corrida(r, criterios_def, peso_total)
+                    for n, r in por_caso[cid].items() if (cid, n) in control]
+        if ctl_caso:
+            scores_control_por_caso.append(sum(ctl_caso) / len(ctl_caso))
+            corridas_control_total += len(ctl_caso)
         runs = {n: r for n, r in por_caso[cid].items() if (cid, n) not in control}
         scores_run: list[float] = []
 
@@ -361,10 +405,11 @@ def evaluar_ronda(suite: dict[str, Any], payload: Any,
     brechas = sorted(brechas_cuenta.values(), key=lambda x: (-x["fallos"], x["caso"], x["criterio"]))
     aprobado = (score_global >= umbral) and (not fallos_obligatorios)
     info_control = None
-    if scores_control:
-        score_control = round(sum(scores_control) / len(scores_control), 4)
+    if scores_control_por_caso:
+        # Misma ponderacion por caso que score_global: evita falsos PASS por distinto N de control.
+        score_control = round(sum(scores_control_por_caso) / len(scores_control_por_caso), 4)
         margen = round(score_global - score_control, 4)
-        info_control = {"score": score_control, "corridas": len(scores_control), "margen": margen,
+        info_control = {"score": score_control, "corridas": corridas_control_total, "margen": margen,
                         "distingue": margen >= MARGEN_CONTROL}
         if not info_control["distingue"]:
             # Un examen que se aprueba igual sin la skill no dice nada de la skill.
@@ -412,22 +457,28 @@ def estado_eval(skill: str, p: dict | None = None, *, skill_md: Path | None = No
 
     try:
         hist = json.loads(res_p.read_text(encoding="utf-8"))
+        if not isinstance(hist, dict):
+            raise ValueError("el archivo de resultados debe ser un objeto JSON")
         rondas = hist.get("rondas") or []
         if not isinstance(rondas, list) or not rondas:
             raise ValueError("sin rondas registradas")
         ultima = rondas[-1]
+        if not isinstance(ultima, dict):
+            raise ValueError("la ultima ronda registrada no es un objeto JSON")
     except (OSError, ValueError, KeyError) as exc:
         return {"skill": skill, "estado": "invalido", "motivo": f"resultados corruptos: {exc}"}
 
     sha_skill_actual = sha256_archivo(sm)
     sha_suite_actual = sha256_archivo(suite_p)
+    score_val = ultima.get("score")
+    umbral_val = ultima.get("umbral", suite.get("umbral", UMBRAL_DEFAULT))
     info = {
         "skill": skill,
         "suite_path": str(suite_p),
         "resultados_path": str(res_p),
         "ronda": ultima.get("ronda"),
-        "score": ultima.get("score"),
-        "umbral": ultima.get("umbral", suite.get("umbral", UMBRAL_DEFAULT)),
+        "score": score_val,
+        "umbral": umbral_val,
         "at": ultima.get("at"),
         "aprobado": bool(ultima.get("aprobado")),
         "max_rondas_mejora": int(suite.get("max_rondas_mejora", MAX_RONDAS_DEFAULT)),
@@ -443,7 +494,18 @@ def estado_eval(skill: str, p: dict | None = None, *, skill_md: Path | None = No
         info["estado"] = "pass"
     else:
         info["estado"] = "fail"
-        info["motivo"] = f"score {ultima.get('score', 0):.0%} < umbral {info['umbral']:.0%} o criterio obligatorio fallido"
+        razones: list[str] = []
+        if _es_numero_finito(score_val) and _es_numero_finito(umbral_val) and float(score_val) < float(umbral_val):
+            razones.append(f"score {float(score_val):.0%} < umbral {float(umbral_val):.0%}")
+        if ultima.get("fallos_obligatorios"):
+            razones.append(f"{len(ultima['fallos_obligatorios'])} fallo(s) obligatorio(s)")
+        ctl = ultima.get("control")
+        if isinstance(ctl, dict) and ctl.get("distingue") is False:
+            razones.append(
+                f"el examen no distingue la skill del control "
+                f"(control {float(ctl.get('score', 0)):.0%}, margen {float(ctl.get('margen', 0)):.0%} < {MARGEN_CONTROL:.0%})"
+            )
+        info["motivo"] = "; ".join(razones) or f"score {float(score_val or 0):.0%} no aprobado"
     return info
 
 
@@ -594,6 +656,14 @@ def resumen_estado(p: dict, data: dict) -> str | None:
 # --- CLI -------------------------------------------------------------------
 
 def cmd_init(args) -> None:
+    if not _es_numero_finito(args.umbral) or not (0.0 < float(args.umbral) <= 1.0):
+        sys.exit(f"[!!] --umbral invalido ({args.umbral!r}): debe estar en (0, 1]")
+    if args.corridas < 1:
+        sys.exit(f"[!!] --corridas invalido ({args.corridas!r}): debe ser >= 1")
+    if args.control < 0:
+        sys.exit(f"[!!] --control invalido ({args.control!r}): debe ser >= 0")
+    if args.max_rondas < 1:
+        sys.exit(f"[!!] --max-rondas invalido ({args.max_rondas!r}): debe ser >= 1")
     p = None if args.global_mode else _proyecto_opcional()
     sm = resolver_skill(args.skill, args.skill_path)
     suite_p, _ = rutas_eval(args.skill, p, skill_md=sm, global_mode=args.global_mode)
@@ -849,7 +919,8 @@ def cmd_registrar(args) -> None:
 def cmd_estado(args) -> None:
     p = _proyecto_opcional()
     if args.skill:
-        est = estado_eval(args.skill, p)
+        sm = resolver_skill(args.skill, args.skill_path) if getattr(args, "skill_path", None) else None
+        est = estado_eval(args.skill, p, skill_md=sm)
         if args.json:
             print(json.dumps(est, ensure_ascii=False, indent=2))
         else:
@@ -924,6 +995,7 @@ def main() -> None:
 
     s = sub.add_parser("estado", help="estado de evals e higiene de skills")
     s.add_argument("--skill")
+    s.add_argument("--skill-path", dest="skill_path")
     s.add_argument("--json", action="store_true")
     s.set_defaults(fn=cmd_estado)
 

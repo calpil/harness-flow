@@ -96,7 +96,7 @@ eval "$(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/entorno.py" --shell)" && "$PY" "$
 
 Para explorar la arquitectura existente del codigo antes de fijar decisiones `D-n`:
 - **Simbolos y call-graph exacto**: usa `codebase-memory-mcp` (`get_architecture`, `search_graph`, `trace_path`, `check_index_coverage`).
-- **Comunidades, hubs e impacto**: usa `graphify-mcp` (`god_nodes`, `query_graph`, `get_community`, recurso `graphify://report`) o CLI (`graphify god-nodes`, `graphify query "<pregunta>"`, `graphify affected "<nodo>"` con `--graph <combinado>`). Si `contexto.py estado` avisa que falta `harness/grafos.json` en un multi-repo, corre antes `contexto.py init-grafos` y `contexto.py refrescar`.
+- **Comunidades, hubs e impacto**: usa la CLI de graphify sobre el grafo del proyecto (`graphify god-nodes`, `graphify query "<pregunta>"`, `graphify affected "<nodo>"`, siempre con `--graph <ruta>`; la ruta la imprime `contexto.py estado` y, con varias raices, es el combinado). `graphify-mcp` es opcional: sirve solo si tu host lo tiene registrado apuntando a ese mismo grafo (sin argumentos abre `graphify-out/graph.json` de la carpeta actual, que en un multi-repo es solo la raiz) (`god_nodes`, `query_graph`, `get_community`, recurso `graphify://report`). Si `contexto.py estado` avisa que falta `harness/grafos.json` en un multi-repo, corre antes `contexto.py init-grafos` y `contexto.py refrescar`.
 
 **La norma de los stacks del proyecto.** El comando del borrador (paso 2)
 imprime los stacks de TODOS los repos del proyecto: para el SDD, con sus

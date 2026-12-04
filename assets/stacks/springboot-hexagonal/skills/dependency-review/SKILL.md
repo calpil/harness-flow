@@ -7,12 +7,14 @@ description: "Evaluate adding, removing, or replacing one Maven dependency based
 
 > Skill compatible con todos los agentes (Claude Code, OpenAI Codex, Gemini CLI, Antigravity, Hermes, Grok, Kimi). Rutas: `.agents/skills/dependency-review/` o `.claude/skills/dependency-review/`. Cada conclusión exige evidencia: no completar casillas con suposiciones.
 
-## Cuándo activar y no activar
+## Objetivo y activación
 
 **Activar** cuando el usuario pide trabajo de third-party dependency architecture review o una historia/cambio que involucra esa superficie.
 **No activar** para solicitudes ajenas al alcance; no modificar dependencias, seguridad ni documentación no relacionada para inflar el diff.
 
-## Contrato de entrada (descubrir antes de tocar código)
+## Inspección obligatoria
+
+### Contrato de entrada (descubrir antes de tocar código)
 
 1. Capacidad buscada y librerías candidatas.
 2. Superficie de ejecución (runtime/test/build), licencias y repositorios.
@@ -20,14 +22,14 @@ description: "Evaluate adding, removing, or replacing one Maven dependency based
 
 Si falta una definición no bloqueante, continuar con supuesto explícito conservador y anotarlo; **nunca asumir aprobaciones, identidades o riesgo de producción**. Si falta requisito esencial de seguridad/integridad, dejarlo como bloqueo y no declarar listo.
 
-## Preflight obligatorio
+### Preflight
 
 1. Confirmar raíz del repositorio y revisar `git status --short` para no pisar cambios ajenos.
 2. Leer los archivos de la superficie implicada (no todo el repo); identificar cómo se prueba actualmente.
 3. Distinguir hechos observados, hipótesis, supuestos y decisiones pendientes.
 4. Crear mini-plan: archivos, riesgos, tests y efectos colaterales antes de editar.
 
-## Workflow obligatorio, en secuencia
+## Procedimiento ejecutable
 
 1. **Fase 01** — Justificar la necesidad concreta; comprobar alternativa existente en Spring Boot BOM y JDK.
 2. **Fase 02** — Determinar si la capacidad pertenece a domain, application o adapter; prohibir framework leak en core.
@@ -39,19 +41,15 @@ Si falta una definición no bloqueante, continuar con supuesto explícito conser
 8. **Fase 08** — Crear test pequeño de integración de la capacidad, revisar grafo de dependencias y arranque.
 9. **Fase 09** — Actualizar avisos VERSIONS/DEPENDENCIES y ADR cuando sea decisión de plataforma.
 
-## Guardrails y condiciones de bloqueo
+## Patrón de implementación
 
-- **NO**: No agregar dependencia solo por costumbre o scaffolding.
-- **NO**: Nunca considerar una dependencia segura por ausencia de resultados en un escáner desconectado.
-- **NO**: No introducir SDKs externos en objetos del dominio.
-
-## Operación paso a paso y ejemplos (leer al ejecutar)
+### Operación paso a paso y ejemplos (leer al ejecutar)
 
 - [PLAYBOOK: patrones, contratos, comandos, fallos y ejemplos](./references/PLAYBOOK.md)
 - [ACCEPTANCE: matriz auditable de evidencia y pruebas](./references/ACCEPTANCE.md)
 - [Checklist transversal de evidencias](./references/EVIDENCE_REPORT.md)
 
-## Comandos útiles — usar solo en el contexto adecuado
+### Comandos útiles — usar solo en el contexto adecuado
 
 ```bash
 ./mvnw dependency:tree -Dincludes=group:artifact
@@ -61,7 +59,13 @@ Si falta una definición no bloqueante, continuar con supuesto explícito conser
 
 Los comandos con `Nombre...` o `group:artifact` son **plantillas**: sustituir por nombres reales antes de ejecutar. No usar build offline como prueba de versions GA; no interpretar `skipped` como aprobado.
 
-## Definition of Done específico
+## Decisiones y anti-patrones
+
+- **NO**: No agregar dependencia solo por costumbre o scaffolding.
+- **NO**: Nunca considerar una dependencia segura por ausencia de resultados en un escáner desconectado.
+- **NO**: No introducir SDKs externos en objetos del dominio.
+
+## Verificación / Definition of Done
 
 - [ ] Hay valor funcional y alternativa descartada explícitamente.
 - [ ] Versiones, CVEs y licencia comprobadas con fuentes trazables.
@@ -72,7 +76,7 @@ Los comandos con `Nombre...` o `group:artifact` son **plantillas**: sustituir po
 - La documentación canónica de ingeniería existente (si está en checkout) vive en `docs/ai/`; leer solo la guía del dominio afectado: `ARCHITECTURE_RULES.md`, `TESTING_RULES.md`, `SECURITY_RULES.md`, `DEPENDENCY_POLICY.md`, `DEFINITION_OF_DONE.md`.
 - La ruta del ejemplo `workitems` **no** es requisito de los equipos, ni fuente de verdad corporativa si se elimina.
 
-## Contrato de salida obligatorio
+## Contrato de entrega del agente
 
 Al concluir devolver: **(a)** resultado y alcance real; **(b)** tabla archivo→cambio→motivo; **(c)** contrato/riesgo/alternativas; **(d)** comandos realmente ejecutados y salida resumida con PASS/FAIL/SKIPPED/BLOCKED/NOT RUN; **(e)** pruebas faltantes + forma de ejecutarlas; **(f)** dependencias/compatibilidad/rollback; **(g)** documentos/ADR/changelog tocados; **(h)** decisión pendiente y owner si corresponde.
 

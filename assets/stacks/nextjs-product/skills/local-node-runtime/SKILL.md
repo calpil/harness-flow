@@ -14,7 +14,7 @@ Esta skill es obligatoria para tareas descritas en el frontmatter. Su resultado 
 Inspeccionar archivos pertinentes antes de modificar (y parar al tener evidencia suficiente):
 
 - `package.json#engines`
-- `scripts/bootstrap-local.mjs`
+- `scripts/bootstrap-local.mjs` (script del repo del producto, el stack no lo instala: si falta, mira qué ejecuta `npm run bootstrap:local`)
 - `package.json#scripts.start:local`
 - `docs/getting-started/local-development.md`
 

@@ -9,7 +9,9 @@ Follow `AGENTS.md` first.
 
 This skill governs PostgreSQL schema evolution for this repository.
 
-## Use this skill when
+## Objetivo y activación
+
+### Use this skill when
 
 Apply this skill whenever a change:
 
@@ -21,7 +23,7 @@ Apply this skill whenever a change:
 - changes defaults required at database level;
 - requires data backfill tightly coupled to schema evolution.
 
-## Do not use this skill for
+### Do not use this skill for
 
 Do not use this skill for changes that are purely:
 
@@ -30,14 +32,11 @@ Do not use this skill for changes that are purely:
 - HTTP contract/DTO updates with no persistence schema changes;
 - in-memory testing setup.
 
-## Non-negotiable ownership rule
+## Inspección obligatoria
 
-- Prisma Migrate is the only owner of PostgreSQL DDL.
-- Prisma Client is runtime persistence only.
-- Never use `prisma db push` as replacement for versioned migrations.
-- Never reintroduce legacy ORM migration flows (`runMigrations`, `migration:run`, `migration:generate`, `schema:sync`).
+Before authoring a migration, inspect the files that own schema evolution.
 
-## Repository paths
+### Repository paths
 
 - Prisma schema: `prisma/schema.prisma`.
 - Prisma migrations: `prisma/migrations`.
@@ -45,7 +44,18 @@ Do not use this skill for changes that are purely:
 - Shared DB config: `src/platform/database/database.config.ts`.
 - CLI wrapper: `scripts/db/run-prisma-migrate.mjs`.
 
-## Migration authoring rules
+## Procedimiento ejecutable
+
+1. Confirm the change has schema impact and read `prisma/schema.prisma` and the latest entries in `prisma/migrations`.
+2. Edit `prisma/schema.prisma` with the smallest schema change required.
+3. Create a new migration with a descriptive name: `npm run migrate:dev -- --name <migration-name>`.
+4. Review the generated SQL: deterministic, no edits to already applied migrations, and the backfill included when it is coupled to the schema change.
+5. Apply and check it: `npm run migrate:deploy`, then `npm run migrate:status`.
+6. Run `npm run architecture` and the related tests; broaden to lint/build/test for cross-boundary or release-sensitive changes.
+
+## Patrón de implementación
+
+### Migration authoring rules
 
 - Use descriptive names (`create-users`, `add-work-item-priority-index`).
 - Do not edit already applied migrations.
@@ -59,13 +69,7 @@ npm run migrate:dev -- --name <migration-name>
 npm run migrate:deploy
 ```
 
-## Startup and runtime behavior
-
-- Migrations run before Nest bootstrap.
-- If migration fails, app must not start.
-- Do not log passwords, full connection strings with credentials, tokens or secrets.
-
-## Commands
+### Commands
 
 Use repository scripts:
 
@@ -75,7 +79,24 @@ npm run migrate:deploy
 npm run migrate:status
 ```
 
-## Testing and validation
+### Startup and runtime behavior
+
+- Migrations run before Nest bootstrap.
+- If migration fails, app must not start.
+- Do not log passwords, full connection strings with credentials, tokens or secrets.
+
+## Decisiones y anti-patrones
+
+### Non-negotiable ownership rule
+
+- Prisma Migrate is the only owner of PostgreSQL DDL.
+- Prisma Client is runtime persistence only.
+- Never use `prisma db push` as replacement for versioned migrations.
+- Never reintroduce legacy ORM migration flows (`runMigrations`, `migration:run`, `migration:generate`, `schema:sync`).
+
+## Verificación / Definition of Done
+
+### Testing and validation
 
 Run focused validation first:
 
@@ -95,7 +116,7 @@ When tests do not require a real database, set:
 
 Do not weaken schema ownership rules to make tests pass.
 
-## Definition of done
+### Definition of done
 
 A schema change is complete only when:
 
@@ -106,3 +127,12 @@ A schema change is complete only when:
 - architecture checks pass;
 - relevant tests/build are green.
 
+## Contrato de entrega del agente
+
+The agent's final message must report:
+
+1. Migration name and the schema change it applies.
+2. Result of `npm run migrate:status` and whether the change is backward compatible.
+3. Files changed, grouped by layer (`domain`, `application`, `adapter/in`, `adapter/out`, module wiring).
+4. Commands actually run and their result, including `npm run architecture` when the change is architecture-relevant.
+5. Checks that could not be run, with the exact command or environment needed to complete them.

@@ -1,6 +1,6 @@
 ---
 name: security-review
-description: Revisa la seguridad del portal web .NET MVC: XSS, CSRF, sesión y autorización, redirecciones abiertas, CSP, secretos, fugas en errores, cookies y configuración de OpenID Connect.
+description: "Revisa la seguridad del portal web .NET MVC: XSS, CSRF, sesión y autorización, redirecciones abiertas, CSP, secretos, fugas en errores, cookies y configuración de OpenID Connect."
 ---
 
 # Security Review — CALPIL .NET MVC

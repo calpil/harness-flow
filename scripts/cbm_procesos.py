@@ -47,6 +47,25 @@ def rol(args: list[str]) -> str:
     return "otro"            # hook-augment, config, install: viven segundos
 
 
+def _args_si_es_cbm(cmd: str) -> list[str] | None:
+    """Si `cmd` ejecuta el binario EXE (incluso en ruta con espacios), devuelve sus argumentos."""
+    toks = cmd.split()
+    if not toks:
+        return None
+    if os.path.basename(toks[0]) == EXE:
+        return toks[1:]
+    for i, tok in enumerate(toks):
+        if i > 0 and os.path.basename(tok) == EXE:
+            cand = " ".join(toks[:i + 1])
+            if os.path.isfile(cand):
+                return toks[i + 1:]
+            if (cand.startswith("/") and "/" in tok
+                    and not os.path.isfile(toks[0])
+                    and not any(t.startswith("-") for t in toks[:i])):
+                return toks[i + 1:]
+    return None
+
+
 def leer_procesos() -> tuple[list[dict], dict[int, tuple[int, str]]]:
     """(procesos cbm, todos): todos mapea pid -> (ppid, comando) para ubicar al padre."""
     r = subprocess.run(["ps", "-axo", "pid=,ppid=,etime=,rss=,command="],
@@ -59,10 +78,10 @@ def leer_procesos() -> tuple[list[dict], dict[int, tuple[int, str]]]:
             continue
         pid, ppid, etime, rss, cmd = int(partes[0]), int(partes[1]), partes[2], partes[3], partes[4]
         todos[pid] = (ppid, cmd)
-        toks = cmd.split()
-        if toks and os.path.basename(toks[0]) == EXE:
+        args_cbm = _args_si_es_cbm(cmd)
+        if args_cbm is not None:
             cbm.append({"pid": pid, "ppid": ppid, "etime": etime, "cmd": cmd,
-                        "rss_mb": int(rss or 0) / 1024, "rol": rol(toks[1:])})
+                        "rss_mb": int(rss or 0) / 1024, "rol": rol(args_cbm)})
     return cbm, todos
 
 

@@ -17,6 +17,7 @@ La regla que guia todo: el arnes mira primero donde vive el codigo, y lo vuelve
 a mirar en cada normalizacion.
 """
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -530,8 +531,11 @@ class NormativaEnWorktreesTests(Base):
         git_init(repo)
         commit(repo, "base")
         stack.normalizar_repositorio(repo, GO, rules={})
+        # Sin esto `start` refresca el contexto de verdad: corre graphify e indexa esta
+        # carpeta temporal en el daemon compartido de codebase-memory, donde quedaba para siempre.
+        entorno = dict(os.environ, HARNESS_SIN_CONTEXTO="1", HARNESS_SIN_CBM="1", HARNESS_SIN_HUB="1")
         r = subprocess.run([PY, str(RAIZ / "scripts" / "worktree.py"), "start", "--feature", "1",
-                            "--delegado", "--yes"], cwd=str(repo), capture_output=True, text=True)
+                            "--delegado", "--yes"], cwd=str(repo), capture_output=True, text=True, env=entorno)
         self.assertEqual(0, r.returncode, r.stdout + r.stderr)
         arbol = self.tmp / "proyecto-wt" / "1-cobro"
         self.assertTrue((arbol / ".claude/rules/architecture.md").is_file(), r.stdout + r.stderr)

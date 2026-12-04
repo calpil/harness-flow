@@ -25,6 +25,7 @@ retira lo que ya no toca. Lo que creo el usuario o `stack.py normalizar` nunca s
 from __future__ import annotations
 
 import hashlib
+import json
 import shutil
 from pathlib import Path
 
@@ -241,6 +242,8 @@ def _retirar(destino: Path, carpeta: str, piezas: dict[str, tuple[str, bytes | P
     reglas = destino / carpeta / "rules"
     if reglas.is_dir() and not reglas.is_symlink():
         for ruta in reglas.glob("*.md"):
+            if not ruta.is_file() or ruta.is_symlink():
+                continue
             rel = f"{carpeta}/rules/{ruta.name}"
             if rel in piezas or ruta.name == SESION:
                 continue
@@ -249,6 +252,8 @@ def _retirar(destino: Path, carpeta: str, piezas: dict[str, tuple[str, bytes | P
     skills = destino / carpeta / "skills"
     if skills.is_dir() and not skills.is_symlink():
         for ruta in skills.iterdir():
+            if not ruta.is_dir() or ruta.is_symlink():
+                continue
             rel = f"{carpeta}/skills/{ruta.name}"
             marca = ruta / MARCADOR
             if not marca.is_file() or rel in piezas:
@@ -292,6 +297,32 @@ def _texto_sesion(rol: str, por_stack: dict, carpeta: str) -> str:
     return "\n".join(lineas)
 
 
+def _formatear_valor_yaml(valor: str, prefijo: str) -> str:
+    """Antepone `prefijo` a un valor escalar YAML preservando validez sintactica."""
+    citado = False
+    limpio = valor
+    if len(valor) >= 2 and valor[0] == '"' and valor[-1] == '"':
+        citado = True
+        try:
+            limpio = json.loads(valor)
+        except ValueError:
+            limpio = valor[1:-1]
+    elif len(valor) >= 2 and valor[0] == "'" and valor[-1] == "'":
+        citado = True
+        limpio = valor[1:-1].replace("''", "'")
+    if not limpio.startswith(prefijo):
+        limpio = f"{prefijo} {limpio}"
+    necesita_comillas = (
+        citado
+        or ": " in limpio
+        or limpio.endswith(":")
+        or " #" in limpio
+        or any(c in limpio for c in ('"', "'", "\n", "\r", "\t"))
+        or limpio[:1] in ("-", "?", ":", ",", "[", "]", "{", "}", "#", "&", "*", "!", "|", ">", "%", "@", "`")
+    )
+    return json.dumps(limpio, ensure_ascii=False) if necesita_comillas else limpio
+
+
 def _parchear_skill(texto: str, sid: str, nombre: str) -> str:
     """El `name` queda unico entre stacks. La descripcion dice a cual pertenece."""
     nuevo = f"{sid}--{nombre}"
@@ -315,9 +346,7 @@ def _parchear_skill(texto: str, sid: str, nombre: str) -> str:
                 salida.append(linea)
                 prefijar_bloque = prefijo not in partes[1]
                 continue
-            if not valor.startswith(prefijo):
-                linea = f"description: {prefijo} {valor}"
-            salida.append(linea)
+            salida.append(f"description: {_formatear_valor_yaml(valor, prefijo)}")
             continue
         if prefijar_bloque and linea.strip():
             salida.append(f"{linea[:len(linea) - len(linea.lstrip())]}{prefijo} {linea.strip()}")
@@ -343,11 +372,14 @@ def _hay_marca(destino: Path, carpeta: str) -> bool:
     reglas = destino / carpeta / "rules"
     if reglas.is_dir() and not reglas.is_symlink():
         for ruta in reglas.glob("*.md"):
+            if not ruta.is_file() or ruta.is_symlink():
+                continue
             if MARCA in ruta.read_text(encoding="utf-8", errors="ignore")[:200]:
                 return True
     skills = destino / carpeta / "skills"
     if skills.is_dir() and not skills.is_symlink():
-        return any((ruta / MARCADOR).is_file() for ruta in skills.iterdir() if ruta.is_dir())
+        return any((ruta / MARCADOR).is_file() for ruta in skills.iterdir()
+                   if ruta.is_dir() and not ruta.is_symlink())
     return False
 
 

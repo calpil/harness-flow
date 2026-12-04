@@ -1,6 +1,6 @@
 ---
 name: architecture-review
-description: Audita el portal .NET MVC en busca de violaciones reales del patrón: controllers con lógica o HttpClient, vistas con código, acceso a datos o reglas de negocio fuera de la API.
+description: "Audita el portal .NET MVC en busca de violaciones reales del patrón: controllers con lógica o HttpClient, vistas con código, acceso a datos o reglas de negocio fuera de la API."
 ---
 
 # Architecture Review — CALPIL .NET MVC

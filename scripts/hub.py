@@ -34,7 +34,12 @@ CONVENTION_RE = re.compile(
 
 def hub_desactivado() -> bool:
     """HARNESS_SIN_HUB=1: ningun comando toca la base (CI y tests del arnes)."""
-    return os.environ.get("HARNESS_SIN_HUB", "").strip().lower() not in ("", "0", "false", "no")
+    return os.environ.get("HARNESS_SIN_HUB", "").strip().lower() not in ("", "0", "false", "no", "off")
+
+
+def _escape_like(valor: str) -> str:
+    """Escapa comodines de LIKE (`\\`, `%`, `_`) para usar con `ESCAPE '\\'`."""
+    return valor.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
 def conectar(crear_tablas: bool = True):
@@ -115,12 +120,15 @@ def upsert_edge(cur, etype: str, src: str, tgt: str, props: dict | None = None) 
 
 def cmd_mapa(args) -> None:
     conn = conectar(crear_tablas=False)
-    e = hub_env()
-    with conn.cursor() as cur:
-        cur.execute("SELECT id,label,props FROM graph_nodes ORDER BY id")
-        nodes = cur.fetchall()
-        cur.execute("SELECT source,target,type FROM graph_edges")
-        edges = cur.fetchall()
+    try:
+        e = hub_env()
+        with conn.cursor() as cur:
+            cur.execute("SELECT id,label,props FROM graph_nodes ORDER BY id")
+            nodes = cur.fetchall()
+            cur.execute("SELECT source,target,type FROM graph_edges")
+            edges = cur.fetchall()
+    finally:
+        conn.close()
     micros = [n for n in nodes if n[1] == "Microservicio"]
     n_commits = sum(1 for _i, l, _p in nodes if l == "Commit")
     proyectos: dict[str, list] = {}
@@ -142,7 +150,6 @@ def cmd_mapa(args) -> None:
                 extra.append("transversal")
             print(f"   - {name}" + (f"  ({', '.join(extra)})" if extra else ""))
         print()
-    conn.close()
 
 
 def cmd_descubrir(args) -> None:
@@ -160,27 +167,33 @@ def cmd_descubrir(args) -> None:
         print("\n[i]  solo lectura. Para registrarlos en el hub: --aplicar")
         return
     conn = conectar()
-    with conn.cursor() as cur:
-        upsert_node(cur, project, "Proyecto", {"root": str(p["root"])})
-        for nombre, info in servicios.items():
-            nid = f"{project}/{nombre}"
-            upsert_node(cur, nid, "Microservicio",
-                        {"servicio": nombre, "proyecto": project, "path": str(info["path"])})
-            upsert_edge(cur, "CONTIENE", project, nid)
-    conn.commit(); conn.close()
+    try:
+        with conn.cursor() as cur:
+            upsert_node(cur, project, "Proyecto", {"root": str(p["root"])})
+            for nombre, info in servicios.items():
+                nid = f"{project}/{nombre}"
+                upsert_node(cur, nid, "Microservicio",
+                            {"servicio": nombre, "proyecto": project, "path": str(info["path"])})
+                upsert_edge(cur, "CONTIENE", project, nid)
+        conn.commit()
+    finally:
+        conn.close()
     print(f"\n[ok] {len(servicios)} microservicio(s) registrados en el hub")
 
 
 def cmd_impacto(args) -> None:
     conn = conectar(crear_tablas=False)
     target = args.microservicio
-    with conn.cursor() as cur:
-        cur.execute("SELECT source,type FROM graph_edges WHERE target=%s", (target,))
-        entrantes = cur.fetchall()
-        cur.execute("SELECT target,type FROM graph_edges WHERE source=%s", (target,))
-        salientes = cur.fetchall()
-        cur.execute("SELECT props FROM graph_nodes WHERE id=%s", (target,))
-        row = cur.fetchone()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT source,type FROM graph_edges WHERE target=%s", (target,))
+            entrantes = cur.fetchall()
+            cur.execute("SELECT target,type FROM graph_edges WHERE source=%s", (target,))
+            salientes = cur.fetchall()
+            cur.execute("SELECT props FROM graph_nodes WHERE id=%s", (target,))
+            row = cur.fetchone()
+    finally:
+        conn.close()
     if not row:
         print(f"[!] {target} no existe en el hub. Corre: hub.py descubrir --aplicar")
     consumidores = [s for s, t in entrantes if t == TIPO_DEPENDENCIA]
@@ -195,20 +208,22 @@ def cmd_impacto(args) -> None:
     for tg, t in salientes:
         if t != "CONTIENE":
             print(f"   -> {tg}  [{t}]")
-    conn.close()
 
 
 def cmd_vincular(args) -> None:
     p = paths(); project = project_name(p)
     c = qualify(project, args.consumer); t = qualify(project, args.target)
     conn = conectar()
-    with conn.cursor() as cur:
-        for nid in (c, t):
-            upsert_node(cur, nid, "Microservicio",
-                        {"servicio": nid.split("/")[-1],
-                         "proyecto": nid.split("/")[0]})
-        upsert_edge(cur, args.tipo, c, t, {"origen": "manual", "at": now_iso()})
-    conn.commit(); conn.close()
+    try:
+        with conn.cursor() as cur:
+            for nid in (c, t):
+                upsert_node(cur, nid, "Microservicio",
+                            {"servicio": nid.split("/")[-1],
+                             "proyecto": nid.split("/")[0]})
+            upsert_edge(cur, args.tipo, c, t, {"origen": "manual", "at": now_iso()})
+        conn.commit()
+    finally:
+        conn.close()
     print(f"[ok] {c} --[{args.tipo}]--> {t}")
 
 
@@ -216,25 +231,30 @@ def cmd_registrar(args) -> None:
     p = paths(); project = project_name(p)
     conn = conectar()
     art = f"{project}/{args.artefacto}"
-    with conn.cursor() as cur:
-        upsert_node(cur, args.agente, "Agente", {})
-        upsert_node(cur, art, "Artefacto",
-                    {"estado": args.estado, "at": now_iso()})
-        upsert_edge(cur, args.accion.upper(), args.agente, art,
-                    {"estado": args.estado, "at": now_iso()})
-    conn.commit(); conn.close()
+    try:
+        with conn.cursor() as cur:
+            upsert_node(cur, args.agente, "Agente", {})
+            upsert_node(cur, art, "Artefacto",
+                        {"estado": args.estado, "at": now_iso()})
+            upsert_edge(cur, args.accion.upper(), args.agente, art,
+                        {"estado": args.estado, "at": now_iso()})
+        conn.commit()
+    finally:
+        conn.close()
     print(f"[Memoria] {args.agente} --[{args.accion}]--> {art} ({args.estado})")
 
 
 def cmd_consultar(args) -> None:
     conn = conectar(crear_tablas=False)
-    with conn.cursor() as cur:
-        cur.execute("SELECT id,label,props FROM graph_nodes WHERE id LIKE %s",
-                    (f"%{args.artefacto}%",))
-        rows = cur.fetchall()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT id,label,props FROM graph_nodes WHERE id LIKE %s ESCAPE '\\'",
+                        (f"%{_escape_like(args.artefacto)}%",))
+            rows = cur.fetchall()
+    finally:
+        conn.close()
     print(json.dumps([{"id": r[0], "label": r[1], "props": r[2]} for r in rows],
                      ensure_ascii=False, indent=2))
-    conn.close()
 
 
 def cmd_desarrollo(args) -> None:
@@ -246,22 +266,24 @@ def cmd_desarrollo(args) -> None:
         except SystemExit:
             proyecto = None
     conn = conectar(crear_tablas=False)
-    with conn.cursor() as cur:
-        if proyecto and not args.todos:
-            cur.execute(
-                "SELECT id, props FROM graph_nodes "
-                "WHERE label = 'Feature' AND props->>'proyecto' = %s "
-                "AND props->>'desarrollo_estado' = 'desarrollando' ORDER BY id",
-                (proyecto,),
-            )
-        else:
-            cur.execute(
-                "SELECT id, props FROM graph_nodes "
-                "WHERE label = 'Feature' AND props->>'desarrollo_estado' = 'desarrollando' "
-                "ORDER BY id"
-            )
-        rows = cur.fetchall()
-    conn.close()
+    try:
+        with conn.cursor() as cur:
+            if proyecto and not args.todos:
+                cur.execute(
+                    "SELECT id, props FROM graph_nodes "
+                    "WHERE label = 'Feature' AND props->>'proyecto' = %s "
+                    "AND props->>'desarrollo_estado' = 'desarrollando' ORDER BY id",
+                    (proyecto,),
+                )
+            else:
+                cur.execute(
+                    "SELECT id, props FROM graph_nodes "
+                    "WHERE label = 'Feature' AND props->>'desarrollo_estado' = 'desarrollando' "
+                    "ORDER BY id"
+                )
+            rows = cur.fetchall()
+    finally:
+        conn.close()
     titulo = f"proyecto {proyecto}" if proyecto and not args.todos else "todos los proyectos"
     print(f"== Features en desarrollo en el Hub ({titulo}) ==")
     if not rows:
@@ -357,24 +379,27 @@ def cmd_derivar_graphify(args) -> None:
         return
     conn = conectar()
     retiradas = []
-    with conn.cursor() as cur:
-        upsert_node(cur, project, "Proyecto", {"graphify": str(p["graph"].parent)})
-        for (s, t), rel in pares.items():
-            for nid in (s, t):
-                upsert_node(cur, nid, "Microservicio",
-                            {"servicio": nid.split("/")[-1],
-                             "proyecto": nid.split("/")[0]})
-            upsert_edge(cur, TIPO_DEPENDENCIA, s, t,
-                        {"origen": "graphify", "relacion": rel, "at": now_iso()})
-        cur.execute("SELECT source,target FROM graph_edges "
-                    "WHERE type=%s AND props->>'origen'='graphify' AND source LIKE %s",
-                    (TIPO_DEPENDENCIA, f"{project}/%"))
-        for s, t in cur.fetchall():
-            if (s, t) not in pares and s in presentes and t in presentes:
-                cur.execute("DELETE FROM graph_edges WHERE source=%s AND target=%s AND type=%s "
-                            "AND props->>'origen'='graphify'", (s, t, TIPO_DEPENDENCIA))
-                retiradas.append((s, t))
-    conn.commit(); conn.close()
+    try:
+        with conn.cursor() as cur:
+            upsert_node(cur, project, "Proyecto", {"graphify": str(p["graph"].parent)})
+            for (s, t), rel in pares.items():
+                for nid in (s, t):
+                    upsert_node(cur, nid, "Microservicio",
+                                {"servicio": nid.split("/")[-1],
+                                 "proyecto": nid.split("/")[0]})
+                upsert_edge(cur, TIPO_DEPENDENCIA, s, t,
+                            {"origen": "graphify", "relacion": rel, "at": now_iso()})
+            cur.execute("SELECT source,target FROM graph_edges "
+                        "WHERE type=%s AND props->>'origen'='graphify' AND source LIKE %s ESCAPE '\\'",
+                        (TIPO_DEPENDENCIA, f"{_escape_like(project)}/%"))
+            for s, t in cur.fetchall():
+                if (s, t) not in pares and s in presentes and t in presentes:
+                    cur.execute("DELETE FROM graph_edges WHERE source=%s AND target=%s AND type=%s "
+                                "AND props->>'origen'='graphify'", (s, t, TIPO_DEPENDENCIA))
+                    retiradas.append((s, t))
+        conn.commit()
+    finally:
+        conn.close()
     if pares:
         print(f"[ok] {len(pares)} dependencia(s) derivadas al hub:")
         for (s, t), rel in sorted(pares.items()):

@@ -32,8 +32,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from comun import (  # noqa: E402
-    bitacora, enmiendas_posteriores, get_feature, load_backlog, n_enmiendas, now_iso, paths,
-    save_backlog, sign, spec_acs, spec_path, tests_path,
+    ac_costuras, bitacora, enmiendas_posteriores, get_feature, load_backlog, n_enmiendas, now_iso,
+    paths, save_backlog, sign, spec_acs, spec_path, tests_path,
 )
 
 # La regla entra con la primera aprobacion del spec (gate.py approve-spec): a una
@@ -63,6 +63,39 @@ def _lista(p: dict, f: dict) -> str:
     return tp.read_text(encoding="utf-8") if tp.is_file() else ""
 
 
+def _acs_manuales_feature(p: dict, f: dict) -> list[str]:
+    """AC solo manuales: desde docs/tests-<id>.md o, si no existe (p. ej. --delegado), desde [costura: manual] del spec."""
+    tp = tests_path(p, f)
+    if tp.is_file():
+        return acs_solo_manuales(tp.read_text(encoding="utf-8"))
+    sp = spec_path(p, f)
+    if not sp.is_file():
+        return []
+    costuras = ac_costuras(sp.read_text(encoding="utf-8"))
+    return [ac for ac, c in costuras.items() if _normal(c) == "manual"]
+
+
+def _sin_saltos(texto: str) -> bool:
+    return not any(ord(c) < 32 or ord(c) == 127 or c in "\x85\u2028\u2029" for c in texto)
+
+
+def _ruta_portable(p: dict, f: dict, ruta: Path) -> str:
+    """Ruta relativa al proyecto/worktree (o basename si es externa): nunca filtra /Users/... al backlog."""
+    bases = [p["root"].resolve()]
+    wt = f.get("worktree")
+    if wt:
+        try:
+            bases.append(Path(str(wt)).resolve())
+        except OSError:
+            pass
+    for base in bases:
+        try:
+            return ruta.relative_to(base).as_posix()
+        except ValueError:
+            continue
+    return ruta.name
+
+
 def estado_ac(f: dict, ac: str) -> tuple[str, str]:
     """(estado, explicacion) de la comprobacion de un AC manual: ok | falla | usuario | pendiente."""
     c = (f.get("comprobaciones") or {}).get(ac)
@@ -84,7 +117,7 @@ def fallos_de_cierre(p: dict, f: dict) -> list[str]:
         return []
     orden = f"comprobacion.py registrar --feature {f['id']} --ac"
     fallos = []
-    for ac in acs_solo_manuales(_lista(p, f)):
+    for ac in _acs_manuales_feature(p, f):
         estado, por_que = estado_ac(f, ac)
         if estado == "pendiente":
             fallos.append(f"feedback-loop: {ac} es de verificacion manual y {por_que}: compruebalo TU en la "
@@ -102,7 +135,7 @@ def fallos_de_cierre(p: dict, f: dict) -> list[str]:
 def lineas_brief(p: dict, f: dict) -> list[str]:
     """Para el bloque FEATURE MAP Y FEEDBACK LOOP del brief: a quien le toca cada AC manual."""
     import normas
-    manuales = acs_solo_manuales(_lista(p, f))
+    manuales = _acs_manuales_feature(p, f)
     base = normas.comando("comprobacion.py", "registrar", "--feature", str(f["id"]), "--ac", "<AC-n>",
                           "--resultado", "ok", "--como", "<que hice>", "--observado", "<que vi>",
                           "--evidencia", "<archivo>")
@@ -119,9 +152,9 @@ def lineas_brief(p: dict, f: dict) -> list[str]:
 def cmd_pendientes(args) -> None:
     p = paths()
     f = get_feature(load_backlog(p), args.feature)
-    manuales = acs_solo_manuales(_lista(p, f))
+    manuales = _acs_manuales_feature(p, f)
     if not manuales:
-        print(f"[i]  la lista de tests de #{f['id']} no deja ningun AC solo con verificacion manual")
+        print(f"[i]  la feature #{f['id']} no tiene ningun AC solo con verificacion manual")
         return
     for ac in manuales:
         estado, por_que = estado_ac(f, ac)
@@ -148,6 +181,8 @@ def cmd_registrar(args) -> None:
         if not args.yes or not quien:
             sys.exit("[!!] la respuesta del usuario se registra con su SI: --usuario --yes --por <su nombre>.\n"
                      "     PREGUNTALE con un formulario que vio; no la registres por el.")
+        if not _sin_saltos(quien):
+            sys.exit("[!!] --por debe ir en una sola linea sin saltos ni caracteres de control")
         registro.update(quien="usuario", por=quien)
     else:
         if args.yes or args.por:
@@ -165,7 +200,9 @@ def cmd_registrar(args) -> None:
                 ruta = Path(e).expanduser().resolve()
                 if not ruta.is_file() or ruta.stat().st_size == 0:
                     sys.exit(f"[!!] la evidencia no existe o esta vacia: {e}")
-                evidencias.append(sign(ruta))
+                firma = sign(ruta)
+                firma["path"] = _ruta_portable(p, f, ruta)
+                evidencias.append(firma)
             registro["evidencia"] = evidencias
         registro["quien"] = "agente"
     f.setdefault("comprobaciones", {})[args.ac] = registro

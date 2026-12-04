@@ -609,7 +609,11 @@ class PlantillasOficialesTests(unittest.TestCase):
                 continue
             with self.subTest(stack=stack_id):
                 diag = stack.verificar_cumplimiento(repo)
-                self.assertEqual([], [f for f in diag["findings"] if not f.startswith("Copias desactualizadas")])
+                # El estado de las copias instaladas en esa plantilla (viejas, o ausentes en
+                # algun host) depende de la maquina; aqui se mide la norma, no la instalacion.
+                de_instalacion = ("Copias desactualizadas", "Copias que faltan en algun host",
+                                  "Falta .graphifyignore")
+                self.assertEqual([], [f for f in diag["findings"] if not f.startswith(de_instalacion)])
                 self.assertTrue(diag["architecture_ok"])
                 self.assertEqual([], diag["architecture_warnings"])
                 self.assertTrue(diag["rules_ok"])

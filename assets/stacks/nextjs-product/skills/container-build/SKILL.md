@@ -16,7 +16,7 @@ Inspeccionar archivos pertinentes antes de modificar (y parar al tener evidencia
 - `Dockerfile`
 - `.dockerignore`
 - `next.config.mjs`
-- `scripts/test-dockerfile.mjs`
+- `scripts/test-dockerfile.mjs` (script del repo del producto, el stack no lo instala)
 - `docs/platform/deployment.md`
 
 - `AGENTS.md` y `docs/ai/ARCHITECTURE_RULES.md` para invariantes; verificar exports y contratos externos en vez de suponerlos.
@@ -52,7 +52,7 @@ Dockerfile actual instala con mount secret /root/.npmrc required=true y copia .n
 Aplicar pruebas enfocadas primero. Comandos sugeridos según el cambio (ejecutar solo los aplicables):
 
 ```bash
-node scripts/test-dockerfile.mjs
+node scripts/test-dockerfile.mjs   # solo si el repo trae el script
 npm run test:repo-hygiene
 npm run build
 ```

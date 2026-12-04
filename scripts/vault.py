@@ -535,7 +535,7 @@ def construir(p: dict, *, con_grafo: bool = False, con_grafo_obsidian: bool = Fa
 
 def sincronizar_rapido(p: dict) -> bool:
     """Regenera el vault en gates rapidos si el proyecto ya usa vault y el contexto esta activo."""
-    if os.environ.get("HARNESS_SIN_CONTEXTO", "").strip() not in ("", "0", "false"):
+    if os.environ.get("HARNESS_SIN_CONTEXTO", "").strip().lower() not in ("", "0", "false", "no", "off"):
         return False
     if not p["vault"].is_dir():
         return False

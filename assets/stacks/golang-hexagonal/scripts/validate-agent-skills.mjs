@@ -2,7 +2,9 @@
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { resolve, dirname, join } from 'node:path';
 
-const defaultSkillsDir = existsSync('.agents/skills') ? '.agents/skills' : '.claude/skills';
+// Una sola version para todos los stacks de harness-flow: las 12 copias son identicas.
+const candidates = ['.agents/skills', '.claude/skills', '.gemini/skills'];
+const defaultSkillsDir = candidates.find((dir) => existsSync(dir)) ?? candidates[0];
 const ROOT = resolve(process.argv[2] ?? defaultSkillsDir);
 const errors = [];
 const names = new Set();
@@ -17,7 +19,7 @@ const requiredSections = [
 ];
 
 if (!existsSync(ROOT)) {
-  console.error(`[SKILLS] ERROR: Directorio de skills '${ROOT}' ausente (.agents/skills o .claude/skills)`);
+  console.error(`[SKILLS] ERROR: Directorio de skills '${ROOT}' ausente (se busca ${candidates.join(', ')})`);
   process.exit(1);
 }
 

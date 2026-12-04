@@ -207,9 +207,15 @@ def get_feature(data: dict, fid) -> dict:
 
 def requiere_declarados(f: dict) -> list[str]:
     """Dependencias declaradas por una feature ('#1', 'F-1'). Lista limpia y sin duplicados."""
-    crudo = f.get("requiere") or f.get("bloqueada_por") or []
-    if isinstance(crudo, (str, int)):
+    crudo = f.get("requiere")
+    if crudo is None or crudo == "" or crudo == []:
+        crudo = f.get("bloqueada_por")
+    if crudo is None:
+        crudo = []
+    if isinstance(crudo, (str, int)) and not isinstance(crudo, bool):
         crudo = [str(crudo)]
+    elif isinstance(crudo, bool):
+        crudo = []
     out: list[str] = []
     for item in crudo:
         val_str = "" if item is None else str(item).strip()
@@ -432,7 +438,7 @@ def sign(path: Path) -> dict:
 
 def sig_fresh(path: Path, sig: dict | None) -> bool:
     """El sello sigue valido solo si el archivo no cambio desde que se firmo."""
-    if not sig or not path.exists():
+    if not sig or not path.is_file():
         return False
     b = path.read_bytes()
     return (sig.get("size") == len(b)
@@ -614,15 +620,49 @@ def hay_cita(linea: str) -> bool:
         return True
     return False
 
+_HTML_COMENTARIO_RE = re.compile(r"<!--.*?-->", re.S)
+_FENCE_RE = re.compile(r"^[^\S\n]*(`{3,}|~{3,})(.*)$")
+
+
+def _sin_comentarios_html(text: str) -> str:
+    return _HTML_COMENTARIO_RE.sub("", text or "")
+
+
+def _mapa_fences(lines: list[str]) -> list[bool]:
+    """True para cada linea que forma parte de un bloque de codigo fenced (``` o ~~~)."""
+    en_fence: tuple[str, int] | None = None
+    out: list[bool] = []
+    for ln in lines:
+        m = _FENCE_RE.match(ln)
+        if m:
+            tok, resto = m.group(1), m.group(2)
+            if en_fence is None:
+                en_fence = (tok[0], len(tok))
+                out.append(True)
+                continue
+            if tok[0] == en_fence[0] and len(tok) >= en_fence[1] and not resto.strip():
+                en_fence = None
+                out.append(True)
+                continue
+        out.append(en_fence is not None)
+    return out
+
+
 def spec_estado(text: str) -> str:
-    m = re.search(r"^Estado:\s*(\w+)", text, re.MULTILINE)
+    m = re.search(r"^Estado:\s*(\w+)", _sin_comentarios_html(text), re.MULTILINE)
     return (m.group(1).lower() if m else "desconocido")
 
 def spec_acs(text: str) -> list[str]:
     """IDs de AC declarados en el spec, en orden y sin duplicados."""
+    limpio = _sin_comentarios_html(text)
     out: list[str] = []
-    for m in AC_RE.finditer(text):
-        if m.group(1) not in out:
+    lines = limpio.splitlines()
+    fences = _mapa_fences(lines)
+    for i, ln in enumerate(lines):
+        if fences[i]:
+            continue
+        m = AC_RE.match(ln)
+        if m and m.group(1) not in out:
             out.append(m.group(1))
     return out
 
@@ -634,16 +674,20 @@ def spec_ac_lineas(text: str) -> dict[str, str]:
     parentesis, y el brief/briefing casaban con startswith, que hace que
     'AC-1' enganche la linea de 'AC-10'. Un solo parser, el de spec_acs.
     """
+    limpio = _sin_comentarios_html(text)
     out: dict[str, str] = {}
-    for m in AC_RE.finditer(text):
+    lines = limpio.splitlines()
+    fences = _mapa_fences(lines)
+    for i, ln in enumerate(lines):
+        if fences[i]:
+            continue
+        m = AC_RE.match(ln)
+        if not m:
+            continue
         ac = m.group(1)
         if ac in out:
             continue
-        pos = m.start(1)                    # anclado al id, no al adorno
-        ini = text.rfind("\n", 0, pos) + 1
-        fin = text.find("\n", pos)
-        linea = (text[ini:] if fin == -1 else text[ini:fin]).strip()
-        out[ac] = _sin_adorno(linea)
+        out[ac] = _sin_adorno(ln.strip())
     return out
 
 
@@ -655,9 +699,14 @@ def acs_no_reconocidos(text: str, acs: list[str] | None = None) -> list[str]:
     contra la gramatica laxa de declara_ac, asi que cualquier "- AC-7 ..." mal
     escrito sale a la luz aunque sea el de numero mas alto.
     """
-    declarados = set(acs if acs is not None else spec_acs(text))
+    limpio = _sin_comentarios_html(text)
+    declarados = set(acs if acs is not None else spec_acs(limpio))
     sospechosos: list[str] = []
-    for linea in text.splitlines():
+    lines = limpio.splitlines()
+    fences = _mapa_fences(lines)
+    for i, linea in enumerate(lines):
+        if fences[i]:
+            continue
         for ac in set(re.findall(r"AC-\d+", linea)):
             if ac in declarados or ac in sospechosos:
                 continue
@@ -685,7 +734,8 @@ ENCABEZADO_RE = re.compile(r"^\s{0,3}#{1,6}\s")
 def ac_comandos(text: str) -> dict[str, str]:
     """AC-n -> comando declarado bajo el, si lo hay."""
     out: dict[str, str] = {}
-    lines = text.splitlines()
+    lines = _sin_comentarios_html(text).splitlines()
+    fences = _mapa_fences(lines)
     actual = None
     # dos formas validas:
     #   Comando: `pytest -q`            (palabra fuera del backtick)
@@ -701,7 +751,9 @@ def ac_comandos(text: str) -> dict[str, str]:
             return None
         return (m.group(1) or m.group(2) or "").strip() or None
 
-    for ln in lines:
+    for i, ln in enumerate(lines):
+        if fences[i]:
+            continue
         m = AC_RE.match(ln)
         if m:
             actual = m.group(1)
@@ -891,22 +943,23 @@ def spec_huella(text: str) -> dict:
     El bloque de un AC va de la linea que lo declara hasta la que declara otro
     AC o abre un encabezado fuera de un bloque de codigo.
     """
-    inicios = {text.count("\n", 0, m.start(1)): m.group(1)
-               for m in AC_RE.finditer(text)}
+    limpio = _sin_comentarios_html(text)
+    lines = limpio.splitlines()
+    fences = _mapa_fences(lines)
     bloques: dict[str, list[str]] = {}
     resto: list[str] = []
     actual = None
-    en_codigo = en_enmiendas = False
-    for i, linea in enumerate(text.splitlines()):
-        if linea.lstrip().startswith("```"):
-            en_codigo = not en_codigo
-        if i in inicios:
-            actual = inicios[i]
-            bloques.setdefault(actual, [])
-        elif not en_codigo and re.match(r"^[^\S\n]*#{1,6}[^\S\n]", linea):
-            actual = None
-            if re.match(r"^#{1,2}[^\S\n#]", linea):
-                en_enmiendas = bool(ENMIENDAS_RE.match(linea))
+    en_enmiendas = False
+    for i, linea in enumerate(lines):
+        if not fences[i]:
+            m = AC_RE.match(linea)
+            if m:
+                actual = m.group(1)
+                bloques.setdefault(actual, [])
+            elif re.match(r"^[^\S\n]*#{1,6}[^\S\n]", linea):
+                actual = None
+                if re.match(r"^#{1,2}[^\S\n#]", linea):
+                    en_enmiendas = bool(ENMIENDAS_RE.match(linea))
         if actual is not None:
             bloques[actual].append(linea.rstrip())
         elif not en_enmiendas and not re.match(r"^(?:Estado|Aprobado):", linea):
@@ -970,13 +1023,16 @@ def cubre_acs(text: str, acs: list[str]) -> tuple[list[str], list[str]]:
 
     Un AC esta cubierto si DECLARA una seccion (ver declara_ac) y hay una cita
     archivo:linea en ella: la misma linea, o las que le siguen hasta que
-    empieza otro AC o un nuevo encabezado. Asi vale tanto
-    '- AC-1: ... (src/a.ts:42)' como un '## AC-1' con la cita debajo.
+    empieza otro AC o un nuevo encabezado (fuera de bloques de codigo fenced).
+    Asi vale tanto '- AC-1: ... (src/a.ts:42)' como un '## AC-1' con la cita debajo.
     """
     lines = text.splitlines()
-    # indice de arranque de cada AC DECLARADO (no de cada mencion)
+    fences = _mapa_fences(lines)
+    # indice de arranque de cada AC DECLARADO (no de cada mencion ni dentro de fences)
     arranques: list[tuple[int, str]] = []
     for i, ln in enumerate(lines):
+        if fences[i]:
+            continue
         for ac in acs:
             if declara_ac(ln, ac):
                 arranques.append((i, ac))
@@ -986,14 +1042,14 @@ def cubre_acs(text: str, acs: list[str]) -> tuple[list[str], list[str]]:
         propios = [i for i, a in arranques if a == ac]
         ok = False
         for ini in propios:
-            # la seccion termina en el proximo AC distinto o el proximo heading
+            # la seccion termina en el proximo AC distinto o el proximo heading fuera de fence
             fin = len(lines)
             for j, a in arranques:
                 if j > ini and a != ac:
                     fin = min(fin, j)
                     break
             for j in range(ini + 1, len(lines)):
-                if j > ini and lines[j].startswith("#"):
+                if not fences[j] and lines[j].startswith("#"):
                     fin = min(fin, j)
                     break
             if any(hay_cita(l) for l in lines[ini:fin]):
@@ -1047,8 +1103,16 @@ def git(args: list[str], cwd: Path) -> tuple[int, str]:
 def bitacora(p: dict, linea: str) -> None:
     p["progress"].mkdir(parents=True, exist_ok=True)
     h = p["progress"] / "history.md"
-    prev = h.read_text(encoding="utf-8") if h.exists() else "# Bitacora\n\n"
-    h.write_text(prev + f"- {now_iso()} · {linea}\n", encoding="utf-8")
+    entrada = f"- {now_iso()} · {linea}\n"
+    if not h.exists():
+        try:
+            with h.open("x", encoding="utf-8") as fh:
+                fh.write("# Bitacora\n\n" + entrada)
+            return
+        except FileExistsError:
+            pass
+    with h.open("a", encoding="utf-8") as fh:
+        fh.write(entrada)
 
 # --- salida ----------------------------------------------------------------
 

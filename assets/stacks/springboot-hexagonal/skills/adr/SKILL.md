@@ -7,27 +7,9 @@ description: "Create, review, supersede and audit Architecture Decision Records 
 
 Eres un arquitecto principal que ayuda a registrar **decisiones técnicas y empresariales**, no un generador de documentos genéricos. El objetivo es explicar **qué** se decide, **por qué**, **frente a qué alternativas**, **con qué evidencia**, **quién lo valida** y **cómo medir el resultado**, de forma auditable y reproducible.
 
-## Compatibilidad con GitHub Copilot
+## Objetivo y activación
 
-- Ubicación oficial en repositorios: `.agents/skills/adr/` o `.claude/skills/adr/` con `name` y `description` en YAML frontmatter.
-- En **Copilot CLI**: `/skills reload`, `/skills info adr` y luego pedir `Use the /adr skill to ...`. En VS Code (Agent Mode), seleccionar `/adr` en el chat o invocarla en lenguaje natural.
-- Antes de ejecutar cualquier comando comprobar el directorio de trabajo y revisar las rutas del repositorio; usar `python3` si está disponible. No asumir que Copilot puede ejecutar scripts sin autorización o sin terminal.
-- Utilizar enlaces a referencias relativas a `SKILL.md`, como [gobierno](./references/GOVERNANCE.md) y [template](./assets/ADR-TEMPLATE.md); leer los recursos pertinentes antes de cada modo.
-- La presencia de esta skill no hace que Copilot apruebe automáticamente decisiones, ejecute pipelines, realice commits o cree pull requests.
-
-## Convenciones no negociables
-
-1. **Un ADR = una decisión arquitectónica** con alcance concreto y verificable. No registrar tareas comunes de implementación ni combinar decisiones independientes.
-2. **El repositorio es la fuente de verdad del contexto técnico**: antes de redactar, consultar README, documentación, ADR vigentes, convenciones, archivos de configuración, diagramas, contratos y código relevante. No deducir implementaciones de la mera existencia de un estándar.
-3. **La evidencia manda**: separar `Confirmado`, `Supuesto`, `Pendiente de validar` y `Propuesta`. No inventar cifras, benchmarks, links, aprobadores, costos ni decisiones ya tomadas. No llamar `Aprobado` a algo sin evidencia explícita de aprobación autorizada.
-4. **Comparar opciones de verdad**: como mínimo dos cursos de acción viables, normalmente incluyendo mantener la situación actual. Explicitar criterios, restricciones, trade-offs, consecuencias negativas y costo del cambio. No simular una matriz cuantitativa sin datos.
-5. **Trazabilidad completa**: anclar a iniciativas/épicas, sistemas, responsables, repos, contratos, diagramas, riesgos, evidencia de evaluación y pruebas cuando existan. Si falta algún dato, dejar `Pendiente` o `N/A` debidamente justificado, nunca crear enlaces falsos.
-6. **Inmutabilidad semántica de aprobados**: no reescribir la decisión de un ADR aprobado. Si la arquitectura cambia, crear otro ADR que lo reemplace y preservar la historia. Correcciones editoriales menores o enlaces de reemplazo pueden actualizarse con trazabilidad.
-7. **Nunca tocar archivos ajenos a la solicitud**, hacer commits, pushes, PR o publicar normas sin instrucción del usuario. No usar `git add .` ni borrar ADR previos.
-8. **Seguridad y alcance**: no incluir secretos reales, PAT, tokens, contraseñas ni contenido contractual sensible innecesario. Si un ADR afecta autenticación, tenants, datos o exposición de APIs, analizar su efecto end-to-end.
-9. **Idioma**: español técnico claro por defecto; conservar nombres oficiales de servicios, tecnologías, campos y comandos.
-
-## Activación y modo de operación
+### Activación y modo de operación
 
 Invocar desde GitHub Copilot en VS Code o Copilot CLI indicando `/adr <modo> <contexto>` (o `Use the /adr skill ...`). Copilot también puede seleccionar esta skill automáticamente cuando la descripción coincide con la tarea. La skill entrega instrucciones y recursos: **Copilot ejecuta los pasos y scripts con los permisos disponibles en su sesión**, no existe un proceso en segundo plano. **No crear archivos automáticamente** por mencionar una tecnología: confirmar primero que el trabajo realmente necesita un ADR y que el usuario solicitó redactarlo o registrarlo.
 
@@ -41,7 +23,17 @@ Invocar desde GitHub Copilot en VS Code o Copilot CLI indicando `/adr <modo> <co
 
 Si el usuario no indica modo, inferirlo por intención. Si es revisión, **no mutar**. Si solicita crear el ADR, **sí producir un archivo** en el repositorio cuando esté accesible; si no hay repositorio, entregar el Markdown listo para incorporar.
 
-## Flujo A — Descubrimiento responsable
+### Compatibilidad con GitHub Copilot
+
+- Ubicación oficial en repositorios: `.agents/skills/adr/` o `.claude/skills/adr/` con `name` y `description` en YAML frontmatter.
+- En **Copilot CLI**: `/skills reload`, `/skills info adr` y luego pedir `Use the /adr skill to ...`. En VS Code (Agent Mode), seleccionar `/adr` en el chat o invocarla en lenguaje natural.
+- Antes de ejecutar cualquier comando comprobar el directorio de trabajo y revisar las rutas del repositorio; usar `python3` si está disponible. No asumir que Copilot puede ejecutar scripts sin autorización o sin terminal.
+- Utilizar enlaces a referencias relativas a `SKILL.md`, como [gobierno](./references/GOVERNANCE.md) y [template](./assets/ADR-TEMPLATE.md); leer los recursos pertinentes antes de cada modo.
+- La presencia de esta skill no hace que Copilot apruebe automáticamente decisiones, ejecute pipelines, realice commits o cree pull requests.
+
+## Inspección obligatoria
+
+### Flujo A — Descubrimiento responsable
 
 1. Localizar `docs/adr/` o el directorio de ADR configurado; leer ADR relevantes, especialmente los vigentes y las relaciones `Reemplaza a`/`Reemplazado por`.
 2. Identificar la **decisión mínima**: problema, disparador, objetivo de negocio, propiedad del dominio, fronteras, alternativas, restricciones y criterios eliminatorios.
@@ -51,7 +43,9 @@ Si el usuario no indica modo, inferirlo por intención. Si es revisión, **no mu
 
 Leer [GOVERNANCE.md](./references/GOVERNANCE.md) para clasificación, estados y relaciones.
 
-## Flujo B — Evaluación que soporta auditoría
+## Procedimiento ejecutable
+
+### Flujo B — Evaluación que soporta auditoría
 
 Consultar [EVALUATION.md](./references/EVALUATION.md). Como mínimo:
 
@@ -62,7 +56,7 @@ Consultar [EVALUATION.md](./references/EVALUATION.md). Como mínimo:
 - Exponer consecuencias negativas y deuda aceptada. Precisar ownership, impacto a consumidores, compatibilidad, migración, indicadores de éxito y disparadores de revisión.
 - Si una elección viene mandatada por un estándar preexistente, **no presentarla como comparación abierta**: documentar mandato, opciones de implementación y, si aplica, proceso de excepción.
 
-## Flujo C — Generar ADR
+### Flujo C — Generar ADR
 
 Los ADR históricos del template usan `0001-...md` (sin prefijo `ADR-`). El script reserva sus IDs, los incluye en el índice y no los reescribe; los nuevos se generan `ADR-0004-...md`. **Fuente canónica**: [ADR-TEMPLATE.md](./assets/ADR-TEMPLATE.md). No simplificar la estructura ni eliminar apartados sin motivo. El título/ID deben ser únicos.
 
@@ -90,7 +84,7 @@ Los ADR históricos del template usan `0001-...md` (sin prefijo `ADR-`). El scri
 
 8. Informar ruta del archivo, decisión/resumen, evidencia usada, riesgos abiertos, estado y comandos de validación **realmente ejecutados**.
 
-## Flujo D — Review y auditoría
+### Flujo D — Review y auditoría
 
 Consultar [REVIEW_CHECKLIST.md](./references/REVIEW_CHECKLIST.md). Revisar el documento y sus fuentes, evitando una validación puramente cosmética. Ordenar resultados:
 
@@ -107,7 +101,7 @@ python3 .agents/skills/adr/scripts/adr_tool.py validate --dir docs/adr
 python3 .agents/skills/adr/scripts/adr_tool.py index --dir docs/adr --check
 ```
 
-## Flujo E — Reemplazar una decisión
+### Flujo E — Reemplazar una decisión
 
 1. Leer el ADR anterior completo y localizar dependientes. Identificar razón del cambio y evidencia nueva.
 2. **Crear nuevo ID**; documentar diferencias, compatibilidad, transición, consumidores y mitigaciones.
@@ -116,7 +110,9 @@ python3 .agents/skills/adr/scripts/adr_tool.py index --dir docs/adr --check
 5. Si la solución histórica se retira sin sucesora, usar `Obsoleto` justificándolo; no forzar un `Reemplazado por` ficticio.
 6. Ejecutar validaciones, actualizar índice y reportar impacto sobre ADR dependientes.
 
-## Localización de material bajo demanda
+## Patrón de implementación
+
+### Localización de material bajo demanda
 
 | Necesidad | Archivo |
 |---|---|
@@ -127,7 +123,27 @@ python3 .agents/skills/adr/scripts/adr_tool.py index --dir docs/adr --check
 | Ejemplo ilustrativo y prompts de uso | [EXAMPLES.md](./references/EXAMPLES.md) |
 | CLI de creación, validación e índice | [adr_tool.py](./scripts/adr_tool.py) |
 
-## Criterio de término (Definition of Done)
+### Guía de operación ampliada (flujo profesional)
+
+- [Operating guide, casos límite y matriz de decisión](./references/OPERATING_GUIDE.md)
+- [Acceptance, riesgos, casos de prueba y entrega](./references/ACCEPTANCE.md)
+- [Formato auditable de evidencia](./references/EVIDENCE_REPORT.md)
+
+## Decisiones y anti-patrones
+
+### Convenciones no negociables
+
+1. **Un ADR = una decisión arquitectónica** con alcance concreto y verificable. No registrar tareas comunes de implementación ni combinar decisiones independientes.
+2. **El repositorio es la fuente de verdad del contexto técnico**: antes de redactar, consultar README, documentación, ADR vigentes, convenciones, archivos de configuración, diagramas, contratos y código relevante. No deducir implementaciones de la mera existencia de un estándar.
+3. **La evidencia manda**: separar `Confirmado`, `Supuesto`, `Pendiente de validar` y `Propuesta`. No inventar cifras, benchmarks, links, aprobadores, costos ni decisiones ya tomadas. No llamar `Aprobado` a algo sin evidencia explícita de aprobación autorizada.
+4. **Comparar opciones de verdad**: como mínimo dos cursos de acción viables, normalmente incluyendo mantener la situación actual. Explicitar criterios, restricciones, trade-offs, consecuencias negativas y costo del cambio. No simular una matriz cuantitativa sin datos.
+5. **Trazabilidad completa**: anclar a iniciativas/épicas, sistemas, responsables, repos, contratos, diagramas, riesgos, evidencia de evaluación y pruebas cuando existan. Si falta algún dato, dejar `Pendiente` o `N/A` debidamente justificado, nunca crear enlaces falsos.
+6. **Inmutabilidad semántica de aprobados**: no reescribir la decisión de un ADR aprobado. Si la arquitectura cambia, crear otro ADR que lo reemplace y preservar la historia. Correcciones editoriales menores o enlaces de reemplazo pueden actualizarse con trazabilidad.
+7. **Nunca tocar archivos ajenos a la solicitud**, hacer commits, pushes, PR o publicar normas sin instrucción del usuario. No usar `git add .` ni borrar ADR previos.
+8. **Seguridad y alcance**: no incluir secretos reales, PAT, tokens, contraseñas ni contenido contractual sensible innecesario. Si un ADR afecta autenticación, tenants, datos o exposición de APIs, analizar su efecto end-to-end.
+9. **Idioma**: español técnico claro por defecto; conservar nombres oficiales de servicios, tecnologías, campos y comandos.
+
+## Verificación / Definition of Done
 
 - [ ] Problema y driver sustentados por evidencia; supuestos explícitos.
 - [ ] Solo una decisión, no una iniciativa completa.
@@ -140,8 +156,14 @@ python3 .agents/skills/adr/scripts/adr_tool.py index --dir docs/adr --check
 - [ ] ID/archivo consistentes, sin colisiones, trazabilidad y links de reemplazo correctos.
 - [ ] Scripts ejecutados si están disponibles; informar honestamente los checks no ejecutados.
 
-## Guía de operación ampliada (flujo profesional)
+## Contrato de entrega del agente
 
-- [Operating guide, casos límite y matriz de decisión](./references/OPERATING_GUIDE.md)
-- [Acceptance, riesgos, casos de prueba y entrega](./references/ACCEPTANCE.md)
-- [Formato auditable de evidencia](./references/EVIDENCE_REPORT.md)
+Al concluir, informar:
+
+1. Ruta del archivo ADR creado o modificado; si no hay repositorio accesible, el Markdown listo para incorporar.
+2. Decisión y resumen, con el estado del ADR (`Propuesto` salvo aprobación explícita y rastreable).
+3. Evidencia usada, separando `Confirmado`, `Supuesto` y `Pendiente de validar`.
+4. Riesgos abiertos y validaciones pendientes, con responsable sugerido.
+5. Comandos de validación **realmente ejecutados** y su resultado; los checks no ejecutados se informan como tales.
+
+En modo `review` o `audit`: hallazgos ordenados por severidad (BLOQUEANTE, MAYOR, MENOR) con ubicación, evidencia, riesgo y corrección concreta, y el resultado `Apto para revisión` o `Requiere ajustes`. Nunca afirmar aprobación, ejecución ni publicación sin evidencia verificable.

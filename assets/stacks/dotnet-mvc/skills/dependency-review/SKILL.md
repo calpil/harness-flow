@@ -1,6 +1,6 @@
 ---
 name: dependency-review
-description: Evalúa el alta o actualización de paquetes NuGet y de librerías de cliente (Bootstrap, jQuery) en el portal .NET MVC: necesidad, estabilidad, vulnerabilidades y lock file.
+description: "Evalúa el alta o actualización de paquetes NuGet y de librerías de cliente (Bootstrap, jQuery) en el portal .NET MVC: necesidad, estabilidad, vulnerabilidades y lock file."
 ---
 
 # Dependency Review — CALPIL .NET MVC

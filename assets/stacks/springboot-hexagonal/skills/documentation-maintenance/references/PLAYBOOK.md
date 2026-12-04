@@ -21,12 +21,12 @@ La ubicación exacta debe contrastarse con el mapa que realmente escribe `organi
 ## Ordenar sin romper enlaces
 
 1. Obtener `git status --short` y no aplicar si hay modificaciones ajenas sin respaldo.
-2. Ejecutar `bash scripts/organize-docs.sh --dry-run` y leer todos los pares origen/destino.
+2. Ejecutar `bash scripts/organize-docs.sh --dry-run` y leer todos los pares origen/destino. El script es del repositorio del servicio: si no existe, listar a mano los pares origen/destino antes de mover nada.
 3. Comprobar conflictos de nombres en destino; script no debe sobrescribir por defecto.
 4. Aplicar solo después de revisar plan y comprobar enlaces desde todos los prompts y README.
 5. Ejecutar una segunda vez el dry-run: sin moves propuestos implica idempotencia.
 6. Actualizar referencias relativas en Markdown y scripts — una ruta existente no garantiza anchor existente.
-7. Revisar `git diff --check`, `python3 scripts/validate-copilot-customizations.py`.
+7. Revisar `git diff --check`, `python3 scripts/validate-copilot-customizations.py` (si el repo lo trae; si no, reportarlo como `NOT RUN`).
 
 ## Manual de documentación técnica
 

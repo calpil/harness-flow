@@ -15,7 +15,7 @@ Usa esta skill si la solicitud encaja con la descripción. Antes de editar, conf
 
 - `docs/platform/configuration.md`, `config/configuration.contract.yaml` y `config/runtime-config.template.json`.
 - `src/app/core/config/runtime-config.ts`, `src/main.ts`, `src/app/core/config/app-config.ts`.
-- `scripts/docker-entrypoint.sh`, `src/assets/runtime-config.json`, `scripts/check-security-config.mjs`.
+- `scripts/docker-entrypoint.sh`, `src/assets/runtime-config.json`, `scripts/check-security-config.mjs` (los dos `scripts/` son scripts del repo del producto, el stack no los instala: si faltan, dilo en la entrega y no los inventes).
 - `src/app/core/config/runtime-config.spec.ts` y docs de deployment.
 
 ## Procedimiento ejecutable
@@ -24,7 +24,7 @@ Usa esta skill si la solicitud encaja con la descripción. Antes de editar, conf
 2. Define nombre, tipo, default seguro, validación, ambientes permitidos, dueño y consumidor real.
 3. Modifica interfaz `RuntimeConfig` + `parseRuntimeConfig`, incluyendo validación semántica/host/longitud; evita `any` y coerciones silenciosas.
 4. Añade clave a `config/runtime-config.template.json` y `src/assets/runtime-config.json` (local) con valores seguros.
-5. Ajusta `scripts/docker-entrypoint.sh` para variables `CALPIL_*` y `docs/platform/configuration.md`; evita duplicación manual entre ambientes.
+5. Ajusta `scripts/docker-entrypoint.sh` (o el entrypoint que use el repo) para variables `CALPIL_*` y `docs/platform/configuration.md`; evita duplicación manual entre ambientes.
 6. Asegura que `loadRuntimeConfig()` siga ejecutándose antes de `bootstrapApplication` y que APP_CONFIG sea la única vía de consumo.
 7. Para APIs protegidas: registra únicamente endpoints y scopes específicos y amplía **allowlist de interceptor** con tests.
 8. Verifica same-origin para sandbox/nonprod/prod; local admite host local según contrato; nunca relajar globalmente por conveniencia.

@@ -17,6 +17,7 @@ import base64
 import html
 import json
 import os
+import re
 import sys
 import urllib.error
 import urllib.parse
@@ -25,7 +26,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 from comun import (get_feature, hub_env, load_backlog, now_iso, paths,  # noqa: E402
-                   save_backlog, spec_acs, spec_path)
+                   save_backlog, spec_ac_lineas, spec_acs, spec_path)
 
 
 def binding(p):
@@ -93,11 +94,19 @@ def cmd_bind(args) -> None:
 
 def _intent(p, tipo, payload):
     d = p["harness"] / "outbox"; d.mkdir(parents=True, exist_ok=True)
-    n = len(list(d.glob("*.json"))) + 1
-    f = d / f"{n:04d}-{tipo}.json"
-    f.write_text(json.dumps({"tipo": tipo, "at": now_iso(), **payload},
-                            ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    return f
+    existentes = [int(m.group(1)) for f in d.glob("*.json")
+                  if (m := re.match(r"^(\d+)-", f.name))]
+    n = max(existentes, default=0) + 1
+    contenido = json.dumps({"tipo": tipo, "at": now_iso(), **payload},
+                           ensure_ascii=False, indent=2) + "\n"
+    while True:
+        f = d / f"{n:04d}-{tipo}.json"
+        try:
+            with f.open("x", encoding="utf-8") as fh:
+                fh.write(contenido)
+            return f
+        except FileExistsError:
+            n += 1
 
 
 def titulo_confluence(f: dict) -> str:
@@ -230,20 +239,22 @@ def cmd_push(args) -> None:
     padre = f.get("jira_key")
     creadas = f.setdefault("jira_ac_keys", {})
     stext = sp.read_text(encoding="utf-8") if sp.exists() else ""
+    lineas_ac = spec_ac_lineas(stext)
     errores_subtasks: list[str] = []
     for ac in acs:
-        if ac in creadas:
+        if creadas.get(ac):
             continue
-        texto = next((l.strip() for l in stext.splitlines() if ac in l), ac)[:200]
+        texto = lineas_ac.get(ac, ac)[:200]
         code, r = api(b["site"], email, token, "POST", "/rest/api/3/issue", {
             "fields": {"project": {"key": b["jira_project"]},
                        "parent": {"key": padre}, "summary": f"{ac} · {texto}",
                        "issuetype": {"name": "Subtask"}}})
-        if code < 300:
+        if 200 <= code < 300 and r.get("key"):
             creadas[ac] = r.get("key")
             print(f"   [ok] subtask {ac} -> {r.get('key')}")
         else:
-            errores_subtasks.append(f"{ac} fallo ({code}): {r.get('error','')[:200]}")
+            err_msg = r.get("error", "")[:200] or ("respuesta sin 'key'" if 200 <= code < 300 else "fallo de red/HTTP")
+            errores_subtasks.append(f"{ac} fallo ({code}): {err_msg}")
             print(f"   [!] subtask {ac} fallo ({code})")
     save_backlog(p, data)
     if errores_subtasks:
