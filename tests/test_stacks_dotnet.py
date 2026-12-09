@@ -612,7 +612,7 @@ class PlantillasOficialesTests(unittest.TestCase):
                 # El estado de las copias instaladas en esa plantilla (viejas, o ausentes en
                 # algun host) depende de la maquina; aqui se mide la norma, no la instalacion.
                 de_instalacion = ("Copias desactualizadas", "Copias que faltan en algun host",
-                                  "Falta .graphifyignore")
+                                  "Falta .graphifyignore", "Copias editadas por el proyecto sin declarar")
                 self.assertEqual([], [f for f in diag["findings"] if not f.startswith(de_instalacion)])
                 self.assertTrue(diag["architecture_ok"])
                 self.assertEqual([], diag["architecture_warnings"])

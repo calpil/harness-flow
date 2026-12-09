@@ -47,7 +47,7 @@ Lo que esta skill no cubre, y quién es el dueño:
 6. Mantén fuera de git solo lo que el arnés deja fuera a propósito: `.env`, las credenciales del hub y el grafo local. (sec. 17)
 7. Para leer o transformar texto repetido usa un comando corto y descartable, y revisa el diff que deja; si se vuelve un paso fijo del cierre, es un cambio del arnés y no de la feature. (sec. 19)
 8. No edites a mano lo que un script genera: las notas de `docs/vault/`, el bloque `harness-flow:features` y los sellos. Corrige la fuente y regenera. (sec. 20)
-9. No retoques una copia de la norma del stack para pasar un cierre: `stack.py normalizar` actualiza la vieja, y volver una copia editada a la plantilla lo decide el usuario. (sec. 20)
+9. No retoques una copia de la norma del stack para pasar un cierre: `stack.py normalizar` actualiza la vieja. Una edición del proyecto la declara el usuario (`stack.py declarar-edicion`) o se vuelve a la plantilla (`--reemplazar`): las dos cosas las decide él. (sec. 20)
 10. Cierra solo con comandos que devuelven exit distinto de cero cuando falta algo; el mensaje de un script no es evidencia. (sec. 42)
 11. No reemplaces un gate por una comprobación a ojo: si un gate no corrió o no pudo medir, dilo junto al verde. (sec. 42)
 12. Deja manual solo la decisión del usuario: pídela por formulario y regístrala con `--yes` después de su sí, nunca antes. (sec. 42)
@@ -246,7 +246,7 @@ En el arnés:
 | Notas de `docs/vault/` (`vault.py build`) | Activo | No se editan: llevan la marca `generado por harness-flow vault.py`. Se regeneran solas en los gates. Tus notas van en `docs/vault/notas/`. |
 | Bloque `harness-flow:features` del PRD y del SDD | Activo | Solo lo escribe `documentacion.py sync`, desde las features `done`. Fuera del bloque el texto es del usuario. |
 | Sellos (`Aprobado:`, `Revisado:`, `Enmienda:`) | Activo | Los estampa el gate. Uno tipeado a mano no cuenta. |
-| Reglas, skills, `AGENTS.md` y validadores del stack (`stack.py normalizar`) | Activo, con salida | La copia vieja se actualiza. La copia que el proyecto editó se conserva y `stack.py verificar` la reporta como advertencia. `--reemplazar` la vuelve a la plantilla y es decisión del usuario. |
+| Reglas, skills, `AGENTS.md` y validadores del stack (`stack.py normalizar`) | Activo, con salida | La copia vieja se actualiza. La copia que el proyecto editó se conserva, pero `stack.py verificar` la cuenta como hallazgo hasta que el usuario la declara (`stack.py declarar-edicion --yes --por`, versionado en `.harness-flow-ediciones.json`). Si se vuelve a editar, se declara de nuevo. `--reemplazar` la vuelve a la plantilla y es decisión del usuario. |
 
 El código que genera el propio stack (un cliente desde un contrato, tipos desde un esquema) no tiene un gate del arnés. Vale el criterio: la fuente va en git, el paso que regenera forma parte del build del stack, y un diff que edita a mano lo generado se muestra antes de cerrar.
 
@@ -326,6 +326,6 @@ Firmar también es decir lo que falta. Un conteo parcial no se reporta como tota
 * Publicar la documentación en cada build (secs. 42 y 44), frente a la publicación a pedido. Gana el arnés: el vault se regenera solo; Jira y Confluence, solo con `harness/atlassian.json` y el pedido del usuario.
 * Todo bajo control de versiones, sin excepción (sec. 17), frente a lo que el arnés deja fuera. Gana el arnés: secretos, credenciales del hub y grafo local quedan fuera, y el PRD y el SDD los commitea el usuario.
 * Cifrar el secreto que preocupa dentro del texto (sec. 14), frente al guardrail `sin-secretos`. Gana el arnés: el secreto no entra al repo, y si entró se retira y se rota.
-* Lo que produce un generador activo nunca se toca (sec. 20), frente a la copia del stack que el proyecto editó. Gana el arnés: `stack.py normalizar` la conserva y la reporta; solo `--reemplazar`, por decisión del usuario, la vuelve a la plantilla.
+* Lo que produce un generador activo nunca se toca (sec. 20), frente a la copia del stack que el proyecto editó. Quedó a medio camino, por decisión del usuario (2026-12-09): `stack.py normalizar` la conserva, pero no en silencio. Sin declarar es hallazgo de `stack.py verificar`; el usuario la declara con su motivo (`stack.py declarar-edicion`) o la vuelve a la plantilla (`--reemplazar`).
 * Fabricar generadores y herramientas propias para lo repetido (secs. 19, 20 y 42), frente a `code-complete-integracion-y-cambio`. Gana el arnés: el arnés es la herramienta del proyecto, y una feature no añade un gate ni un script al repo para poder cerrar.
 * Un solo editor para todo (sec. 16) y los catálogos de shells y de lenguajes de script (secs. 15 y 19). No se adoptan: envejecieron. Queda el criterio.

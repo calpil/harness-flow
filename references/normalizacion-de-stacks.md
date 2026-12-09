@@ -102,7 +102,7 @@ Una copia distinta de la plantilla puede ser dos cosas:
 | Estado | Qué es | Qué hace `normalizar` |
 | --- | --- | --- |
 | Vieja | Una versión anterior que nadie editó | La actualiza |
-| Modificada | El proyecto la editó | La conserva y lo avisa |
+| Modificada | El proyecto la editó | La conserva. `verificar` la cuenta como hallazgo hasta que el usuario la declare |
 
 Lo distingue con dos pruebas, en este orden:
 
@@ -120,8 +120,39 @@ un clon git y no hay registro.
 - `stack.py normalizar --repo <r> --reemplazar` cambia por la plantilla también
   las copias modificadas. Es decisión del usuario.
 - `stack.py verificar` reporta las viejas como hallazgo (`Copias
-  desactualizadas`) y las modificadas como advertencia.
+  desactualizadas`). Las modificadas sin declarar también son hallazgo; las
+  declaradas, advertencia (ver abajo).
 - Un `AGENTS.md` que el arnés no generó no se reemplaza nunca.
+
+### Una copia editada se declara
+
+Lo que el arnés instala es código generado: no se edita a mano sin decirlo. La
+copia que el proyecto editó se sigue conservando y entregando (su edición
+manda), pero no en silencio. Decisión del usuario, 2026-12-09.
+
+- Sin declarar, `stack.py verificar` la cuenta como hallazgo (`Copias editadas
+  por el proyecto sin declarar`) y sale con exit 1. El arranque de sesión lo dice
+  en una línea `[!]` por repo. El brief la entrega con el origen marcado
+  `SIN DECLARAR`. No crea la feature #0: no es deuda de arquitectura.
+- La declara el USUARIO, con su sí:
+
+  ```bash
+  "$PY" "$H/stack.py" declarar-edicion --repo <r> --copia <ruta> --motivo "<por qué>" --yes --por <nombre>
+  "$PY" "$H/stack.py" declarar-edicion --repo <r> --todas --motivo "<por qué>" --yes --por <nombre>
+  ```
+
+  Sin `--yes --por` no escribe nada y lista lo que declararía. La ruta es la
+  que imprime `verificar`. Solo se declara una copia editada: una al día, vieja
+  o que falta da error.
+- La declaración queda en `.harness-flow-ediciones.json`, en la raíz del repo,
+  **versionada**: el equipo la ve en el diff junto a la copia. Guarda la huella
+  de la copia, el motivo, quién y cuándo.
+- Vale para la copia tal como está. Si se vuelve a editar, deja de valer y la
+  copia vuelve a ser hallazgo (`se volvio a editar despues de declararla`).
+- `normalizar --reemplazar` adopta la plantilla y borra la declaración. Una
+  copia que volvió a la plantilla a mano también pierde la suya. Sin
+  declaraciones, el archivo se borra. En los dos casos `normalizar` lo dice:
+  hay que commitear el cambio.
 
 ### En el arranque de sesión no se reescribe lo que el repo versiona
 
@@ -188,7 +219,8 @@ sin su copia nativa.
   host`) y sale con exit 1. `Skills operativas: OK` solo dice que la skill existe
   en al menos un host.
 - El arranque de sesión (`estado.py`) repone lo que falta, igual que instala una
-  skill nueva. No toca la copia que el proyecto editó.
+  skill nueva. No toca la copia que el proyecto editó; si no está declarada, lo
+  avisa.
 - Una skill de `rules.stack_skills_excluidas` no cuenta como faltante.
 
 ## Un solo contrato para las skills de stack

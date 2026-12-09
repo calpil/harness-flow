@@ -10,7 +10,8 @@ import stack
 # El estado de las copias instaladas en una plantilla externa (viejas, ausentes en algun
 # host, sin .graphifyignore) depende de la maquina: es un hallazgo propio de esa
 # instalacion y no dice nada de su arquitectura ni de sus rules.
-DE_INSTALACION = ("Copias desactualizadas", "Copias que faltan en algun host", "Falta .graphifyignore")
+DE_INSTALACION = ("Copias desactualizadas", "Copias que faltan en algun host", "Falta .graphifyignore",
+                  "Copias editadas por el proyecto sin declarar")
 
 class TestStackManager(unittest.TestCase):
     def setUp(self):

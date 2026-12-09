@@ -511,6 +511,7 @@ def verificar_cumplimiento(repo: Path, stack_id: str | None = None,
             "heredado": None,
             "copias_viejas": [],
             "copias_modificadas": [],
+            "copias_sin_declarar": [],
             "copias_faltantes": [],
             "multi_llm_ready": True,
             "full_multi_llm_parity": False,
@@ -614,15 +615,28 @@ def verificar_cumplimiento(repo: Path, stack_id: str | None = None,
     # C2. Copias instaladas: viejas (se actualizan) o editadas por el proyecto (se conservan)
     plan = plan_de_copias(repo, stack_id, excluidas)
     copias_viejas = [i["rel"] for i in plan if i["estado"] == copias.VIEJA]
-    copias_modificadas = [i["rel"] for i in plan
-                          if i["estado"] == copias.MODIFICADA and i["etiqueta"] != "contrato"]
+    editadas = [i for i in plan if i["estado"] == copias.MODIFICADA and i["etiqueta"] != "contrato"]
+    copias_modificadas = [i["rel"] for i in editadas]
+    sin_declarar = [i["rel"] for i in editadas if not i.get("declarada")]
     if copias_viejas:
         findings.append(f"Copias desactualizadas respecto de la plantilla ({len(copias_viejas)}): "
                         f"{', '.join(copias_viejas[:5])}{'...' if len(copias_viejas) > 5 else ''} "
                         "(stack.py normalizar las actualiza)")
-    if copias_modificadas:
-        warnings.append(f"{len(copias_modificadas)} copias editadas por el proyecto, distintas de la plantilla: "
-                        f"{', '.join(copias_modificadas[:5])}{'...' if len(copias_modificadas) > 5 else ''}")
+    if sin_declarar:
+        # El codigo generado no se edita a mano sin decirlo: la copia se conserva, pero
+        # no pasa en verde hasta que el usuario la declara o adopta la plantilla.
+        q = shlex.quote(str(repo))
+        findings.append(f"Copias editadas por el proyecto sin declarar ({len(sin_declarar)}): "
+                        f"{', '.join(sin_declarar[:5])}{'...' if len(sin_declarar) > 5 else ''}. "
+                        f"Si la edicion es intencional, la declara el usuario: stack.py declarar-edicion "
+                        f"--repo {q} --copia <ruta> --motivo '<por que>' --yes --por <su nombre>. Si no: "
+                        f"stack.py normalizar --repo {q} --reemplazar")
+    declaradas = [i for i in editadas if i.get("declarada")]
+    if declaradas:
+        warnings.append(f"{len(declaradas)} copias editadas por el proyecto y declaradas "
+                        f"({copias.EDICIONES}): "
+                        + "; ".join(f"{i['rel']} ({i['declarada'].get('motivo', '')}, {i['declarada'].get('por', '')})"
+                                    for i in declaradas[:5]) + ("..." if len(declaradas) > 5 else ""))
     # C3. Paridad entre hosts. `missing_rules` y `missing_skills` solo ven lo que falta en
     # TODOS los hosts: una skill presente en .claude y ausente en .agents o .gemini pasaba
     # por instalada, y el host al que le faltaba trabajaba sin su copia nativa.
@@ -687,6 +701,7 @@ def verificar_cumplimiento(repo: Path, stack_id: str | None = None,
         "heredado": heredado,
         "copias_viejas": copias_viejas,
         "copias_modificadas": copias_modificadas,
+        "copias_sin_declarar": sin_declarar,
         "copias_faltantes": copias_faltantes,
         "multi_llm_ready": multi_llm_ready,
         "full_multi_llm_parity": full_multi_llm_parity,
@@ -848,6 +863,16 @@ def plan_de_copias(repo: Path, stack_id: str, excluidas=frozenset()) -> list[dic
     manifest = cargar_manifest(stack_id)
     origen = STACKS_DIR / stack_id
     registro = copias.leer_registro(repo)
+    ediciones = copias.leer_ediciones(repo)
+
+    def con_declaracion(item: dict[str, Any], huella_actual: str | None) -> dict[str, Any]:
+        """Una copia editada lleva su declaracion, si la hay y sigue valiendo para lo que hoy dice."""
+        item["huella_actual"] = huella_actual
+        if item["estado"] == copias.MODIFICADA:
+            item["declarada"] = copias.declaracion_vigente(ediciones, item["rel"], huella_actual)
+            if item["declarada"] is None and item["rel"] in ediciones:
+                item["motivo"] = "se volvio a editar despues de declararla"
+        return item
     validadores = (sorted(f for f in (origen / "scripts").glob("*") if f.is_file())
                    if (origen / "scripts").is_dir() else [])
     codigo = copias.codigo_del_repo(copias.archivos_versionados(repo),
@@ -862,8 +887,10 @@ def plan_de_copias(repo: Path, stack_id: str, excluidas=frozenset()) -> list[dic
         estado, motivo = copias.estado(copias.huella(actual) if actual is not None else None,
                                        copias.huella(datos), registro.get(rel),
                                        lambda: fue_version(actual))
-        plan.append({"rel": rel, "tipo": "archivo", "etiqueta": etiqueta, "estado": estado,
-                     "motivo": motivo, "datos": datos, "huella": copias.huella(datos), **extra})
+        plan.append(con_declaracion(
+            {"rel": rel, "tipo": "archivo", "etiqueta": etiqueta, "estado": estado,
+             "motivo": motivo, "datos": datos, "huella": copias.huella(datos), **extra},
+            copias.huella(actual) if actual is not None else None))
 
     for regla in sorted((origen / "rules").glob("*.md")) if (origen / "rules").is_dir() else []:
         texto, alcance = regla.read_text(encoding="utf-8"), None
@@ -886,8 +913,10 @@ def plan_de_copias(repo: Path, stack_id: str, excluidas=frozenset()) -> list[dic
                 copias.huella_arbol(actual) if actual is not None else None,
                 copias.huella_arbol(esperado), registro.get(rel),
                 lambda actual=actual, skill=skill: copias.fue_version_de_carpeta(skill, actual))
-            plan.append({"rel": rel, "tipo": "carpeta", "etiqueta": etiqueta, "estado": estado,
-                         "motivo": motivo, "origen": skill, "huella": copias.huella_arbol(esperado)})
+            plan.append(con_declaracion(
+                {"rel": rel, "tipo": "carpeta", "etiqueta": etiqueta, "estado": estado,
+                 "motivo": motivo, "origen": skill, "huella": copias.huella_arbol(esperado)},
+                copias.huella_arbol(actual) if actual is not None else None))
 
     # AGENTS.md y GEMINI.md: se generan si faltan. Uno que ya existe es del usuario
     # salvo que el registro pruebe que es el que el arnes genero y nadie lo toco.
@@ -958,6 +987,64 @@ def _escribir_copia(repo: Path, item: dict[str, Any]) -> None:
         destino.chmod(0o755)
 
 
+def declarar_ediciones(repo: Path, stack_id: str | None, rels: list[str], todas: bool, motivo: str,
+                       por: str, yes: bool, rules: dict | None = None) -> dict[str, Any]:
+    """El USUARIO declara intencional la edicion de una copia del stack.
+
+    Sin la declaracion, `verificar` cuenta la copia editada como hallazgo. La
+    declaracion guarda la huella de la copia tal como esta: si despues se vuelve a
+    editar, deja de valer. Devuelve {ok, declaradas, errores, pedido}; `pedido`
+    lista lo que se declararia cuando falta el si del usuario.
+    """
+    from comun import now_iso
+    repo = repo.resolve()
+    if not stack_id:
+        stack_id = detectar_stack_directorio(repo)["stack"]
+    if stack_id == "generico":
+        return {"ok": False, "errores": ["repo generico: no tiene copias de un stack que declarar"],
+                "declaradas": [], "pedido": []}
+    excluidas = skills_excluidas(rules_del_proyecto(repo) if rules is None else rules, stack_id)
+    _planes.pop((repo, stack_id), None)
+    plan = {i["rel"]: i for i in plan_de_copias(repo, stack_id, excluidas) if i["etiqueta"] != "contrato"}
+    errores: list[str] = []
+    if todas:
+        elegidas = [i for i in plan.values() if i["estado"] == copias.MODIFICADA and not i.get("declarada")]
+        if not elegidas:
+            errores.append("no hay copias editadas sin declarar")
+    else:
+        elegidas = []
+        for rel in rels:
+            rel = rel.strip().rstrip("/")
+            item = plan.get(rel)
+            if item is None:
+                errores.append(f"{rel}: no es una copia que el stack {stack_id} instale "
+                               f"(las rutas salen de stack.py verificar)")
+            elif item["estado"] != copias.MODIFICADA:
+                errores.append(f"{rel}: esta {item['estado']}, no editada por el proyecto: no hay nada que declarar")
+            else:
+                elegidas.append(item)
+    sin_control = lambda t: not any(ord(c) < 32 or ord(c) == 127 or c in "\x85\u2028\u2029" for c in t)
+    motivo, por = (motivo or "").strip(), (por or "").strip()
+    if not motivo or not sin_control(motivo):
+        errores.append("--motivo '<por que la edicion es intencional>' es obligatorio y va en una linea")
+    if errores:
+        return {"ok": False, "errores": errores, "declaradas": [], "pedido": [i["rel"] for i in elegidas]}
+    if not (yes and por and sin_control(por)):
+        return {"ok": False, "declaradas": [], "pedido": [i["rel"] for i in elegidas],
+                "errores": ["declarar una edicion de una copia generada lo decide el USUARIO. PREGUNTALE con un "
+                            "formulario (que copia, que cambia frente a la plantilla y por que) y, con su SI, "
+                            "repite el comando con --yes --por <su nombre>"]}
+    ediciones = copias.leer_ediciones(repo)
+    cuando = now_iso()
+    for item in elegidas:
+        ediciones[item["rel"]] = {"huella": item["huella_actual"], "motivo": motivo, "por": por, "at": cuando,
+                                  "plantilla": item["huella"]}
+    copias.guardar_ediciones(repo, ediciones)
+    _planes.pop((repo, stack_id), None)
+    return {"ok": True, "errores": [], "pedido": [], "declaradas": [i["rel"] for i in elegidas],
+            "archivo": str(copias.ruta_ediciones(repo))}
+
+
 def _versionada(repo: Path, rel: str) -> bool:
     """True si git ya sigue esa copia en el repo: reescribirla deja el arbol con cambios."""
     code, out = _run_cmd(["git", "ls-files", "--", rel], cwd=repo)
@@ -1001,11 +1088,14 @@ def normalizar_repositorio(repo: Path, stack_id: str | None = None, dry_run: boo
     pendientes: list[str] = []
     registro = copias.leer_registro(repo)
     registro_nuevo = dict(registro)
+    ediciones = copias.leer_ediciones(repo)
+    ediciones_nuevas = dict(ediciones)
 
     for item in plan:
         rel, estado = item["rel"], item["estado"]
         if estado == copias.AL_DIA:
             registro_nuevo[rel] = item["huella"]
+            ediciones_nuevas.pop(rel, None)       # volvio a la plantilla: no queda edicion que declarar
             continue
         if estado == copias.FALTA:
             accion = _instalada(item)
@@ -1031,6 +1121,7 @@ def normalizar_repositorio(repo: Path, stack_id: str | None = None, dry_run: boo
                 continue
         elif reemplazar:
             accion = f"Reemplazada {item['etiqueta']}: {rel} (--reemplazar)"
+            ediciones_nuevas.pop(rel, None)
         else:
             conservadas.append(item)
             continue
@@ -1047,9 +1138,15 @@ def normalizar_repositorio(repo: Path, stack_id: str | None = None, dry_run: boo
                         f"{', '.join(alcance['agregados'])}")
     if conservadas:
         muestra = ", ".join(i["rel"] for i in conservadas[:4]) + ("..." if len(conservadas) > 4 else "")
+        sin_declarar = [i["rel"] for i in conservadas if not i.get("declarada")]
         avisos.append(f"{len(conservadas)} copias difieren de la plantilla y se conservan "
                       f"({conservadas[0]['motivo']}): {muestra}. Para adoptar la plantilla: "
-                      f"stack.py normalizar --repo {shlex.quote(str(repo))} --reemplazar")
+                      f"stack.py normalizar --repo {shlex.quote(str(repo))} --reemplazar"
+                      + (f". {len(sin_declarar)} sin declarar: stack.py verificar las cuenta como hallazgo "
+                         "hasta que el usuario las declare (stack.py declarar-edicion)" if sin_declarar else ""))
+    if not dry_run and ediciones_nuevas != ediciones and copias.guardar_ediciones(repo, ediciones_nuevas):
+        actions_taken.append(f"Actualizado {copias.EDICIONES}: se quitaron las declaraciones de copias "
+                             "que volvieron a la plantilla (commitealo)")
     if not dry_run and registro_nuevo != registro:
         copias.guardar_registro(repo, registro_nuevo)
     _planes.pop((repo, stack_id), None)
@@ -2184,6 +2281,13 @@ def auto_normalizar_y_asegurar_cumplimiento(
                     pendientes_por_repo.append((target_path, len(norm_res["pendientes"])))
                 # Re-verificar tras normalizar
                 diag = verificar_cumplimiento(target_path, stack_id, rules=rules_proj)
+        if diag.get("copias_sin_declarar"):
+            n = len(diag["copias_sin_declarar"])
+            resultado["nivel_1_acciones"].append(
+                f"[!] {target_path.name}: {n} copia(s) del stack editada(s) por el proyecto sin declarar "
+                f"({', '.join(diag['copias_sin_declarar'][:3])}{'...' if n > 3 else ''}). Se conservan, pero "
+                "stack.py verificar no pasa: el usuario las declara (stack.py declarar-edicion --yes --por) "
+                "o se adopta la plantilla (stack.py normalizar --reemplazar).")
 
         # -------------------------------------------------------------
         # Nivel 2: Código Fuente / Arquitectura (check-architecture.py)
@@ -2422,6 +2526,19 @@ def main() -> None:
     p_norm.add_argument("--reemplazar", action="store_true",
                         help="Cambia por la plantilla tambien las copias que el proyecto edito (decision del usuario)")
 
+    # declarar-edicion
+    p_dec = sub.add_parser("declarar-edicion",
+                           help="El usuario declara intencional la edicion de una copia del stack (verificar "
+                                "deja de contarla como hallazgo)")
+    p_dec.add_argument("--repo", default=".", help="Ruta del repositorio")
+    p_dec.add_argument("--stack", default=None, help="Forzar stack especifico")
+    p_dec.add_argument("--copia", action="append", default=[],
+                       help="ruta de la copia, como la lista stack.py verificar (se repite)")
+    p_dec.add_argument("--todas", action="store_true", help="todas las copias editadas sin declarar")
+    p_dec.add_argument("--motivo", help="por que la edicion es intencional")
+    p_dec.add_argument("--yes", action="store_true", help="el SI del usuario")
+    p_dec.add_argument("--por", help="nombre del usuario que lo decidio")
+
     # auditar
     p_aud = sub.add_parser("auditar", help="Audita versiones del stack, vulnerabilidades (CVEs) y fuentes Context7/Oficiales")
     p_aud.add_argument("--repo", default=".", help="Ruta del repositorio")
@@ -2591,6 +2708,21 @@ def main() -> None:
                 for w in diag["warnings"]:
                     print(f"  [i] {w}")
         sys.exit(0 if diag["compliant"] else 1)
+
+    if args.cmd == "declarar-edicion":
+        if bool(args.copia) == bool(args.todas):
+            sys.exit("[!!] declarar-edicion: indica --copia <ruta> (una o varias) o --todas, no las dos.")
+        res = declarar_ediciones(repo_path, args.stack, args.copia, args.todas, args.motivo, args.por,
+                                 args.yes, rules=rules_del_proyecto(repo_path, Path.cwd()))
+        if not res["ok"]:
+            if res["pedido"]:
+                print("Se declararia: " + ", ".join(res["pedido"]), file=sys.stderr)
+            sys.exit("[!!] " + "\n     ".join(res["errores"]))
+        print(f"[ok] {len(res['declaradas'])} edicion(es) declarada(s) en {res['archivo']}: "
+              + ", ".join(res["declaradas"]))
+        print("[i]  Commitea ese archivo con la copia: la declaracion vale para la copia tal como esta. "
+              "Si se vuelve a editar, stack.py verificar la cuenta otra vez como hallazgo.")
+        sys.exit(0)
 
     if args.cmd == "auditar":
         if args.aceptar is not None and not args.feature:

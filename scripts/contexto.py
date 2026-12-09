@@ -1865,6 +1865,14 @@ def lineas_modo(f: dict) -> list[str]:
             "  en una parada que pregunta: detente y pregunta (al usuario, o a quien te delego)."]
 
 
+def _sin_declarar(item: dict) -> str:
+    """Lo que el origen agrega cuando se entrega una edicion del proyecto que nadie declaro."""
+    import copias
+    if item.get("estado") == copias.MODIFICADA and not item.get("declarada"):
+        return "; edicion del proyecto SIN DECLARAR: stack.py declarar-edicion"
+    return ""
+
+
 def _texto_regla(repos_del_stack: list[Path], sid: str, nombre: str) -> tuple[str, str]:
     """(cuerpo, origen) de una regla: la copia del proyecto si existe, si no la de la skill."""
     import stack
@@ -1876,8 +1884,9 @@ def _texto_regla(repos_del_stack: list[Path], sid: str, nombre: str) -> tuple[st
                 continue
             # Una copia que quedo vieja no se entrega: el implementer leeria una norma
             # que la plantilla ya corrigio. La que el proyecto edito si manda.
-            if stack.copia_vigente(repo, sid, f"{carpeta}/rules/{nombre}"):
-                return stack._leer_cuerpo_sin_frontmatter(ruta), f"{repo.name}/{carpeta}/rules"
+            item = stack.copia_vigente(repo, sid, f"{carpeta}/rules/{nombre}")
+            if item:
+                return stack._leer_cuerpo_sin_frontmatter(ruta), f"{repo.name}/{carpeta}/rules" + _sin_declarar(item)
             viejas = True
     ruta = stack.STACKS_DIR / sid / "rules" / nombre
     origen = ("plantilla de la skill; la copia del repo esta desactualizada: stack.py normalizar"
@@ -1891,8 +1900,9 @@ def _skill_md(repos_del_stack: list[Path], sid: str, nombre: str) -> tuple[Path 
     for repo in repos_del_stack:
         for carpeta in (".claude", ".agents", ".gemini"):
             ruta = repo / carpeta / "skills" / nombre / "SKILL.md"
-            if ruta.is_file() and stack.copia_vigente(repo, sid, f"{carpeta}/skills/{nombre}"):
-                return ruta, f"{repo.name}/{carpeta}/skills"
+            item = stack.copia_vigente(repo, sid, f"{carpeta}/skills/{nombre}") if ruta.is_file() else None
+            if item:
+                return ruta, f"{repo.name}/{carpeta}/skills" + _sin_declarar(item)
     ruta = stack.STACKS_DIR / sid / "skills" / nombre / "SKILL.md"
     return (ruta, "plantilla de harness-flow") if ruta.is_file() else (None, "")
 

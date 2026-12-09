@@ -189,8 +189,15 @@ class ParidadEntreHostsTests(unittest.TestCase):
         self.assertTrue((self.repo / ".gemini" / "skills" / "add-feature" / "SKILL.md").is_file())
         self.assertIn("linea del proyecto", editada.read_text(encoding="utf-8"), "la copia editada se conserva")
         self.assertEqual([], stack.verificar_cumplimiento(self.repo, GO, rules={})["copias_faltantes"])
+        # El segundo arranque no instala nada: solo recuerda que la edicion no esta declarada.
+        segundo = stack.auto_normalizar_y_asegurar_cumplimiento(self.repo, None)["nivel_1_acciones"]
+        self.assertEqual(1, len(segundo), segundo)
+        self.assertIn("sin declarar", segundo[0])
+        res = stack.declarar_ediciones(self.repo, GO, [".claude/skills/add-feature"], False, "propia", "T", True,
+                                       rules={})
+        self.assertTrue(res["ok"], res)
         self.assertEqual([], stack.auto_normalizar_y_asegurar_cumplimiento(self.repo, None)["nivel_1_acciones"],
-                         "el segundo arranque no tiene nada que hacer")
+                         "declarada, el arranque no tiene nada que hacer")
 
 
 class AnexosDeUnaSkillTests(unittest.TestCase):

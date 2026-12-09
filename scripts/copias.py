@@ -234,6 +234,55 @@ def guardar_registro(repo: Path, copias: dict[str, str]) -> None:
         pass  # sin registro queda el historial de la plantilla como prueba
 
 
+# --- ediciones declaradas ----------------------------------------------------
+#
+# Una copia que el proyecto edito se conserva (su edicion manda), pero no en
+# silencio: el codigo generado no se edita a mano sin decirlo. La declaracion la
+# hace el usuario (`stack.py declarar-edicion --yes --por`) y queda VERSIONADA en
+# el repo, junto a la copia: el equipo la ve en el diff. Vale para la huella que
+# se declaro: si la copia se vuelve a editar, hay que declararla de nuevo.
+
+EDICIONES = ".harness-flow-ediciones.json"
+
+
+def ruta_ediciones(repo: Path) -> Path:
+    return Path(repo) / EDICIONES
+
+
+def leer_ediciones(repo: Path) -> dict[str, dict]:
+    """{ruta de la copia: {huella, motivo, por, at}}; vacio si no hay declaraciones."""
+    try:
+        datos = json.loads(ruta_ediciones(repo).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    copias_ = datos.get("copias") if isinstance(datos, dict) else None
+    if not isinstance(copias_, dict):
+        return {}
+    return {k: v for k, v in copias_.items() if isinstance(v, dict) and isinstance(v.get("huella"), str)}
+
+
+def guardar_ediciones(repo: Path, ediciones: dict[str, dict]) -> bool:
+    """Escribe las declaraciones. Sin ninguna, borra el archivo. True si cambio algo."""
+    ruta = ruta_ediciones(repo)
+    if not ediciones:
+        if ruta.is_file():
+            ruta.unlink()
+            return True
+        return False
+    texto = json.dumps({"version": 1, "copias": dict(sorted(ediciones.items()))},
+                       indent=2, ensure_ascii=False) + "\n"
+    if ruta.is_file() and ruta.read_text(encoding="utf-8") == texto:
+        return False
+    ruta.write_text(texto, encoding="utf-8")
+    return True
+
+
+def declaracion_vigente(ediciones: dict[str, dict], rel: str, huella_actual: str | None) -> dict | None:
+    """La declaracion de `rel` si corresponde a la copia tal como esta hoy."""
+    d = ediciones.get(rel)
+    return d if d and huella_actual and d.get("huella") == huella_actual else None
+
+
 # --- historial de la plantilla ---------------------------------------------
 
 _cache_raiz: dict[Path, Path | None] = {}

@@ -168,7 +168,7 @@ class AlcanceDeLasReglasTests(Base):
 
 # --- 2. una copia vieja se actualiza; una editada por el proyecto no ---------
 
-class CopiasViejasTests(Base):
+class SkillBajoGit(Base):
     """Con una skill de mentira bajo git: asi la plantilla puede cambiar de version."""
 
     REGLA = ".claude/rules/testing.md"
@@ -208,6 +208,8 @@ class CopiasViejasTests(Base):
         ruta, _ = copias.ruta_registro(self.repo)
         ruta.unlink()
 
+
+class CopiasViejasTests(SkillBajoGit):
     def test_la_copia_que_nadie_edito_se_actualiza(self):
         self.cambiar_plantilla()
         res = stack.normalizar_repositorio(self.repo, GO, rules={})
@@ -335,6 +337,149 @@ class CopiasViejasTests(Base):
 
 
 # --- 3. que repos son del proyecto ------------------------------------------
+
+class EdicionDeclaradaTests(SkillBajoGit):
+    """Una copia que el proyecto edito se conserva, pero no en silencio (decision del usuario, 2026-12-09).
+
+    Antes `verificar` la contaba como advertencia y pasaba en verde: el codigo
+    generado se editaba a mano sin que nadie lo dijera. Ahora es hallazgo hasta
+    que el usuario la declara (`stack.py declarar-edicion --yes --por`) o se
+    adopta la plantilla. La declaracion vive versionada en el repo y vale para la
+    copia tal como esta.
+    """
+
+    def editar(self, texto: str = "# regla del proyecto\n") -> None:
+        (self.repo / self.REGLA).write_text(texto, encoding="utf-8")
+        stack._planes.clear()
+
+    def declarar(self, *rels: str, yes: bool = True, por: str = "Alan", motivo: str = "el equipo usa table tests",
+                 todas: bool = False) -> dict:
+        return stack.declarar_ediciones(self.repo, GO, list(rels), todas, motivo, por, yes, rules={})
+
+    def cli(self, *args: str) -> subprocess.CompletedProcess:
+        # El subproceso lee la plantilla real: la copia de la prueba es su v1, asi que la edicion es la misma.
+        return subprocess.run([sys.executable, str(RAIZ / "scripts" / "stack.py"), "declarar-edicion", "--repo",
+                               str(self.repo), "--stack", GO, *args], capture_output=True, text=True)
+
+    def test_una_copia_editada_sin_declarar_es_hallazgo_y_no_pasa_en_verde(self):
+        self.editar()
+        diag = stack.verificar_cumplimiento(self.repo, GO, rules={})
+        self.assertFalse(diag["compliant"], "una edicion silenciosa del codigo generado pasaba en verde")
+        self.assertEqual([self.REGLA], diag["copias_sin_declarar"])
+        hallazgo = next(f for f in diag["findings"] if f.startswith("Copias editadas por el proyecto sin declarar"))
+        self.assertIn("stack.py declarar-edicion", hallazgo)
+        self.assertIn("--reemplazar", hallazgo)
+
+    def test_la_copia_editada_se_sigue_conservando(self):
+        self.editar()
+        res = stack.normalizar_repositorio(self.repo, GO, rules={})
+        self.assertEqual("# regla del proyecto\n", (self.repo / self.REGLA).read_text(encoding="utf-8"))
+        self.assertTrue(any("sin declarar" in a for a in res["warnings"]), res["warnings"])
+
+    def test_sin_el_si_del_usuario_no_se_declara_nada(self):
+        self.editar()
+        for kw in ({"yes": False}, {"por": ""}, {"motivo": ""}, {"motivo": "dos\nlineas"}):
+            with self.subTest(**{k: repr(v) for k, v in kw.items()}):
+                res = self.declarar(self.REGLA, **kw)
+                self.assertFalse(res["ok"])
+                self.assertFalse(copias.ruta_ediciones(self.repo).exists())
+        self.assertIn(self.REGLA, self.declarar(self.REGLA, yes=False)["pedido"], "dice que declararia")
+
+    def test_declarada_pasa_a_advertencia_con_motivo_y_firma(self):
+        self.editar()
+        res = self.declarar(self.REGLA)
+        self.assertTrue(res["ok"], res)
+        guardada = copias.leer_ediciones(self.repo)[self.REGLA]
+        self.assertEqual("Alan", guardada["por"])
+        self.assertEqual("el equipo usa table tests", guardada["motivo"])
+        self.assertEqual(copias.huella(b"# regla del proyecto\n"), guardada["huella"])
+        diag = stack.verificar_cumplimiento(self.repo, GO, rules={})
+        self.assertTrue(diag["compliant"], diag["findings"])
+        self.assertEqual([], diag["copias_sin_declarar"])
+        self.assertTrue(any(self.REGLA in w and "el equipo usa table tests" in w and "Alan" in w
+                            for w in diag["warnings"]), diag["warnings"])
+
+    def test_la_declaracion_queda_versionada_en_el_repo_y_no_en_git_dir(self):
+        self.editar()
+        self.declarar(self.REGLA)
+        self.assertEqual(self.repo / copias.EDICIONES, copias.ruta_ediciones(self.repo))
+        self.assertIn(copias.EDICIONES, sh("git", "status", "--porcelain", "--untracked-files=all", cwd=self.repo))
+
+    def test_si_se_vuelve_a_editar_la_declaracion_deja_de_valer(self):
+        self.editar()
+        self.declarar(self.REGLA)
+        self.editar("# regla del proyecto, otra vez\n")
+        diag = stack.verificar_cumplimiento(self.repo, GO, rules={})
+        self.assertFalse(diag["compliant"])
+        self.assertEqual([self.REGLA], diag["copias_sin_declarar"])
+        item = next(i for i in stack.plan_de_copias(self.repo, GO) if i["rel"] == self.REGLA)
+        self.assertEqual("se volvio a editar despues de declararla", item["motivo"])
+
+    def test_no_se_declara_lo_que_no_esta_editado(self):
+        for rel, estado in ((self.REGLA, "al_dia"), ("no/existe.md", None)):
+            with self.subTest(rel=rel):
+                res = self.declarar(rel)
+                self.assertFalse(res["ok"])
+                self.assertTrue(estado is None or estado in res["errores"][0], res["errores"])
+
+    def test_todas_declara_las_editadas_sin_declarar(self):
+        self.editar()
+        nota = self.repo / self.SKILL / "NOTAS-DEL-PROYECTO.md"
+        nota.write_text("propio\n", encoding="utf-8")
+        stack._planes.clear()
+        res = self.declarar(todas=True)
+        self.assertEqual(sorted([self.REGLA, self.SKILL]), sorted(res["declaradas"]))
+        self.assertTrue(stack.verificar_cumplimiento(self.repo, GO, rules={})["compliant"])
+        self.assertFalse(self.declarar(todas=True)["ok"], "no queda nada sin declarar")
+
+    def test_reemplazar_adopta_la_plantilla_y_borra_la_declaracion(self):
+        self.editar()
+        self.declarar(self.REGLA)
+        res = stack.normalizar_repositorio(self.repo, GO, rules={}, reemplazar=True)
+        self.assertEqual(self.plantilla("rules/testing.md").read_bytes(), (self.repo / self.REGLA).read_bytes())
+        self.assertFalse(copias.ruta_ediciones(self.repo).exists(), "sin declaraciones no queda el archivo")
+        self.assertTrue(any(copias.EDICIONES in a for a in res["actions"]), res["actions"])
+
+    def test_volver_a_la_plantilla_a_mano_tambien_limpia_la_declaracion(self):
+        original = (self.repo / self.REGLA).read_bytes()
+        self.editar()
+        self.declarar(self.REGLA)
+        (self.repo / self.REGLA).write_bytes(original)
+        stack._planes.clear()
+        stack.normalizar_repositorio(self.repo, GO, rules={})
+        self.assertEqual({}, copias.leer_ediciones(self.repo))
+
+    def test_el_brief_entrega_la_edicion_y_dice_si_esta_sin_declarar(self):
+        self.editar("---\nglobs: []\n---\n# regla del proyecto\n")
+        cuerpo, origen = contexto._texto_regla([self.repo], GO, "testing.md")
+        self.assertEqual("# regla del proyecto", cuerpo, "la edicion del proyecto se sigue entregando")
+        self.assertIn("SIN DECLARAR", origen)
+        self.declarar(self.REGLA)
+        stack._planes.clear()
+        _, origen = contexto._texto_regla([self.repo], GO, "testing.md")
+        self.assertNotIn("SIN DECLARAR", origen)
+
+    def test_el_arranque_de_sesion_avisa_las_copias_sin_declarar(self):
+        escribir(self.repo / "harness" / "feature_list.json",
+                 json.dumps({"project": "p", "rules": {}, "features": []}))
+        self.editar()
+        commit(self.repo, "edicion del proyecto")
+        res = stack.auto_normalizar_y_asegurar_cumplimiento(self.repo)
+        self.assertTrue(any("sin declarar" in a and self.REGLA in a for a in res["nivel_1_acciones"]),
+                        res["nivel_1_acciones"])
+        self.assertFalse(res["f0_creada"], "una copia sin declarar no es deuda de arquitectura")
+
+    def test_la_cli_pide_el_si_y_despues_declara(self):
+        self.editar()
+        r = self.cli("--copia", self.REGLA, "--motivo", "propio")
+        self.assertNotEqual(0, r.returncode)
+        self.assertIn("lo decide el USUARIO", r.stderr)
+        self.assertIn("Se declararia: " + self.REGLA, r.stderr)
+        r = self.cli("--copia", self.REGLA, "--motivo", "propio", "--yes", "--por", "Alan")
+        self.assertEqual(0, r.returncode, r.stderr)
+        self.assertIn("Commitea ese archivo", r.stdout)
+        self.assertNotEqual(0, self.cli("--copia", self.REGLA, "--todas", "--motivo", "x").returncode)
+
 
 class ReposDelProyectoTests(Base):
     def destinos(self, raiz: Path) -> dict[str, str]:
