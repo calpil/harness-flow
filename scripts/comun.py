@@ -183,7 +183,8 @@ DEFAULT_RULES = {
     # lockfiles no cierra sin `stack.py auditar --feature` vigente sobre esas dependencias.
     "require_auditoria_deps": True,
     # Una norma que el acta marca "si" exige que su referencia se haya leido para la
-    # feature (`normas.py --ref <id> --seccion|--completa --feature <id>`).
+    # feature (`normas.py --ref <id> --seccion|--completa --feature <id>`). La norma
+    # Una norma con skills de libro (`construccion`, `diseno`, `patrones`) se lee en todas ellas.
     "require_consulta_normas": True,
     "rutas_protegidas": ["docs/prd/**", "docs/sdd.md", "docs/constitution.md", ".env"],
 }

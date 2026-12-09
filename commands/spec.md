@@ -85,6 +85,17 @@ falta, salvo que `## Fuera de alcance` diga por que no aplica. En una enmienda
 el brief vuelve a traer las lineas `en el spec: ...`: reescribir un AC es otra
 vez trabajo del leader.
 
+El mismo brief cierra con **`SKILLS DE LIBRO PARA ESTE PASO`** (Code Complete y
+The Pragmatic Programmer, una skill por paso y por libro). **Antes de escribir el
+spec, lee las dos del leader** con el comando que el brief imprime:
+`code-complete-prerrequisitos` (problema, requisitos y arquitectura listos antes
+de construir) y `pragmatic-programmer-requisitos-y-enfoque` (requisitos que se
+descubren, decisiones reversibles, bala trazadora, prototipo). La lectura queda
+registrada en la feature; `approve-spec` avisa si falta. En una enmienda el brief
+activa ademas `code-complete-integracion-y-cambio` (control de cambios). Si el
+plan o un AC nombran un patron, una interfaz o una jerarquia, lee antes
+`design-patterns-cuando-entra-un-patron`.
+
 Ese brief trae AC, reglas, la seccion **producto** (el PRD y el SDD: la `F-n`
 de la feature, los objetivos `O-n`/`NO-n` y las decisiones `D-n`), lecciones,
 impacto del hub, superficie de contacto del grafo y **documentos relacionados**:

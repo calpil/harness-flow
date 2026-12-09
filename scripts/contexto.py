@@ -2348,11 +2348,12 @@ def cmd_brief(args) -> None:
         firma = f.get("last_spec_sig")
         en_enmienda = isinstance(firma, dict) and sp.exists() and not sig_fresh(sp, firma)
         try:
-            detectadas, _ = normas.materias_detectadas(p, data, f, stext)
+            detectadas, activadas, _ = normas.detectar(p, data, f, stext, en_enmienda=en_enmienda)
         except Exception:
-            detectadas = {}
+            detectadas, activadas = {}, {}
         reglas += normas.lineas_para_construir(con_spec=not f.get("last_spec_sig") or en_enmienda,
-                                               feature=f["id"], raiz=p["root"], detectadas=detectadas)
+                                               feature=f["id"], raiz=p["root"], detectadas=detectadas,
+                                               activadas=activadas)
         if getattr(args, "con_modo", True):
             try:
                 import feature_map

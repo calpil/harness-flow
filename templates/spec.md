@@ -26,8 +26,9 @@ Filosofía Ousterhout (ver `references/filosofia-diseno-ousterhout.md`): la cost
 probar la interfaz del módulo profundo (Deep Module), no micro-métodos internos. Define errores
 fuera de la existencia: casos límite normales (listas vacías, borrado idempotente) se modelan
 como respuestas ordinarias de negocio, no como excepciones técnicas.
-Principio GoF & Fowler (ver `references/patrones-gof-y-refactoring.md`): "Program to an interface, not an implementation".
-Las costuras públicas miden puertos y contratos estables, desacoplados de detalles de implementación internos.
+Principio GoF & Fowler (ver `references/patrones-gof-y-refactoring.md`): la costura pública mide el
+puerto y el contrato estable, no los detalles internos de la implementación. Eso no pide declarar una
+interfaz por clase: una interfaz con un solo implementador, sin motivo de test, es un hallazgo (norma `patrones`).
 Patrón de ACs para Features de IA / Predictivas (Chip Huyen - ver `references/ai-engineering-chip-huyen.md`):
   - Inferencia estructurada: salida feliz tipada y validada contra JSON Schema.
   - Fallback determinista: regla heurística base infalible si la IA falla o supera el timeout.

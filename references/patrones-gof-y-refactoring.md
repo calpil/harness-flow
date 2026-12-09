@@ -120,9 +120,10 @@ Código que no aporta valor y cuya eliminación simplifica el sistema:
 * **Feature Envy**: Un método parece más interesado en los datos o métodos de otra clase que en los suyos propios.
   * *Técnica*: `Move Method`. Trasladar el método hacia la clase cuyos datos manipula.
 * **Inappropriate Intimacy**: Clases que acceden directamente a detalles privados o internos de otras.
-  * *Técnica*: `Hide Delegate` o `Encapsulate Field`.
+  * *Técnica*: `Encapsulate Field` o `Move Method`. `Hide Delegate` con el mismo límite que en Message Chains.
 * **Message Chains**: Cadenas de navegación excesivas (`a.getB().getC().getD().doSomething()`).
-  * *Técnica*: `Hide Delegate` respetando la Ley de Deméter (Principio de Mínimo Conocimiento).
+  * *Técnica*: mover la conducta a donde viven los datos (`Move Method`) o pasar el dato que hace falta por parámetro. `Hide Delegate` solo si el método nuevo cambia la abstracción.
+  * *Límite con Middle Man*: la Ley de Deméter no se cumple agregando métodos que solo reenvían con la misma firma. Eso cambia una cadena por un pass-through, que es el olor de la sección 4 y un hallazgo de la norma `diseno`. Manda el módulo profundo ([`filosofia-diseno-ousterhout.md`](filosofia-diseno-ousterhout.md)): ni cadena entre módulos ni reenvío.
 
 ---
 
@@ -164,14 +165,15 @@ func (a *PostgresOrderAdapter) Save(ctx context.Context, order *domain.Order) er
 
 ### 2. Strategy en C# .NET (`dotnet-hexagonal`)
 ```csharp
-// Dominio: Puerto de estrategia
-public interface ITaxStrategy
+// Dominio: el puerto lleva el nombre del negocio, no el del patrón.
+// Solo se declara cuando ya existe una segunda regla (por ejemplo, ExportTax).
+public interface ITaxRule
 {
     TaxResult CalculateTax(Money subtotal, CustomerLocation location);
 }
 
 // Implementación de regla concreta
-public sealed class DomesticTaxStrategy : ITaxStrategy
+public sealed class DomesticTax : ITaxRule
 {
     public TaxResult CalculateTax(Money subtotal, CustomerLocation location) =>
         new TaxResult(subtotal * 0.19m);

@@ -36,12 +36,26 @@ Tres cosas que el acta sola no garantizaba y ahora se miden:
 - a una feature en curso no se le cambia la regla: todo esto rige para los specs
   aprobados desde que existe (`normas_en_acta` en el backlog); las anteriores
   reciben el aviso.
+
+Un libro entero no cabe en una norma de cuatro lineas. Code Complete, The
+Pragmatic Programmer y Design Patterns entran ademas como SKILLS DE LIBRO (`skills/<libro>-*/SKILL.md`,
+`LIBROS` y `SKILLS_LIBRO`): una por paso del arnes, con sus reglas, su checklist y
+el fondo de cada capitulo o seccion. El
+brief, el briefing, el borrador del rol producto y el cierre listan las de su
+paso, con el comando que las imprime y registra la lectura (`--ref <skill>`).
+Cada skill pertenece a una norma. Con esa norma en `si`, el acta exige leidas
+TODAS sus skills de libro (`skills_del_acta`; decision del usuario, 2026-12-09).
+Las que el spec y el diff activan (`skills_activadas`) van marcadas: por esas se
+empieza. Rige para los specs aprobados desde
+que existe (`skills_libro` en el backlog). En Claude Code y en Hermes cargan
+tambien como skills nativas; ese camino no deja registro.
 """
 from __future__ import annotations
 
 from pathlib import Path
 
 REFERENCIAS = Path(__file__).resolve().parent.parent / "references"
+SKILLS = REFERENCIAS.parent / "skills"
 
 BLOQUEANTE, MAYOR, MENOR = "BLOQUEANTE", "MAYOR", "MENOR"
 
@@ -95,9 +109,13 @@ NORMAS: list[dict] = [
             "Define los errores fuera de la existencia: un caso limite ordinario (coleccion vacia, borrado "
             "repetido) es flujo normal, no una excepcion.",
             "Los comentarios dicen contrato, invariante e intencion (que y por que), nunca parafrasean el codigo.",
+            "La interfaz no exige un orden de llamadas que el tipo no muestra (inicializar antes de usar, abrir "
+            "antes de agregar) ni depende de estado compartido oculto.",
         ],
         "audita": [
             (MAYOR, "metodos pass-through que solo reenvian llamadas sin abstraer"),
+            (MAYOR, "acoplamiento temporal: una interfaz que solo funciona si se la llama en un orden que no "
+                    "esta a la vista, o que depende de estado compartido oculto"),
             (MAYOR, "fuga de informacion entre capas (Information Leakage): esquema de BD, queries o "
                     "infraestructura en el dominio o hacia el cliente"),
             (MAYOR, "sobre-fragmentacion artificial (classitis, micro-funciones que dispersan el flujo)"),
@@ -258,12 +276,16 @@ NORMAS: list[dict] = [
             "Donde el SDD o el dominio exige correccion, no inventes un valor por defecto (saldo, folio, "
             "estado): falla.",
             "El formato lo decide el formateador del stack, no tu criterio.",
+            "Quien abre un recurso (archivo, conexion, transaccion, suscripcion) lo libera en todos los caminos, "
+            "tambien el de error, con el mecanismo del stack (`defer`, `using`, try-with-resources, `with`, `Drop`).",
         ],
         "audita": [
             (BLOQUEANTE, "errores tragados (OWASP A10:2025): `catch` vacios o manejadores que silencian la "
                          "falla y simulan exito (MAYOR si el fallo queda registrado pero no se propaga)"),
             (MAYOR, "ruptura de la barricada defensiva: el dominio procesa datos externos sin validar"),
             (MAYOR, "datos de negocio inventados (defaults no comprobados) donde se exige correccion estricta"),
+            (MAYOR, "recurso que se abre y no se libera en algun camino (archivo, conexion, transaccion, "
+                    "suscripcion), sobre todo en el de error"),
         ],
     },
     {
@@ -395,6 +417,8 @@ NORMAS: list[dict] = [
             "guardrail determinista con `guardrails.py promover`.",
             "Guardrails: corre `guardrails.py check --feature <id>` antes de commitear; cero patrones prohibidos, "
             "cero comentarios narrativos de IA y cero imports cruzados entre capas internas de features distintas.",
+            "No apagues un chequeo (`//nolint`, `eslint-disable`, `# type: ignore`, `#[allow]`, `@SuppressWarnings`) "
+            "ni silencies un aviso del compilador: arregla la causa, o escribe al lado por que no aplica.",
         ],
         "audita": [
             (BLOQUEANTE, "violacion de guardrail determinista activo en el diff (patron prohibido, frontera "
@@ -402,11 +426,99 @@ NORMAS: list[dict] = [
             (MAYOR, "feature con UI/endpoint sin entrada vigente en harness/feature-map.json o bug sin evidencia "
                     "verificable de reproduccion previa al fix en docs/impl-<id>.md"),
             (MAYOR, "atajo de acoplamiento entre modulos/features que rompe el aislamiento por funcionalidad"),
+            (MAYOR, "chequeo apagado sin motivo escrito al lado (`//nolint`, `eslint-disable`, `# type: ignore`, "
+                    "`#[allow]`, `@SuppressWarnings`) o aviso del compilador silenciado"),
             (MENOR, "leccion nueva/modificada sin eval vigente en evals.py o comentarios redundantes de IA"),
         ],
     },
 ]
 
+PASOS = ("producto", "leader", "implementer", "revisor", "cierre")
+
+# Los libros que entran como skills. `unidad`: como numera el libro sus partes
+# (singular, plural). `partes`: cuantas tiene: las skills del libro las cubren una vez.
+# `encabezado`: como empieza el `##` de cada parte en la skill. `mapa`: el archivo de
+# references/ que dice que skill cubre que. `general`: el libro habla de todo cambio de
+# codigo y tiene skill en cada paso; uno que no lo es (un catalogo) se carga cuando su
+# tema aparece, y el sellado del spec y el cierre no avisan por el.
+LIBROS: dict[str, dict] = {
+    "code-complete": {"titulo": "Code Complete (McConnell)", "unidad": ("cap.", "caps."), "partes": 35,
+                      "encabezado": "capitulo", "mapa": "code-complete-mcconnell.md", "general": True},
+    "pragmatic-programmer": {"titulo": "The Pragmatic Programmer (Hunt y Thomas)", "unidad": ("sec.", "secs."),
+                             "partes": 46, "encabezado": "seccion", "mapa": "pragmatic-programmer-hunt-thomas.md",
+                             "general": True},
+    "design-patterns": {"titulo": "Design Patterns (GoF)", "unidad": ("cap.", "caps."), "partes": 6,
+                        "encabezado": "capitulo", "mapa": "design-patterns-gof.md", "general": False},
+}
+
+# Skills de libro: el conocimiento de un libro, partido por paso del arnes.
+#   id        -> carpeta en skills/ (y nombre de la skill nativa),
+#   norma     -> la norma del registro a la que pertenece (su fila del acta la exige),
+#   libro     -> clave de LIBROS,
+#   capitulos -> las partes del libro que cubre (capitulos o secciones, segun el libro),
+#   pasos     -> donde se lista siempre,
+#   para      -> que estas por hacer cuando la cargas.
+# Que mas pasos la reciben lo decide `skills_activadas`, con senales del spec y el diff.
+SKILLS_LIBRO: list[dict] = [
+    {"id": "code-complete-prerrequisitos", "norma": "construccion", "libro": "code-complete",
+     "capitulos": (1, 2, 3, 4), "pasos": ("producto", "leader"),
+     "para": "antes de sellar el PRD, el SDD o el spec: problema, requisitos y arquitectura listos"},
+    {"id": "code-complete-diseno-y-rutinas", "norma": "construccion", "libro": "code-complete",
+     "capitulos": (5, 6, 7, 8, 9), "pasos": ("implementer",),
+     "para": "antes de escribir una clase, un modulo o una rutina nueva (incluye la barricada y los errores)"},
+    {"id": "code-complete-datos-y-control", "norma": "construccion", "libro": "code-complete",
+     "capitulos": (10, 11, 12, 13, 14, 15, 16, 17, 18, 19), "pasos": ("implementer",),
+     "para": "mientras escribes el cuerpo de una rutina: variables, nombres, tipos, condicionales y bucles"},
+    {"id": "code-complete-pruebas-y-depuracion", "norma": "construccion", "libro": "code-complete",
+     "capitulos": (20, 22, 23), "pasos": ("implementer",),
+     "para": "al escribir la lista de tests y cada test, y cuando un test no pasa o la feature es un bug"},
+    {"id": "code-complete-refactor-y-rendimiento", "norma": "construccion", "libro": "code-complete",
+     "capitulos": (24, 25, 26), "pasos": ("implementer",),
+     "para": "en el paso Refactor del ciclo y cuando un AC pide rendimiento"},
+    {"id": "code-complete-revision", "norma": "construccion", "libro": "code-complete",
+     "capitulos": (21,), "pasos": ("revisor",),
+     "para": "al auditar el diff: como se inspecciona y que se mira de construccion, por checklist"},
+    {"id": "code-complete-integracion-y-cambio", "norma": "construccion", "libro": "code-complete",
+     "capitulos": (27, 28, 29, 30), "pasos": ("cierre",),
+     "para": "al cerrar (verify, close, postmerge) y al cambiar un requisito o un spec ya aprobado"},
+    {"id": "code-complete-codigo-legible", "norma": "construccion", "libro": "code-complete",
+     "capitulos": (31, 32, 33, 34, 35), "pasos": ("implementer",),
+     "para": "cuando dudas de un comentario, del formato o de un nombre que no se explica solo"},
+    {"id": "pragmatic-programmer-requisitos-y-enfoque", "norma": "diseno", "libro": "pragmatic-programmer",
+     "capitulos": (3, 4, 9, 10, 11, 12, 13, 36, 37, 38, 39, 40, 45), "pasos": ("producto", "leader"),
+     "para": "antes de sellar el PRD, el SDD o el spec: requisitos que se descubren, decisiones reversibles, "
+             "bala trazadora, prototipo y expectativas"},
+    {"id": "pragmatic-programmer-diseno-flexible", "norma": "diseno", "libro": "pragmatic-programmer",
+     "capitulos": (7, 8, 26, 27, 28, 29, 30), "pasos": ("implementer",),
+     "para": "cuando creas un modulo o decides de que depende: DRY, ortogonalidad y desacoplamiento"},
+    {"id": "pragmatic-programmer-paranoia", "norma": "construccion", "libro": "pragmatic-programmer",
+     "capitulos": (21, 22, 23, 24, 25), "pasos": ("implementer",),
+     "para": "cuando escribes un contrato, un manejo de error o un recurso que se abre y se cierra"},
+    {"id": "pragmatic-programmer-codigo-y-pruebas", "norma": "construccion", "libro": "pragmatic-programmer",
+     "capitulos": (18, 31, 32, 33, 34, 35, 43), "pasos": ("implementer",),
+     "para": "mientras escribes el codigo y sus tests, y cuando un test no pasa: nada por coincidencia"},
+    {"id": "pragmatic-programmer-revision", "norma": "diseno", "libro": "pragmatic-programmer",
+     "capitulos": (1, 2, 5, 6, 41), "pasos": ("revisor",),
+     "para": "al auditar el diff: ventanas rotas, duplicacion, acoplamiento y codigo por coincidencia"},
+    {"id": "pragmatic-programmer-automatizacion-y-entrega", "norma": "diseno", "libro": "pragmatic-programmer",
+     "capitulos": (14, 15, 16, 17, 19, 20, 42, 44, 46), "pasos": ("cierre",),
+     "para": "al cerrar y preparar la entrega: todo versionado, ningun paso manual, trabajo firmado"},
+    {"id": "design-patterns-cuando-entra-un-patron", "norma": "patrones", "libro": "design-patterns",
+     "capitulos": (1, 2), "pasos": ("producto", "leader"),
+     "para": "cuando alguien propone un patron, una interfaz o una jerarquia en el SDD o en el plan del spec"},
+    {"id": "design-patterns-creacionales", "norma": "patrones", "libro": "design-patterns",
+     "capitulos": (3,), "pasos": ("implementer",),
+     "para": "en el paso Refactor, antes de introducir una fabrica, un builder o un singleton"},
+    {"id": "design-patterns-estructurales", "norma": "patrones", "libro": "design-patterns",
+     "capitulos": (4,), "pasos": ("implementer",),
+     "para": "en el paso Refactor, antes de envolver, adaptar o componer objetos (Adapter, Decorator, Facade...)"},
+    {"id": "design-patterns-comportamiento", "norma": "patrones", "libro": "design-patterns",
+     "capitulos": (5,), "pasos": ("implementer",),
+     "para": "en el paso Refactor, cuando un condicional crece por tipo o por estado (Strategy, State, Observer...)"},
+    {"id": "design-patterns-revision", "norma": "patrones", "libro": "design-patterns",
+     "capitulos": (6,), "pasos": ("revisor",),
+     "para": "al auditar un diff que introduce una interfaz, una jerarquia, una fabrica o una indireccion"},
+]
 
 def comando(script: str, *args: str) -> str:
     """Un comando listo para pegar: interprete y script con ruta absoluta.
@@ -424,8 +536,19 @@ def comando(script: str, *args: str) -> str:
     return " ".join(cita(x) for x in (sys.executable, str(Path(__file__).resolve().parent / script), *args))
 
 
+def ruta_skill(nombre: str) -> Path | None:
+    """El SKILL.md de una skill de libro. Solo las del registro: el nombre no sale de skills/."""
+    if nombre not in {s["id"] for s in SKILLS_LIBRO}:
+        return None
+    ruta = SKILLS / nombre / "SKILL.md"
+    return ruta if ruta.is_file() else None
+
+
 def ruta_referencia(nombre: str) -> Path | None:
-    """El archivo de references/ que nombra `nombre`: el id de una norma o el nombre del archivo."""
+    """Lo que nombra `nombre`: el id de una norma, un archivo de references/ o una skill de libro."""
+    de_skill = ruta_skill(nombre)
+    if de_skill is not None:
+        return de_skill
     por_id = {n["id"]: n["ref"] for n in NORMAS}
     archivo = por_id.get(nombre, nombre)
     if not archivo.endswith(".md"):
@@ -433,6 +556,16 @@ def ruta_referencia(nombre: str) -> Path | None:
     ruta = REFERENCIAS / archivo
     # Solo archivos de references/: el nombre no puede salir de la carpeta.
     return ruta if ruta.is_file() and ruta.resolve().parent == REFERENCIAS.resolve() else None
+
+
+def nombre_ref(ruta: Path) -> str:
+    """Con que nombre queda registrada la lectura de `ruta`: el archivo de references/ o el id de la skill."""
+    return ruta.parent.name if ruta.name == "SKILL.md" else ruta.name
+
+
+def _id_ref(ruta: Path) -> str:
+    """Lo que se le pasa a `--ref` para volver a `ruta`."""
+    return ruta.parent.name if ruta.name == "SKILL.md" else ruta.stem
 
 
 def referencia(norma: dict) -> str:
@@ -492,13 +625,13 @@ def _de_feature(feature=None, raiz=None) -> list[str]:
 def lineas_indice(ruta: Path, feature=None, raiz=None) -> list[str]:
     """El indice de una referencia: cada seccion con su tamano, para pedir solo la que hace falta."""
     texto = ruta.read_text(encoding="utf-8")
-    L = [f"# indice de {ruta.name} ({len(texto.splitlines())} lineas)"]
+    L = [f"# indice de {nombre_ref(ruta)} ({len(texto.splitlines())} lineas)"]
     for c in secciones(texto):
         L.append(f"{'  ' * (c['nivel'] - 1)}- {c['titulo']}  ({c['hasta'] - c['desde']} lineas)")
     de = _de_feature(feature, raiz)
     L.append("")
-    L.append("para leer una seccion: " + comando("normas.py", "--ref", ruta.stem, "--seccion", "<texto>", *de))
-    L.append("para leerla entera:    " + comando("normas.py", "--ref", ruta.stem, "--completa", *de))
+    L.append("para leer una seccion: " + comando("normas.py", "--ref", _id_ref(ruta), "--seccion", "<texto>", *de))
+    L.append("para leerla entera:    " + comando("normas.py", "--ref", _id_ref(ruta), "--completa", *de))
     return L
 
 
@@ -519,14 +652,15 @@ def lineas_seccion(ruta: Path, busca: str) -> list[str] | None:
 
 
 def lineas_para_construir(con_spec: bool, feature=None, raiz=None,
-                          detectadas: dict[str, str] | None = None) -> list[str]:
+                          detectadas: dict[str, str] | None = None,
+                          activadas: dict[str, str] | None = None) -> list[str]:
     """El bloque del brief: lo que cumple quien escribe el spec y el codigo.
 
     `con_spec` agrega lo que el leader deja en el spec; se pide mientras el
     spec no esta sellado y mientras tiene una enmienda en curso. Despues solo
     queda lo que hace el implementer. Con `feature`, los comandos registran la
     consulta en esa feature. `detectadas` marca las normas que el spec o el diff
-    de la feature ya tocan.
+    de la feature ya tocan, y `activadas` las skills de libro (`skills_activadas`).
     """
     de = _de_feature(feature, raiz)
     detectadas = detectadas or {}
@@ -552,6 +686,7 @@ def lineas_para_construir(con_spec: bool, feature=None, raiz=None,
         if con_spec:
             L += [f"  en el spec: {x}" for x in n.get("spec", [])]
         L += [f"  - {x}" for x in n["construye"]]
+    L += lineas_skills(("leader", "implementer") if con_spec else ("implementer",), feature, raiz, activadas)
     return L
 
 
@@ -566,6 +701,102 @@ def lineas_para_producto(doc: str) -> list[str]:
         for x in n["producto"].get(doc, []):
             L.append(f"[{n['id']}] {n['titulo']} · ref: {n['ref']}")
             L.append(f"  - {x}")
+    L += lineas_skills(("producto",))
+    return L
+
+
+# --- skills de libro: que se carga en cada paso -----------------------------
+
+def _caps(capitulos, unidad: tuple[str, str] = ("cap.", "caps.")) -> str:
+    """(5, 6, 7, 8, 9) -> 'caps. 5-9'; (20, 22, 23) -> 'caps. 20, 22-23'; (21,) -> 'cap. 21'."""
+    tramos: list[list[int]] = []
+    for c in sorted(capitulos):
+        if tramos and c == tramos[-1][1] + 1:
+            tramos[-1][1] = c
+        else:
+            tramos.append([c, c])
+    texto = ", ".join(str(a) if a == b else f"{a}-{b}" for a, b in tramos)
+    return (unidad[0] if len(capitulos) == 1 else unidad[1]) + " " + texto
+
+
+def _partes(skill: dict) -> str:
+    """Las partes del libro que cubre una skill, con la unidad de ese libro: 'caps. 5-9', 'secs. 21-25'."""
+    return _caps(skill["capitulos"], LIBROS[skill["libro"]]["unidad"])
+
+
+def skills_exigidas(paso: str, activadas: dict[str, str] | None = None) -> dict[str, str]:
+    """skill -> por que hay que leerla en `paso`: las del paso y las que el spec y el diff activan."""
+    activadas = activadas or {}
+    out: dict[str, str] = {}
+    for s in SKILLS_LIBRO:
+        if paso in s["pasos"]:
+            out[s["id"]] = f"es la skill del paso {paso}"
+        elif s["id"] in activadas:
+            out[s["id"]] = activadas[s["id"]]
+    return out
+
+
+def skills_del_acta(activadas: dict[str, str] | None = None) -> dict[str, str]:
+    """skill -> por que el acta la exige leida: todas las skills de libro.
+
+    Decision del usuario (2026-12-09): con una norma en `si`, se leen todas sus
+    skills, no solo la del revisor y las activadas. `problemas_acta` pide las de
+    cada norma que va como `si`; las de una norma en `no` no se piden. El motivo
+    dice cuales activa la feature: por esas se empieza.
+    """
+    activadas = activadas or {}
+    out: dict[str, str] = {}
+    for s in SKILLS_LIBRO:
+        if s["id"] in activadas:
+            out[s["id"]] = activadas[s["id"]]
+        elif "revisor" in s["pasos"]:
+            out[s["id"]] = "es la skill del paso revisor"
+        else:
+            out[s["id"]] = f"el acta exige todas las skills de libro de la norma {s['norma']}"
+    return out
+
+
+def lineas_skills(pasos: tuple[str, ...], feature=None, raiz=None,
+                  activadas: dict[str, str] | None = None, exige: bool = False) -> list[str]:
+    """El bloque de skills de libro de un paso: cuales cargar, con que comando y cuales activa la feature.
+
+    Primero las del paso y las que la feature activa; las demas quedan nombradas
+    para quien necesita profundizar. Con `exige` (el briefing del revisor de una
+    feature con `skills_libro`) salen todas, cada una marcada con la norma cuya
+    fila del acta la pide leida (`skills_del_acta`).
+    """
+    de = _de_feature(feature, raiz)
+    activadas = activadas or {}
+    propias = [s for s in SKILLS_LIBRO if exige or set(pasos) & set(s["pasos"]) or s["id"] in activadas]
+    resto = [s for s in SKILLS_LIBRO if s not in propias]
+    L = ["", "-" * 72,
+         f"SKILLS DE LIBRO PARA ESTE PASO ({', '.join(pasos)}) - "
+         + "; ".join(lib["titulo"] for lib in LIBROS.values()),
+         "Cada una trae las reglas del paso, su checklist y el fondo de cada capitulo o seccion del libro.",
+         "CARGA la que cubre lo que vas a hacer ANTES de hacerlo:",
+         "  entera:         " + comando("normas.py", "--ref", "<skill>", "--completa", *de),
+         "  solo checklist: " + comando("normas.py", "--ref", "<skill>", "--seccion", "checklist", *de),
+         "  indice:         " + comando("normas.py", "--ref", "<skill>", *de)]
+    if de and exige:
+        L.append("Leerla con ese comando queda registrado en la feature. Con una norma en `si`, gate.py revision "
+                 "no sella sin TODAS sus skills leidas: las marcadas [exigida, norma <id>]. Empieza por la del "
+                 "revisor de cada libro y por las que la feature activa.")
+    elif de:
+        L.append("Leerla con ese comando queda registrado en la feature: con su norma en `si`, el acta del "
+                 "revisor exige leidas todas las skills de libro de esa norma.")
+    L.append("En Claude Code (harness-flow:<skill>) y en Hermes existen tambien como skill nativa. Ese camino "
+             "no deja registro: dentro de una feature usa el comando.")
+    L.append("-" * 72)
+    for clave, lib in LIBROS.items():
+        del_libro = [s for s in propias if s["libro"] == clave]
+        if del_libro:
+            L.append(f"  {lib['titulo']}:")
+        for s in del_libro:
+            activa = f" · TU FEATURE LA ACTIVA: {activadas[s['id']]}" if s["id"] in activadas else ""
+            marca = f" [exigida, norma {s['norma']}]" if exige else ""
+            L.append(f"  - {s['id']} ({_partes(s)}): {s['para']}{activa}{marca}")
+    if resto:
+        L.append("  las demas, para profundizar: " + ", ".join(f"{s['id']} ({_partes(s)})" for s in resto))
     return L
 
 
@@ -617,6 +848,7 @@ def lineas_para_revisar(feature=None, raiz=None) -> list[str]:
         L.append(f"- Audita {n['titulo']} [{n['id']}] (alcance: {n['cuando']}; "
                  f"ref: {referencia(n)}). Detecta y clasifica: {partes}.")
     return L
+
 
 
 # --- las consultas quedan registradas --------------------------------------
@@ -696,15 +928,151 @@ _LLM_PATRON = (r"\b(?:anthropic|openai|langchain|llama_index|llamaindex|vertexai
 _SQL_PATRON = r"\b(?:SELECT\s+[\w*,.\s()]+?\s+FROM|INSERT\s+INTO|UPDATE\s+[\w.\"`]+\s+SET|DELETE\s+FROM|CREATE\s+TABLE|ALTER\s+TABLE)\b"
 
 
+_EXT_RUTINAS = _EXT_CODIGO - {".sql", ".tf"}
+_TEST_PATRON = (r"(?:^|/)(?:tests?|__tests__|spec|e2e)/"
+                r"|(?:_test\.(?:go|py|rs)|\.test\.[jt]sx?|\.spec\.[jt]sx?|Tests?\.cs|Tests?\.java|Test\.kt|Tests?\.swift)$"
+                r"|(?:^|/)test_[^/]+\.py$")
+_RENDIMIENTO_PATRON = r"\b(?:rendimiento|latencia|performance|throughput|p9[059]|percentil|optimiz\w*|refactor\w*)\b"
+# Manejo de errores o de recursos en una linea agregada: lo que la skill de paranoia cubre.
+_ERRORES_PATRON = (r"\b(?:try|catch|except|finally|defer|throw|raise)\b|\b(?:panic|recover|assert\w*)\(|\.unwrap\(|"
+                   r"\busing\s*\(|\busing\s+var\b|\bwith\s+open\(|\.(?:close|Close|Dispose)\(")
+
+
+# Un tipo declarado con nombre de patron, por familia del catalogo (GoF, capitulos 3 a 5).
+_FAMILIAS_PATRON = (
+    ("design-patterns-creacionales", "Factory|Builder|Singleton|Prototype"),
+    ("design-patterns-estructurales", "Adapter|Bridge|Composite|Decorator|Facade|Flyweight|Proxy"),
+    ("design-patterns-comportamiento", "Strategy|Observer|Visitor|Mediator|Memento|Interpreter|Command|"
+                                       "ChainOfResponsibility"),
+)
+_DECLARA_TIPO = r"\b(?:class|interface|struct|trait|protocol|type|object|record|enum)\s+"
+_INTERFAZ_PATRON = (r"\b(?:interface|trait|protocol)\s+(\w+)|\babstract\s+class\s+(\w+)|"
+                    r"\btype\s+(\w+)\s+interface\b|\bclass\s+(\w+)\([^)]*\b(?:ABC|Protocol)\b")
+
+
+def _patron_declarado(linea: str) -> tuple[str, str] | None:
+    """(que es, nombre) si la linea declara una interfaz o un tipo con nombre de patron.
+
+    `que es` es el id de la skill de catalogo de su familia, o "interfaz". Solo
+    declaraciones: usar un `Factory` que ya existia no introduce nada.
+    """
+    import re
+    for skill, nombres in _FAMILIAS_PATRON:
+        m = re.search(_DECLARA_TIPO + r"(\w*(?:" + nombres + r")\w*)", linea)
+        if m:
+            return skill, m.group(1)
+    m = re.search(_INTERFAZ_PATRON, linea)
+    if m:
+        return "interfaz", next(g for g in m.groups() if g)
+    return None
+
+
+def _archivos_nuevos(diff: str) -> list[str]:
+    """Los archivos que un unified diff crea (`new file mode`)."""
+    import re
+    import seguridad
+    out = []
+    for bloque in re.split(r"(?m)^(?=diff --git )", diff or ""):
+        if not re.search(r"(?m)^new file mode ", bloque):
+            continue
+        m = re.search(r"(?m)^\+\+\+ .*$", bloque)
+        ruta = seguridad._decodificar_ruta_diff(m.group(0)) if m else None
+        if ruta:
+            out.append(ruta)
+    return out
+
+
+def skills_activadas(f: dict, stext: str, diffs: list[tuple[str, str]] | None,
+                     en_enmienda: bool = False) -> dict[str, str]:
+    """skill de libro -> por que esta feature la activa.
+
+    Solo senales que no dependen de una opinion: los archivos que el diff crea o
+    cambia, el tipo de la feature y lo que un AC pide. Una skill activada la
+    recibe el implementer marcada en su brief, y el acta del revisor la exige
+    leida. Las que no tienen senal (datos y control, codigo legible, diseno
+    flexible) se listan en su paso y las decide quien escribe.
+    """
+    import re
+    import comun
+    import seguridad
+    es_test = re.compile(_TEST_PATRON, re.I)
+    nuevos: list[str] = []
+    tests: list[str] = []
+    errores: str | None = None
+    patrones: dict[str, str] = {}
+    con_errores = re.compile(_ERRORES_PATRON)
+    for prefijo, diff in diffs or []:
+        etiqueta = (lambda a, pre=prefijo: f"{pre}/{a}" if pre else a)
+        archivos, agregadas = seguridad.iterar_diff_unificado(diff)
+        tests += [etiqueta(a) for a in archivos if Path(a).suffix.lower() in _EXT_RUTINAS and es_test.search(a)]
+        nuevos += [etiqueta(a) for a in _archivos_nuevos(diff)
+                   if Path(a).suffix.lower() in _EXT_RUTINAS and not es_test.search(a)]
+        for archivo, num, linea in agregadas:
+            if Path(archivo).suffix.lower() not in _EXT_RUTINAS or es_test.search(archivo):
+                continue
+            if errores is None and con_errores.search(linea):
+                errores = f"{etiqueta(archivo)}:{num}"
+            declarado = _patron_declarado(linea)
+            if declarado and declarado[0] != "interfaz":
+                patrones.setdefault(declarado[0], f"{etiqueta(archivo)}:{num} declara {declarado[1]}")
+
+    def varios(xs: list[str]) -> str:
+        return xs[0] + (f" y {len(xs) - 1} mas" if len(xs) > 1 else "")
+
+    act: dict[str, str] = {}
+    if nuevos:
+        act["code-complete-diseno-y-rutinas"] = f"el diff crea codigo nuevo ({varios(nuevos)})"
+    if errores:
+        act["pragmatic-programmer-paranoia"] = f"{errores} maneja un error o un recurso"
+    if f.get("kind") == "bug":
+        act["code-complete-pruebas-y-depuracion"] = "la feature es un bug: se reproduce antes de arreglar"
+        act["pragmatic-programmer-codigo-y-pruebas"] = "la feature es un bug: se depura por la causa, sin panico"
+    elif tests:
+        act["code-complete-pruebas-y-depuracion"] = f"el diff cambia tests ({varios(tests)})"
+    pide = None
+    for ac, linea in comun.spec_ac_lineas(stext or "").items():
+        m = re.search(_RENDIMIENTO_PATRON, linea, re.I)
+        if m:
+            pide = (ac, m.group(0))
+            break
+    if f.get("kind") == "normalizacion":
+        act["code-complete-refactor-y-rendimiento"] = "la feature es una normalizacion de arquitectura (refactor)"
+    elif pide:
+        act["code-complete-refactor-y-rendimiento"] = f"{pide[0]} pide rendimiento o refactor ('{pide[1]}')"
+    if en_enmienda:
+        act["code-complete-integracion-y-cambio"] = "el spec tiene una enmienda en curso: control de cambios"
+    act.update(patrones)
+    return {s["id"]: act[s["id"]] for s in SKILLS_LIBRO if s["id"] in act}
+
+
+def detectar(p: dict, data: dict, f: dict, stext: str,
+             en_enmienda: bool = False) -> tuple[dict[str, str], dict[str, str], list[str]]:
+    """(normas que la feature toca, skills de libro que activa, lo que no se pudo medir).
+
+    Las dos listas salen del mismo diff: se mide una sola vez.
+    """
+    import seguridad
+    sec = seguridad.auditar_diff_feature(p, data, f)
+    return (_materias(f, stext, sec), skills_activadas(f, stext, sec.get("diffs") or [], en_enmienda),
+            list(sec.get("errores_medicion") or []))
+
+
 def materias_detectadas(p: dict, data: dict, f: dict, stext: str) -> tuple[dict[str, str], list[str]]:
-    """(norma -> por que la toca la feature, lo que no se pudo medir).
+    """(norma -> por que la toca la feature, lo que no se pudo medir)."""
+    det, _, sin_medir = detectar(p, data, f, stext)
+    return det, sin_medir
+
+
+def _materias(f: dict, stext: str, sec: dict) -> dict[str, str]:
+    """norma -> por que la toca la feature, con el diff ya medido en `sec`.
 
     Solo senales que no dependen de una opinion: la costura que el spec declara,
     los archivos que el diff cambia y lo que sus lineas agregadas importan o
     ejecutan. Una norma detectada no puede ir como "no aplica" en el acta. Las
-    que no tienen senal determinista (patrones, rendimiento, servicios,
-    comunicacion, revision) las sigue decidiendo quien revisa: que aqui no salgan
-    no quiere decir que no apliquen.
+    que no tienen senal determinista (rendimiento, servicios, comunicacion,
+    revision) las sigue decidiendo quien revisa: que aqui no salgan no quiere
+    decir que no apliquen. `patrones` sale cuando el diff declara una interfaz o
+    un tipo con nombre de patron; un patron sin ese nombre lo ve quien revisa.
     """
     import re
     import comun
@@ -723,7 +1091,6 @@ def materias_detectadas(p: dict, data: dict, f: dict, stext: str) -> tuple[dict[
         det["autonomia"] = ("la feature es un bug: exige reproduccion previa al fix" if not interactivas
                             else f"{', '.join(sorted(interactivas))} tienen costura sobre la app (UI, endpoint o CLI)")
 
-    sec = seguridad.auditar_diff_feature(p, data, f)
     if sec["secrets"]:
         s0 = sec["secrets"][0]
         det["seguridad"] = f"posible {s0['rule']} en {s0['file']}:{s0['line']}"
@@ -745,12 +1112,18 @@ def materias_detectadas(p: dict, data: dict, f: dict, stext: str) -> tuple[dict[
         for archivo, num, linea in agregadas:
             if Path(archivo).suffix.lower() not in _EXT_CODIGO:
                 continue
+            if "patrones" not in det and Path(archivo).suffix.lower() in _EXT_RUTINAS \
+                    and not re.search(_TEST_PATRON, archivo, re.I):
+                declarado = _patron_declarado(linea)
+                if declarado:
+                    que = "una interfaz" if declarado[0] == "interfaz" else "un tipo con nombre de patron"
+                    det["patrones"] = f"{etiqueta(archivo)}:{num} declara {que} ({declarado[1]})"
             if "ia" not in det and llm.search(linea):
                 det["ia"] = f"{etiqueta(archivo)}:{num} usa un SDK o una API de modelo de lenguaje"
             if "datos" not in det and sql.search(linea):
                 det["datos"] = f"{etiqueta(archivo)}:{num} ejecuta SQL"
     orden = [n["id"] for n in NORMAS]
-    return {k: det[k] for k in orden if k in det}, list(sec.get("errores_medicion") or [])
+    return {k: det[k] for k in orden if k in det}
 
 
 def lineas_detectadas(detectadas: dict[str, str], sin_medir: list[str]) -> list[str]:
@@ -790,6 +1163,8 @@ def lineas_acta() -> list[str]:
         "- gate.py revision no sella si falta una norma, ni sella 'approved' con una fila bloqueante o mayor.",
         "- Tampoco sella un 'no' en una norma de MATERIAS DETECTADAS, ni un 'si' cuya referencia no leiste con "
         "el comando de las Reglas (una seccion o `--completa`; ver solo el indice no cuenta).",
+        "- Una norma con skills de libro (`construccion`, `diseno`, `patrones`) en `si` se lee en ellas: TODAS "
+        "las marcadas [exigida, norma <id>] con esa norma en SKILLS DE LIBRO PARA ESTE PASO.",
     ]
 
 
@@ -830,7 +1205,8 @@ def _filas_acta(texto: str) -> list[list[str]] | None:
 
 
 def problemas_acta(texto: str, veredicto: str | None = None, detectadas: dict[str, str] | None = None,
-                   leidas: set[str] | None = None, feature=None, raiz=None) -> list[str]:
+                   leidas: set[str] | None = None, feature=None, raiz=None,
+                   skills: dict[str, str] | None = None) -> list[str]:
     """Por que el acta no responde por las normas. Lista vacia: responde por todas.
 
     Es lo que `gate.py revision` exige antes de sellar. No decide si el codigo
@@ -841,6 +1217,11 @@ def problemas_acta(texto: str, veredicto: str | None = None, detectadas: dict[st
     no puede ir como "no aplica". `leidas` (de `consultadas`): una norma marcada
     "si" exige que su referencia se haya leido para esta feature. Con `None` esa
     comprobacion no se hace.
+
+    `skills` (de `skills_del_acta`): las skills de libro que hay que haber leido
+    cuando su norma va como "si". Una norma con skills de libro se lee en ellas,
+    no en su archivo de references/. Con `None` (spec anterior a la regla) vale
+    cualquiera de las dos lecturas.
     """
     import re
     from comun import hay_cita
@@ -877,7 +1258,16 @@ def problemas_acta(texto: str, veredicto: str | None = None, detectadas: dict[st
                 problemas.append(f"'{nid}': 'no aplica' sin motivo (di que tiene el diff para que no aplique)")
         elif aplica == "si":
             archivo = next(n["ref"] for n in NORMAS if n["id"] == nid)
-            if leidas is not None and archivo not in leidas:
+            de_la_norma = [s["id"] for s in SKILLS_LIBRO if s["norma"] == nid]
+            if leidas is None:
+                pass
+            elif skills is not None and any(sid in skills for sid in de_la_norma):
+                for sid in de_la_norma:
+                    if sid in skills and sid not in leidas:
+                        problemas.append(
+                            f"'{nid}': aplica y la skill {sid} no se leyo en esta feature ({skills[sid]}). Leela: "
+                            + comando("normas.py", "--ref", sid, "--completa", *_de_feature(feature, raiz)))
+            elif archivo not in leidas and not leidas.intersection(de_la_norma):
                 problemas.append(
                     f"'{nid}': aplica y su referencia no se consulto en esta feature. Lee la seccion que toca "
                     "el diff: " + comando("normas.py", "--ref", nid, "--seccion", "<texto>", *_de_feature(feature, raiz)))
@@ -903,8 +1293,12 @@ if __name__ == "__main__":
     ap.add_argument("--rol", choices=["producto", "leader", "implementer", "revisor"], default="implementer")
     ap.add_argument("--doc", choices=["prd", "sdd"], default="sdd", help="con --rol producto")
     ap.add_argument("--cuadro", action="store_true", help="tabla norma x rol; exit 1 si una celda esta vacia")
-    ap.add_argument("--ref", help="imprime una referencia: el id de una norma (seguridad, datos...) o el "
-                                  "nombre de un archivo de references/ (vertical-slice)")
+    ap.add_argument("--ref", help="imprime una referencia: el id de una norma (seguridad, datos...), el "
+                                  "nombre de un archivo de references/ (vertical-slice) o una skill de libro "
+                                  "(code-complete-revision)")
+    ap.add_argument("--skills", action="store_true", help="las skills de libro de un paso (--paso), con el "
+                                                          "comando que imprime cada una")
+    ap.add_argument("--paso", choices=list(PASOS), help="con --skills: el paso del arnes (por defecto, todos)")
     ap.add_argument("--indice", action="store_true", help="con --ref: las secciones y su tamano (es lo que "
                                                           "imprime --ref sin --seccion ni --completa)")
     ap.add_argument("--seccion", help="con --ref: solo las secciones cuyo titulo contiene este texto")
@@ -914,12 +1308,19 @@ if __name__ == "__main__":
     ap.add_argument("--raiz", help="con --feature: raiz del proyecto, si no se corre desde ella")
     ap.add_argument("--acta", action="store_true", help="el formato de '## Normas auditadas' del acta del revisor")
     a = ap.parse_args()
-    if (a.indice or a.seccion or a.completa or a.feature) and not a.ref:
-        ap.error("--indice, --seccion, --completa y --feature van con --ref <id>")
+    if (a.indice or a.seccion or a.completa) and not a.ref:
+        ap.error("--indice, --seccion y --completa van con --ref <id>")
+    if a.feature and not (a.ref or a.skills):
+        ap.error("--feature va con --ref <id> o con --skills")
+    if a.paso and not a.skills:
+        ap.error("--paso va con --skills")
     if a.seccion and a.completa:
         ap.error("--seccion y --completa no van juntas")
     if a.acta:
         print("\n".join(lineas_acta()))
+        raise SystemExit(0)
+    if a.skills:
+        print("\n".join(lineas_skills((a.paso,) if a.paso else PASOS, a.feature, a.raiz)[1:]))
         raise SystemExit(0)
     if a.ref:
         ruta = ruta_referencia(a.ref)
@@ -927,8 +1328,9 @@ if __name__ == "__main__":
             import sys
             ids = ", ".join(n["id"] for n in NORMAS)
             archivos = ", ".join(sorted(x.stem for x in REFERENCIAS.glob("*.md")))
-            print(f"[!!] normas: no hay referencia '{a.ref}'. Ids de norma: {ids}. Archivos: {archivos}",
-                  file=sys.stderr)
+            de_libro = ", ".join(s["id"] for s in SKILLS_LIBRO)
+            print(f"[!!] normas: no hay referencia '{a.ref}'. Ids de norma: {ids}. Archivos: {archivos}. "
+                  f"Skills de libro: {de_libro}", file=sys.stderr)
             raise SystemExit(2)
         import sys
 
@@ -946,23 +1348,23 @@ if __name__ == "__main__":
             if raiz is None or not (raiz / "harness" / "feature_list.json").is_file():
                 print("[!] normas: no encuentro el proyecto para registrar la consulta de la feature "
                       f"{a.feature}: correlo desde la raiz o pasa --raiz <ruta>.", file=sys.stderr)
-            elif not registrar_consulta(raiz, a.feature, ruta.name, modo, a.seccion):
+            elif not registrar_consulta(raiz, a.feature, nombre_ref(ruta), modo, a.seccion):
                 print(f"[!] normas: no se pudo registrar la consulta en {ruta_consultas(raiz)}.", file=sys.stderr)
 
         if a.seccion:
             cuerpo = lineas_seccion(ruta, a.seccion)
             if cuerpo is None:
                 # Una seccion que no existe no devuelve verde con la salida vacia.
-                print(f"[!!] normas: ninguna seccion de {ruta.name} se llama como '{a.seccion}'. Las que hay:\n"
+                print(f"[!!] normas: ninguna seccion de {nombre_ref(ruta)} se llama como '{a.seccion}'. Las que hay:\n"
                       + "\n".join(lineas_indice(ruta, a.feature, a.raiz)[1:]), file=sys.stderr)
                 raise SystemExit(2)
             anotar("seccion")
-            print(f"# referencia {ruta.name} · seccion '{a.seccion}' ({ruta})\n")
+            print(f"# referencia {nombre_ref(ruta)} · seccion '{a.seccion}' ({ruta})\n")
             print("\n".join(cuerpo))
             raise SystemExit(0)
         if a.completa:
             anotar("completa")
-            print(f"# referencia {ruta.name} ({ruta})\n")
+            print(f"# referencia {nombre_ref(ruta)} ({ruta})\n")
             print(ruta.read_text(encoding="utf-8"))
             raise SystemExit(0)
         # Sin --seccion ni --completa: el indice. Nadie carga 118 KB para una duda puntual.

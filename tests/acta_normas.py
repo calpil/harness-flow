@@ -33,4 +33,6 @@ def sellable(raiz, feature) -> str:
     """La seccion que `gate.py revision` sella en la fixture de `raiz`: todo auditado y consultado."""
     for n in normas.NORMAS:
         assert normas.registrar_consulta(Path(raiz), feature, n["ref"], "completa")
+    for s in normas.SKILLS_LIBRO:          # las skills de libro que el acta exige segun lo que el diff active
+        assert normas.registrar_consulta(Path(raiz), feature, s["id"], "completa")
     return seccion(**{n["id"]: "si | ok | fixture: referencia leida y diff mirado" for n in normas.NORMAS})

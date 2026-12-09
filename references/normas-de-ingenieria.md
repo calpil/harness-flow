@@ -34,11 +34,11 @@ queda vacía (`tests/test_normas.py`).
 | `datos` | Datos confiables (DDIA, Kleppmann) | `patrones-datos-ddia.md` |
 | `diseno` | Filosofía de diseño (Ousterhout) | `filosofia-diseno-ousterhout.md` |
 | `refactor` | Dos sombreros y code smells (Beck, Fowler) | `patrones-gof-y-refactoring.md` |
-| `patrones` | Design Patterns (GoF) | `design-patterns-gof.md` |
+| `patrones` | Design Patterns (GoF) | `design-patterns-gof.md` (mapa) y las skills `design-patterns-*` |
 | `rendimiento` | Algoritmos y estructuras de datos (CLRS) | `algoritmos-y-estructuras-clrs.md` |
 | `ia` | Ingeniería de IA (Chip Huyen) | `ai-engineering-chip-huyen.md` |
 | `servicios` | Microservicios y sistemas distribuidos (Sam Newman) | `microservicios-sam-newman.md` |
-| `construccion` | Construcción y programación defensiva (McConnell) | `code-complete-mcconnell.md` |
+| `construccion` | Construcción y programación defensiva (McConnell) | `code-complete-mcconnell.md` (mapa) y las skills `code-complete-*` |
 | `seguridad` | Seguridad de aplicaciones (OWASP Top 10:2025, ASVS, SAMM) | `seguridad-owasp-y-zap.md` |
 | `documentacion` | Versiones vigentes y documentación oficial (Context7) | `context7-documentacion-oficial.md` |
 | `comunicacion` | ASD-STE100 y principios de Karpathy | `comunicacion-ste100-y-prompts.md` |
@@ -121,8 +121,8 @@ revisa:
 
 - Si el cambio **toca la materia** de una norma (su `alcance`), se lee la
   referencia antes de escribir o de auditar. Si no la toca, no se carga.
-- Una referencia no se lee entera para una duda puntual. Code Complete pesa
-  118 KB y Design Patterns 63 KB.
+- Una referencia no se lee entera para una duda puntual. Design Patterns pesa
+  63 KB. Code Complete está partido en ocho skills, una por paso.
 
 ```bash
 "$PY" "$H/normas.py" --ref seguridad                      # las secciones y su tamaño
@@ -133,6 +133,108 @@ revisa:
 `--seccion` compara sin tildes ni mayúsculas contra el título. Si ninguna
 sección se llama así, sale con exit 2 y muestra el índice: una salida vacía no
 es un verde. `--indice` sigue valiendo: es lo mismo que no pasar opción.
+
+## Skills de libro: un libro partido por paso
+
+Una norma de cuatro líneas no lleva un libro entero. Tres libros entran además
+como skills en `skills/<libro>-*/SKILL.md`, una por paso del arnés. Cada una
+trae `## Reglas del paso`, `## Checklist` y un `##` por cada capítulo o sección
+que cubre. El registro es `LIBROS` y `SKILLS_LIBRO` en `scripts/normas.py`.
+
+| Paso | Code Complete (35 capítulos) | The Pragmatic Programmer (46 secciones) | Design Patterns (6 capítulos) |
+| --- | --- | --- | --- |
+| Producto y leader | `code-complete-prerrequisitos` (1 a 4) | `pragmatic-programmer-requisitos-y-enfoque` (3, 4, 9 a 13, 36 a 40, 45) | `design-patterns-cuando-entra-un-patron` (1 y 2) |
+| Implementer | `code-complete-diseno-y-rutinas` (5 a 9) | `pragmatic-programmer-diseno-flexible` (7, 8, 26 a 30) | `design-patterns-creacionales` (3) |
+| Implementer | `code-complete-datos-y-control` (10 a 19) | `pragmatic-programmer-paranoia` (21 a 25) | `design-patterns-estructurales` (4) |
+| Implementer | `code-complete-pruebas-y-depuracion` (20, 22, 23) | `pragmatic-programmer-codigo-y-pruebas` (18, 31 a 35, 43) | `design-patterns-comportamiento` (5) |
+| Implementer | `code-complete-refactor-y-rendimiento` (24 a 26) | | |
+| Implementer | `code-complete-codigo-legible` (31 a 35) | | |
+| Revisor | `code-complete-revision` (21) | `pragmatic-programmer-revision` (1, 2, 5, 6, 41) | `design-patterns-revision` (6) |
+| Cierre | `code-complete-integracion-y-cambio` (27 a 30) | `pragmatic-programmer-automatizacion-y-entrega` (14 a 17, 19, 20, 42, 44, 46) | no tiene |
+
+Cada libro tiene su mapa: [`code-complete-mcconnell.md`](code-complete-mcconnell.md),
+[`pragmatic-programmer-hunt-thomas.md`](pragmatic-programmer-hunt-thomas.md) y
+[`design-patterns-gof.md`](design-patterns-gof.md).
+
+Hay dos clases de libro (`general` en `LIBROS`). Un libro **general** (Code
+Complete, The Pragmatic Programmer) habla de todo cambio de código: tiene skill
+en cada paso y sus skills se exigen en toda feature que cambia código.
+Un **catálogo** (Design Patterns) se carga cuando su tema aparece: no tiene
+skill de cierre, `approve-spec` no avisa por él y sus skills se exigen solo
+cuando la fila `patrones` va como `si`.
+
+**Cómo llega a cada paso.** `producto.py borrador`, `contexto.py brief` y
+`revision.py --briefing` cierran con el bloque `SKILLS DE LIBRO PARA ESTE PASO`:
+las del paso agrupadas por libro, el comando que imprime cada una y las que la
+feature activa. El leader las recibe mientras el spec no está sellado o tiene
+una enmienda en curso. Para el cierre: `normas.py --skills --paso cierre --feature <id>`.
+
+```bash
+"$PY" "$H/normas.py" --ref code-complete-revision                                   # sus secciones
+"$PY" "$H/normas.py" --ref code-complete-revision --seccion checklist --feature 7   # solo la lista
+"$PY" "$H/normas.py" --ref code-complete-diseno-y-rutinas --seccion "capitulo 8" --feature 7
+"$PY" "$H/normas.py" --ref pragmatic-programmer-paranoia --seccion "seccion 25" --feature 7
+"$PY" "$H/normas.py" --skills --paso implementer                                    # las de un paso
+```
+
+**Qué skills activa una feature** (`normas.skills_activadas`). Solo señales que
+no dependen de una opinión:
+
+| Señal | Skill |
+| --- | --- |
+| El diff crea un archivo de código nuevo que no es un test | `code-complete-diseno-y-rutinas` |
+| El diff cambia un archivo de test | `code-complete-pruebas-y-depuracion` |
+| La feature es `--kind bug` | `code-complete-pruebas-y-depuracion` y `pragmatic-programmer-codigo-y-pruebas` |
+| Un AC pide rendimiento o refactor, o la feature es una normalización | `code-complete-refactor-y-rendimiento` |
+| El spec tiene una enmienda en curso | `code-complete-integracion-y-cambio` |
+| Una línea agregada en código que no es test maneja un error o un recurso (`try`, `catch`, `except`, `finally`, `defer`, `throw`, `raise`, `panic(`, una aserción, `.unwrap(`, `using (`, `.close(`) | `pragmatic-programmer-paranoia` |
+| Una línea agregada en código que no es test declara un tipo con nombre de patrón (`CobroFactory`, `PgCobroAdapter`, `DescuentoStrategy`) | la skill de su familia: `design-patterns-creacionales`, `-estructurales` o `-comportamiento` |
+
+La misma declaración, o la de una interfaz (`interface`, `trait`, `protocol`,
+`abstract class`, `type X interface`), detecta además la norma `patrones`: no
+puede ir como `no` en el acta. Solo cuentan las declaraciones: usar una fábrica
+que ya existía no introduce nada.
+
+La palabra fuera de un AC no activa nada: el plan de todo spec dice "Refactor".
+La misma señal general (código nuevo, un test) marca la skill de un solo
+libro. La marca dice por cuál empezar; no decide qué se exige. `datos-y-control`,
+`codigo-legible` y `diseno-flexible` no tienen señal: se listan en el paso del
+implementer y las decide quien escribe.
+
+**Qué exige el acta.** Cada skill pertenece a una norma. Las de Code Complete
+son de `construccion`. Las de The Pragmatic Programmer se reparten: `paranoia`
+y `codigo-y-pruebas` en `construccion`, las demás en `diseno`. Las de Design
+Patterns son de `patrones`. Con una norma en
+`si`, `gate.py revision` no sella si en la feature no se leyeron **todas** sus
+skills de libro: 10 en `construccion`, 4 en `diseno`, 5 en `patrones`. El
+usuario lo decidió así (2026-12-09): se lee todo, no solo la skill del revisor
+y las activadas. El briefing de una feature con la regla las lista todas con
+`[exigida, norma <id>]`. Leer una sección basta para que cuente. La regla es la misma
+`require_consulta_normas`. Rige para los specs aprobados desde que existe:
+`approve-spec` deja `skills_libro` en la primera aprobación. Un spec anterior se
+sella con la referencia de la norma o con cualquiera de sus skills leída.
+
+**Avisos, no bloqueos.** `approve-spec` avisa si el leader no leyó las skills
+de su paso. `close` avisa si faltan las del cierre.
+
+**Skills nativas.** `skills/` es la carpeta que Claude Code escanea en un
+plugin: aparecen como `harness-flow:<skill>` y se activan por su descripción.
+Hermes las encuentra al recorrer la carpeta de la skill y las suma a su índice
+(`hermes skills list`). El usuario lo decidió así; `tests/test_indice_hermes.py`
+fija que no entre nada más (ninguna plantilla de stack). Ese camino no pasa por
+`normas.py` y no deja registro. Dentro de una feature se usa el comando.
+
+**El texto de los libros no está en el repo.** Las skills resumen criterios con
+palabras propias y citan el capítulo o la sección. Las checklists están
+reescritas para el arnés y sus stacks, y los tips numerados no se copian. Donde
+un libro y el arnés chocan, la skill lo dice en su sección de conflictos
+cerrados y manda el arnés.
+
+**Agregar un libro.** Una entrada en `LIBROS` (título, unidad, cuántas partes,
+encabezado, mapa y si es general), sus skills en `SKILLS_LIBRO`, las carpetas
+en `skills/` y el mapa en `references/`. `tests/test_skills_libro.py` falla si
+una parte queda sin cubrir, si a un libro general le falta un paso, si a
+cualquiera le falta la skill del revisor o si falta el mapa.
 
 ## Qué normas toca la feature: lo dicen el spec y el diff
 
@@ -149,13 +251,16 @@ depende de una opinión:
 | El diff cambia un `.sql` o agrega una línea con SQL | `datos` |
 | Una línea agregada usa un SDK o una API de modelo de lenguaje | `ia` |
 | El diff agrega un posible secreto | `seguridad` |
+| Una línea agregada declara una interfaz o un tipo con nombre de patrón | `patrones` |
 
 - El brief marca esas normas con `TU FEATURE LA TOCA: <motivo>`.
 - El briefing las lista en `MATERIAS DETECTADAS EN EL SPEC Y EL DIFF`.
 - En el acta, una norma detectada **no puede ir como "no aplica"**.
-- `patrones`, `rendimiento`, `servicios`, `comunicacion` y `revision` no tienen
-  señal determinista: las decide quien revisa contra su `alcance`. Que una norma
-  no salga detectada no quiere decir que no aplique.
+- `rendimiento`, `servicios`, `comunicacion` y `revision` no tienen señal
+  determinista: las decide quien revisa contra su `alcance`. Que una norma no
+  salga detectada no quiere decir que no aplique. `patrones` solo se detecta por
+  el nombre o por la interfaz declarada: un patrón sin ese nombre lo ve quien
+  revisa.
 - Un documento que solo nombra SQL o un SDK no cuenta: se miran archivos de código.
 
 ## Leer la referencia queda registrado
@@ -369,6 +474,10 @@ imprimen la norma nueva en la siguiente llamada.
   feature.
 - **No garantizado**: que el agente haya entendido lo que leyó. El registro
   prueba que el comando corrió; el criterio sigue siendo del revisor.
+- **Garantizado**: que cada paso recibe sus skills de libro, y que una norma
+  con skills en `si` no se sella sin todas sus skills leídas en la feature.
+- **No garantizado**: que una skill cargada como skill nativa quede registrada.
+  Solo el comando registra.
 
 ## Tests
 
@@ -378,5 +487,9 @@ imprimen la norma nueva en la siguiente llamada.
   referencia por índice y por sección, el comando para el revisor, el leader en
   una enmienda, secretos antes del cierre, auditoría de dependencias registrada,
   materias detectadas, consulta registrada y vigencia para specs nuevos.
+- `tests/test_skills_libro.py`: el registro de skills de libro (las partes de
+  cada libro una vez, frontmatter, secciones, enlaces, mapa), su lectura por comando,
+  la entrega por paso, las señales que las activan, lo que exige el acta, los
+  avisos de `approve-spec` y `close`, y la vigencia para specs nuevos.
 - `tests/test_normativa_por_rol.py`: índice de skills, rol producto,
   restricciones de arquitectura y modo pair al aprobar el spec.

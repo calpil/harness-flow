@@ -1110,7 +1110,292 @@ El usuario había pedido "pair automatic", y aun así una corrección chica cost
 
 ---
 
-## 43. Estado de Verificación y Métricas de Calidad
+## 43. Hito 41: Los Libros como Skills por Paso
+
+**Problema.** Los hitos 13 y 14 resumieron *Code Complete* y *Design Patterns* en un archivo cada uno (`references/code-complete-mcconnell.md`, 1.085 líneas; `references/design-patterns-gof.md`, 510 líneas), atados a una norma de cuatro líneas para quien escribe y tres para quien revisa. El Hito 40 hizo que su lectura quedara registrada. Seguía faltando lo demás:
+
+- Nada decía qué parte de un libro le toca a cada paso. El leader, el implementer, el revisor y quien cierra recibían el mismo nombre de archivo.
+- El acta se conformaba con cualquier sección leída. Leer el capítulo 2 valía para auditar el manejo de errores del capítulo 8.
+- Las 37 checklists de *Code Complete*, su parte más operativa, no estaban como checklists.
+- *The Pragmatic Programmer* no estaba en el arnés.
+- En Claude Code y en Hermes ese conocimiento no existía como skill: solo como un archivo que había que saber abrir.
+- La norma `patrones` no tenía ninguna señal: que un diff introdujera una interfaz o una fábrica lo decidía solo el revisor.
+
+**Decisiones del usuario (2026-12-09).** Solo skills redactadas con palabras propias: el arnés no lee el texto de los libros. Una skill por paso. Carga determinista (brief, briefing, registro y acta) y, además, skills nativas, también en Hermes. Para los libros que ya tenían resumen: revisar el libro entero por si al resumen le faltaba algo. El acta exige leídas todas las skills de cada norma que aplica, no solo la del revisor y las activadas. La norma `patrones` se detecta por interfaces y por nombres de patrón. Las cuatro inconsistencias que los redactores encontraron en el arnés se arreglan, y tres hallazgos sin severidad entran al registro como mayores.
+
+**El texto de los libros no entra al repo.** El repo es público y los tres libros tienen copyright. Las skills resumen criterios, citan el capítulo o la sección y reescriben las checklists como preguntas propias para el arnés y sus stacks. No hay frases, tips numerados, muestras de código ni diagramas de los libros. Al trasladar los resúmenes anteriores se reescribieron las frases que habían quedado pegadas al original (dos citas en *Code Complete*, tres definiciones en *Design Patterns*) y se corrigieron dos datos que el resumen daba mal (una cifra de Knuth y cuándo carga un proxy inteligente).
+
+**Qué se implementó.**
+
+- **19 skills en `skills/<libro>-*/SKILL.md`**, 6.244 líneas y 1.160 preguntas de checklist. Cada una trae `## Cuándo se carga`, `## Reglas del paso`, `## Checklist`, un `##` por cada capítulo o sección que cubre y sus conflictos cerrados con el arnés. Las de cada libro cubren sus partes una sola vez.
+
+  | Paso | Code Complete (35 capítulos) | The Pragmatic Programmer (46 secciones) | Design Patterns (6 capítulos) |
+  | --- | --- | --- | --- |
+  | Producto y leader | `code-complete-prerrequisitos` | `pragmatic-programmer-requisitos-y-enfoque` | `design-patterns-cuando-entra-un-patron` |
+  | Implementer | `code-complete-diseno-y-rutinas`, `-datos-y-control`, `-pruebas-y-depuracion`, `-refactor-y-rendimiento`, `-codigo-legible` | `pragmatic-programmer-diseno-flexible`, `-paranoia`, `-codigo-y-pruebas` | `design-patterns-creacionales`, `-estructurales`, `-comportamiento` |
+  | Revisor | `code-complete-revision` | `pragmatic-programmer-revision` | `design-patterns-revision` |
+  | Cierre | `code-complete-integracion-y-cambio` | `pragmatic-programmer-automatizacion-y-entrega` | no tiene |
+  | Líneas | 3.033 | 1.959 | 1.252 |
+
+- **Dos clases de libro** (`general` en `LIBROS`). Un libro general habla de todo cambio de código: tiene skill en cada paso y sus skills se exigen en toda feature que cambia código. Un catálogo (*Design Patterns*) se carga cuando su tema aparece: no tiene skill de cierre, `approve-spec` no avisa por él y sus skills se exigen solo con `patrones | si`.
+- **El fondo de los resúmenes se trasladó, no se reescribió.** El texto de los hitos 13 y 14 pasó a la skill de su capítulo con las mismas decisiones y las mismas tablas. Las dos referencias quedaron como mapas (84 y 67 líneas). El catálogo de los 23 patrones y su capa sigue en `patrones-gof-y-refactoring.md`.
+- **Revisión de brechas contra el libro.** Después del traslado, cada capítulo de *Code Complete* y de *Design Patterns* se leyó entero contra su skill. Lo que el resumen no traía y cambia lo que alguien hace o mira en un paso se agregó con palabras propias; lo que el arnés ya había dejado fuera, lo que es de otro dueño y lo que envejeció quedó fuera con su motivo. Las skills de *Code Complete* pasaron de 2.073 a 3.033 líneas. Ejemplos de lo agregado: el desborde en un resultado intermedio, el `break` que sale del `switch` y no del bucle, dónde rinde refactorizar, la lectura a solas (en una inspección, el 90 % de los defectos aparece en la preparación individual), el comentario que no cuenta la historia del cambio, las violaciones semánticas del encapsulamiento, push frente a pull en Observer, quién decide la transición en State. Cada choque nuevo entre el libro y el arnés quedó escrito como conflicto cerrado, y gana el arnés. *The Pragmatic Programmer* no tenía resumen previo: sus skills se escribieron leyendo cada sección del libro.
+- **Registro único.** `LIBROS` y `SKILLS_LIBRO` en `scripts/normas.py`: libro, norma, partes, pasos y para qué. `normas.py --ref <skill>` lee una skill igual que una referencia (índice, `--seccion`, `--completa`) y registra la lectura con el nombre de la skill. `normas.py --skills --paso <paso>` lista las de un paso.
+- **Cada paso recibe las suyas.** `normas.lineas_skills` arma el bloque `SKILLS DE LIBRO PARA ESTE PASO`, agrupado por libro. Lo imprimen `producto.py borrador` (producto), `contexto.py brief` (leader mientras el spec no está sellado o está en enmienda; implementer siempre) y `revision.py --briefing` (revisor). `commands/cierre.md` abre con las del cierre.
+- **La feature activa skills** (`normas.skills_activadas`), con señales que no dependen de una opinión:
+
+  | Señal | Skill |
+  | --- | --- |
+  | Archivo de código nuevo que no es test | `code-complete-diseno-y-rutinas` |
+  | Test en el diff | `code-complete-pruebas-y-depuracion` |
+  | `--kind bug` | `code-complete-pruebas-y-depuracion` y `pragmatic-programmer-codigo-y-pruebas` |
+  | Un AC pide rendimiento o refactor, o la feature es una normalización | `code-complete-refactor-y-rendimiento` |
+  | Enmienda en curso | `code-complete-integracion-y-cambio` |
+  | Línea agregada que maneja un error o un recurso | `pragmatic-programmer-paranoia` |
+  | Tipo declarado con nombre de patrón | la skill de su familia en `design-patterns-*` |
+
+  La misma señal general marca la skill de un solo libro. La marca (`TU FEATURE LA ACTIVA`) dice por cuál empezar; no decide qué se exige. `normas.detectar` mide el diff una sola vez para las normas y para las skills.
+- **La norma `patrones` ya tiene señal.** Una línea agregada que declara una interfaz (`interface`, `trait`, `protocol`, `abstract class`, `type X interface`, una clase que hereda de `ABC`) o un tipo con nombre de patrón la detecta: no puede ir como `no` en el acta. Usar una fábrica que ya existía no cuenta. `State` e `Iterator` no están en la lista.
+- **El acta las exige todas.** Cada skill pertenece a una norma: 10 a `construccion`, 4 a `diseno`, 5 a `patrones`. Con esa norma en `si`, `gate.py revision` no sella si en la feature falta leer una sola de sus skills (`normas.skills_del_acta`). El briefing las lista todas con `[exigida, norma <id>]`. Leer una sección basta para que cuente. Todo diff que cambia código detecta `construccion` y `diseno`: son 14 lecturas en toda feature con código, y 19 si `patrones` aplica. Usa la regla `require_consulta_normas`.
+- **Rige para los specs nuevos.** `approve-spec` deja `skills_libro` en la primera aprobación. Un spec anterior se sella con la referencia de la norma o con cualquiera de sus skills leída.
+- **Avisos en el sellado del spec y en el cierre.** `approve-spec` y `close` avisan si falta leer la skill de su paso de un libro general. No bloquean.
+- **Skills nativas.** `skills/` es la carpeta que Claude Code escanea por defecto en un plugin: aparecen como `harness-flow:<skill>`. Hermes las encuentra al recorrer la carpeta (no entra a `references/`, `templates/`, `assets/` ni `scripts/`) y las suma a su índice: 19 skills más en `hermes skills list`. Un test anterior (`tests/test_indice_hermes.py`, del commit que movió los stacks a `assets/`) exigía que Hermes indexara solo la skill raíz. El usuario decidió (2026-12-09) que las de libro sí entren. El test exige ahora la raíz más las skills del registro, y ninguna plantilla de stack. `claude plugin validate .` pasa.
+- **La severidad sigue saliendo del registro.** Las tres listas del revisor dicen qué mirar. Ninguna skill crea una severidad: los tres hallazgos nuevos entraron por `NORMAS`, con el sí del usuario.
+
+**Verificación.** [`tests/test_skills_libro.py`](../tests/test_skills_libro.py): 58 tests. Cubren el registro (las partes de cada libro una vez, frontmatter, secciones, enlaces, mapa), la lectura por comando, la entrega por paso, las señales, lo que exige el acta, los avisos y la vigencia. Contra el árbol anterior (`dbbe435`) el archivo no carga: `SKILLS_LIBRO` no existe.
+
+**Inconsistencias del arnés que los redactores encontraron, y cómo quedaron.**
+
+- `templates/sdd.md` decía "usa Strategy / State..." en imperativo, y `templates/spec.md` citaba "program to an interface" sin límite. Ahora un patrón se nombra en un `D-n` solo si su eje de variación ya existe o el PRD lo declara, y la costura mide el puerto sin pedir una interfaz por clase.
+- `patrones-gof-y-refactoring.md` recetaba `Hide Delegate` para Message Chains y a la vez listaba Middle Man como olor. Ahora dice cuál manda: se mueve la conducta o se pasa el dato; un método que solo reenvía no cumple la Ley de Deméter, cambia una cadena por un pass-through. Su muestra de Strategy usaba `ITaxStrategy` y `DomesticTaxStrategy`; ahora usa `ITaxRule` y `DomesticTax`, el nombre del negocio.
+- Las "cuatro decisiones caras" eran una lista en `commands/producto.md` y otra en `SKILL.md`, `templates/sdd.md` y `vertical-slice.md`. Quedó una: multi-tenant, permisos o roles, offline, multi-idioma o multi-moneda. Persistencia, contratos y concurrencia se documentan además en `## Decisiones`.
+- Tres hallazgos no caían en ninguna línea `audita` y quedaban como observación menor. Entran al registro como mayores, cada uno con su línea para quien escribe: recurso que se abre y no se libera en algún camino (`construccion`), acoplamiento temporal (`diseno`) y chequeo apagado sin motivo escrito (`autonomia`).
+- Sin resolver: lo que hace `stack.py normalizar` con una copia que el proyecto editó (la conserva) no coincide con "el código generado no se edita". La skill `pragmatic-programmer-automatizacion-y-entrega` describe lo que el código hace.
+
+**Lo que este hito no hace.** No toca el backlog de ningún proyecto. Las fichas que ya existen en ADR siguen como el usuario las dejó.
+
+---
+
+## 38. Hito 36: El Pair Avanza Solo
+
+**Problema.** Reportado por el usuario el 2026-11-13: "la idea es que pregunte en formulario cuando sea realmente necesario; ahora se da muchas vueltas y no avanza". Medido en la transcripción de una sesión de un proyecto real:
+
+| Qué se midió | Resultado |
+| --- | --- |
+| Preguntas de formulario en la sesión | 166 |
+| Preguntas donde el usuario eligió la primera opción | 150 |
+| Listas de tests que el usuario aprobó | 17 de 17, sin cambiar una línea |
+| Preguntas con opción recomendada, y cuántas aceptó | 103, aceptó 92 |
+
+El usuario había pedido "pair automatic", y aun así una corrección chica costó tres formularios seguidos: dónde arreglarlo, si aprobaba la enmienda, y si aprobaba la lista de tests con tres tests nuevos.
+
+**Qué fallaba en el arnés.**
+
+| # | Falla | Efecto |
+| --- | --- | --- |
+| 1 | Los textos decían dos cosas a la vez: "avanza de forma autónoma" (`vertical-slice.md`, sección 6) y "haz 1 paso y detente" con `¿seguimos?` (`commands/implementar.md`, sección 4 de la misma guía, guías de Kimi, Codex, Grok y Claude) | El agente no sabía cuál seguir |
+| 2 | `gate.py aprobar-tests` exigía `--yes`, y `close` exigía el sello fresco | Un formulario por lista, y otro cada vez que la lista crecía |
+| 3 | Las 5 paradas no decían cuáles preguntan | Alcance no pedido y paso grande terminaban en pregunta |
+| 4 | El commit y el refactor en verde esperaban el OK del usuario | Más pausas sin decisión real |
+| 5 | Ningún texto decía qué no se pregunta, ni cómo juntar preguntas | Un formulario por duda |
+
+**Decisiones del usuario** (formulario del 2026-11-13):
+
+- La lista de tests no pide formulario. El agente pregunta solo si quita un test o no puede cubrir un AC.
+- Una decisión de diseño que el spec no trae se sigue preguntando, como antes.
+- El rol de spec no cambia.
+
+**Qué se implementó.**
+
+- **`gate.py sellar-tests --feature <id>`** reemplaza a `aprobar-tests`, que sigue valiendo como nombre anterior. La sella quien implementa, sin `--yes`, si la lista declara un test por AC. Exige `--yes`, con el SÍ del usuario, en dos casos: la lista quita un test que ya estaba sellado (renombrarlo cuenta), o deja un AC solo con verificación manual sin que el spec lo declare `[costura: manual]`. El backlog guarda las líneas selladas (`tests_sellados`) para medirlo. Los tests de un AC que una enmienda quitó se van sin preguntar.
+- **El brief** (`contexto.py brief`) dice en modo pair: sella la lista y empieza, avanza ciclo tras ciclo sin preguntar si sigues, commitea en la rama sin pedir permiso, cuándo un formulario hace falta, cómo juntar las preguntas, y que un subagente devuelve la pregunta a quien lo lanzó.
+- **Las 5 paradas dicen qué hace cada una.** Preguntan la 1 (decisión de diseño), la 3 (cambiar o borrar un test) y la 4 (dos intentos sin verde). La 2 (alcance no pedido) no pregunta: no se agrega y se anota como hallazgo. La 5 (paso grande) no pregunta: lo parte quien implementa.
+- **El refactor en verde** dentro de los archivos de la feature lo aplica quien implementa, en su commit. Uno que cambia una interfaz pública es una decisión de diseño: parada 1.
+- **"Paso a paso"** queda como pedido del usuario: ahí sí se pausa tras cada ciclo.
+- **Varias features en paralelo**: un implementer por feature. El modo sigue siendo pair, la sesión principal sella las listas y lleva las paradas al usuario en un solo formulario.
+- **Los textos dicen lo mismo**: `SKILL.md`, `commands/implementar.md`, `references/vertical-slice.md` (dos tablas: cuándo un formulario hace falta y cuándo no), `references/modelos.md`, las guías de Claude, Kimi, Codex y Grok, `README.md` y el contrato `AGENTS.md` que genera `stack.py`.
+
+**Decisiones.**
+
+- El gate de `close` sigue: sin lista sellada, con el sello viejo o con un AC sin test, no cierra. Se quitó el formulario, no la comprobación.
+- Renombrar un test sellado cuenta como quitarlo. Comparar por cantidad de tests por AC dejaría cambiar un test por otro más débil sin que nadie lo vea.
+- Una lista sellada antes de este hito no tiene línea base. El primer sello nuevo la crea.
+- El contrato `AGENTS.md` cambió una frase. Las copias de los repos salen como desactualizadas hasta correr `stack.py normalizar`; no bloquean nada.
+
+**Verificación.** [`tests/test_pair_automatico.py`](../tests/test_pair_automatico.py): 28 tests. 27 fallan contra el código anterior; el otro es un control (un delegado no recibe el protocolo de formularios). Un test recorre los textos de rol y falla si alguno vuelve a decir "1 paso y detente", "pausando tras cada" o "lista de tests aprobada".
+
+**Lo que este hito no hace.** No cambia las preguntas del rol de spec ni las aprobaciones del usuario (`approve-spec`, `enmienda`, ficha nueva, cierre). No comprueba el ritmo: que el agente no pause lo ve el usuario en la sesión.
+
+---
+
+## 39. Hito 37: Grok Carga el Stack del Rol
+
+**Problema.** En Grok el brief imprimía las reglas y el índice de skills, y la sesión no las tenía. Grok carga `.grok/rules/*.md` y `.grok/skills/<nombre>/SKILL.md` del repo donde está parada. No entra a un repo hermano: un front en la raíz y un servicio fuera dejaban al backend fuera. Varios stacks repiten el mismo nombre (`security-review`, `write-tests`, `add-feature`): copiarlos juntos haría que Grok se quede con uno.
+
+**Qué se implementó.**
+
+- **`scripts/grok_sesion.py`** copia, solo con host `grok`, las rules y skills del conjunto de ese rol. El nombre es `<stack>--<nombre>`. El `name` del frontmatter y el arranque de la descripción dicen el stack.
+- **Leader, implementer y revisor** (`contexto.py brief`, y el briefing porque llama a `lineas_reglas`) publican los stacks de la feature.
+- **El SDD** (`producto.py borrador --doc sdd` y `contexto.py stacks`) publica los stacks de todo el proyecto. **El PRD no copia.**
+- La copia va a la raíz del arnés, a cada repo del conjunto y al worktree. Lleva la marca `harness-flow-grok`. El rol siguiente retira lo que ya no nombra. Una skill creada por el usuario, sin marca, no se toca.
+- **`info/exclude`** deja la copia fuera de git. `close` no ve el árbol sucio. `stack.py normalizar` no escribe `.grok/` y sigue instalando `.claude/`, `.agents/` y `.gemini/`.
+- No se escribe a través de un enlace. Un destino sin git solo recibe los archivos.
+
+**Verificación.** [`tests/test_grok_sesion.py`](../tests/test_grok_sesion.py): 6 tests. Front Angular, servicio Go fuera y worktree; git limpio; skill excluida ausente y skill del usuario intacta; el rol siguiente retira el stack que ya no toca; el SDD publica y el PRD no; otro host no escribe `.grok/`.
+
+**Lo que este hito no hace.** No llama a Context7. No convierte las normas de los libros en gates. No publica al abrir Grok: hace falta correr el comando del rol. Dos features en paralelo, en la misma sesión, se pisan. Guía: [`references/grok-sesion-stacks.md`](../references/grok-sesion-stacks.md).
+
+---
+
+## 40. Hito 38: Stacks .NET en Capas y .NET MVC
+
+**Problema.** CALPIL tiene tres plantillas .NET y el arnés conocía una. Medido antes del cambio: la plantilla de la API en capas (`calpil-dotnet-layered-template`) y la del portal MVC (`calpil-dotnet-mvc-template`) se detectaban como `dotnet-hexagonal` con 55% de confianza. Recibían la norma hexagonal, que no es la suya. Con tres stacks del mismo lenguaje el puntaje no decide: el stack general suma puntos en cualquier repo con un `.csproj`, y un empate lo resolvía el orden del disco.
+
+**Qué se implementó.**
+
+- **`assets/stacks/dotnet-layered/`** (API REST). C# / .NET 10, un solo proyecto, una carpeta por feature y una clase por capa (`Controller → Service → Repository`). SQL Server con Dapper y `Microsoft.Data.SqlClient`, sin ORM. 4 reglas, 9 skills (`add-feature`, `add-api-endpoint`, `add-persistence`, `write-tests`, `architecture-review`, `security-review`, `dependency-review`, `debug-targeted`, `prepare-release`).
+- **`assets/stacks/dotnet-mvc/`** (portal web). C# / .NET 10, ASP.NET Core MVC con vistas Razor. El portal no tiene base de datos ni reglas de negocio: todo dato pasa por una interfaz `I*Api`. 4 reglas, 9 skills (las de arriba, con `add-page` y `add-api-client` en lugar de `add-api-endpoint` y `add-persistence`).
+- **Reglas y skills** salen de las plantillas de CALPIL. Las reglas llevan además `trigger: always_on` (AGY) y el validador de skills es el del arnés, que descubre `.agents/skills` o `.claude/skills`.
+- **Verificador de cada stack** (`scripts/check-architecture.py`). Lee el código fuente, como `LayeringTests` y `ArchitectureTests` de las plantillas, y vale para cualquier nombre de proyecto.
+  - `dotnet-layered`: dirección de capas por `using` y por identificador; SQL con un valor interpolado en un repositorio (solo se acepta una `const` del propio archivo); carpetas por capa (`Controllers/`, `Services/`, `Repositories/`); `Platform/` que referencia una feature; una feature que usa el repositorio de otra; paquete de ORM; `Thread.Sleep` en pruebas.
+  - `dotnet-mvc`: controller con `HttpClient`, con el cliente concreto o con acceso a datos; vista con `@inject`, `Html.Raw` o código en línea; paquete o `using` de un proveedor de datos; CSP con `'unsafe-inline'`; `Thread.Sleep` en pruebas.
+  - Los dos dicen lo que no pudieron medir (`NO se midieron`) y su encabezado lista lo que queda al review.
+- **Detección entre stacks del mismo lenguaje.** El stack específico declara su señal propia (`requires_any`), lo que lo descarta (`anti_indicators`) y a qué stack general desplaza (`detection.supersedes`, clave nueva del motor). Con vistas Razor el repo es `dotnet-mvc`. Con un proyecto `*Api` con `Program.cs`, o con repositorios en carpetas de feature, es `dotnet-layered`. Con proyectos `*Domain`, `*Application` o `*Infrastructure` es `dotnet-hexagonal`, aunque sirva vistas. Un repo .NET sin esas señales queda en `dotnet-hexagonal`, como antes; también el que trae las dos (API y vistas en la misma solución, o un MVC con repositorios), porque ninguna de las dos normas es la suya. Un empate de puntaje lo decide el id.
+- **Familia de stacks** (`stack.familia_de`). Los stacks unidos por `supersedes` compiten por el mismo tipo de repo. Dentro de un repo, la carpeta de un proyecto que mirada sola califica para otro stack de la familia (`Acme.WebApi/` con vistas, en una solución con los proyectos en la raíz) no es otro destino: la gobierna la norma del repo. Una carpeta de otra familia (`web/` Angular) sigue siendo otro destino.
+- **Versión mínima de .NET** (`stack.py auditar`). Vale para todo stack con `framework: dotnet` y lee también `Directory.Build.props`, donde las dos plantillas nuevas declaran el `TargetFramework`. Se corrigió además la comparación: `net8.0` contra el mínimo `8.0.0` avisaba de la versión mínima misma.
+- **Repo recién creado.** `arquitectura.rutas_en_disco` mide lo que hay en disco cuando el repo git no versiona nada todavía. Antes un proyecto nuevo salido de la plantilla (`git init`, sin commits) salía como un repo sin código.
+- **Multi-LLM.** No hay código por host: `stack.py normalizar` instala las reglas y skills en `.claude/`, `.agents/` y `.gemini/`, y el brief, el briefing del revisor y el borrador del SDD entregan el texto de la norma a cualquier agente.
+
+**Verificación.** [`tests/test_stacks_dotnet.py`](../tests/test_stacks_dotnet.py): 55 tests, con repos armados en carpetas temporales. Detección de los tres stacks .NET, del caso mixto y de un proyecto con API y portal en repos separados; `supersedes` y la familia con manifests de prueba; cada regla de los dos verificadores, con su caso aceptado; paridad multi-LLM completa al normalizar; versión mínima; repo sin commits. Con el motor anterior (`stack.py` y `arquitectura.py` de `deec6f8`) fallan 8. Las tres plantillas .NET de CALPIL se detectan como su stack con 100% y pasan su verificador sin avisos.
+
+**Lo que este hito no hace.** No agrega plan de refactor detallado ni scaffolding para los dos stacks: reciben el plan genérico, un paso por incumplimiento medido. No mide SQL armado por concatenación, reglas de negocio dentro de un controller, cambios de estado por GET ni el uso de `[AllowAnonymous]`. No agrega stacks para las plantillas `nestjs-layered`, `nestjs-bff` y `springboot-layered`. Un repo .NET sin proyectos `*Domain`, `*Application` ni `*Infrastructure`, normalizado antes como `dotnet-hexagonal`, pasa al stack específico en la siguiente detección si tiene una sola de las dos señales: vistas Razor, o un proyecto `*Api` o repositorios en carpetas de feature.
+
+---
+
+## 41. Hito 39: Tres Mecanismos de Autonomía y las Decisiones del Usuario
+
+**Problema.** Un agente al que hay que revisarle cada paso deja al humano como el paso lento. Origen: los tres mecanismos de una ingeniera de SpaceX que coordina decenas de agentes (feedback loop, agent evals y guardrails; resumen en `https://www.youtube.com/watch?v=PXd2KzUhDUc`).
+
+**Qué se implementó en `6f03db9`.** `scripts/feature_map.py` (mapa de funcionalidades en `harness/feature-map.json`, en el brief, y reproducción de bugs en `docs/impl-<id>.md`), `scripts/evals.py` (examen de una skill: corridas en paralelo, juez aislado, score y hash de la skill) y `scripts/guardrails.py` (reglas del proyecto y defaults por stack, política de comentarios y fronteras; bloquean `verify` y `close`). Guía: [`references/autonomia-agentes-spacex.md`](../references/autonomia-agentes-spacex.md). Tests: `tests/test_mecanismos_autonomia.py`.
+
+**Decisiones del usuario (2026-11-22) y qué se agregó para cumplirlas.**
+
+- **Los AC de verificación manual los comprueba primero el agente** (`scripts/comprobacion.py`, nuevo). Antes iban directo al usuario y `close` cerraba sin constancia de que alguien los mirara. `registrar` guarda qué hizo el agente, qué vio y la huella de la evidencia. Lo que no pudo comprobar (`no-pude`) llega al usuario, y su respuesta se registra con `--usuario --yes --por`; el agente no puede registrar por él. `gate.py close` exige una comprobación `ok` por cada AC que la lista de tests cubre solo con verificación manual. Una comprobación anterior a una enmienda no vale.
+- **Un guardrail lo propone el agente y lo registra el SÍ del usuario.** `guardrails.py agregar` y `promover` registraban sin preguntar. Ahora, sin `--yes --por`, muestran la propuesta y salen con error.
+- **Los guardrails bloquean también la subida.** `guardrails.py instalar-hook --yes` instala un hook `pre-push` por repo. Mide las líneas que se suben con el mismo motor. Deja pasar las líneas commiteadas antes de que la regla rigiera (una subida puede llevar trabajo viejo). No reemplaza un hook ajeno ni toca `core.hooksPath`. Si no puede medir, bloquea.
+- **Un eval lleva un grupo de control.** Corridas que resuelven el caso sin la skill, que el juez corrige sin saberlo (`corridas_control` en la suite, `registrar --control <caso>:<n>`). No entran al score. Si la skill no sube el score 15 puntos sobre el control, la ronda no aprueba: un examen que se aprueba igual sin la skill no dice nada de la skill.
+- **La regla rige para los specs nuevos.** `require_feature_map` bloqueaba en `close` también a las features que ya estaban en curso. Ahora `approve-spec` deja `autocomprobacion` en la primera aprobación, y solo esas features se bloquean por el mapa, la reproducción de bugs y los AC manuales. Las demás reciben el mismo mensaje como aviso.
+
+**Verificación.** [`tests/test_autonomia_decisiones.py`](../tests/test_autonomia_decisiones.py): 36 tests. Se actualizó un test de `test_mecanismos_autonomia.py` que promovía un guardrail sin el SÍ.
+
+**Lo que este hito no hace.** No usa la aplicación por el agente ni lanza los agentes de un eval: eso lo hace el host. El arnés guarda la huella de la evidencia; no mira la captura. El hook no corre los `comandos` de `guardrails.json` y no se versiona: cada clon lo instala. Los guardrails por defecto sí miden las features en curso, porque actúan sobre las líneas nuevas.
+
+---
+
+## 42. Hito 40: Las Normas se Consultan y Queda Escrito
+
+**Problema.** El Hito 31 garantizó que cada rol *recibe* las normas de los libros y de OWASP. No garantizaba que se *consultaran*. Auditoría del 2026-12-08, sobre `6fdbc20`, con un brief y un briefing generados en un proyecto de prueba:
+
+- Leer la referencia de una norma era opcional y no dejaba rastro. Ni la evidencia ni el acta decían qué normas aplicaban ni cuáles se auditaron, y `gate.py` no leía nada de normas. "Auditó OWASP y está limpio" era igual a "no lo miró".
+- El briefing del revisor traía la ruta de cada referencia y no el comando que la imprime. El brief del implementer sí lo traía.
+- Los secretos se escaneaban solo en `close` y como alerta en el briefing: ya estaban commiteados.
+- Un diff que tocaba dependencias recibía un aviso "confirma que corriste `stack.py auditar`". Nada registraba que hubiera corrido.
+- Las etiquetas OWASP eran de la edición 2021 y no decían el año. En el Top 10:2025, `A03` dejó de ser inyección. La referencia citaba CLASP, un proceso que OWASP ya no mantiene.
+- En una enmienda el leader no recibía las líneas `en el spec:` de las normas.
+- Una referencia solo se podía leer entera (Code Complete: 118 KB).
+- `approve-spec` sellaba un spec con un endpoint y sin AC negativo: solo avisaba.
+- `agents/implementer.md` y `agents/revisor.md` repetían las normas con detalles que el registro no tiene.
+- Qué norma tocaba un diff lo decidía solo el revisor: podía marcar "no aplica" la seguridad de un endpoint.
+
+**Decisiones del usuario (2026-12-08) y qué se implementó.**
+
+- **El acta responde por cada norma.** `normas.problemas_acta` y `gate.py revision`: el acta lleva `## Normas auditadas`, una fila por norma (si aplica, resultado y cita o motivo). Sin ella no se sella, ni se sella `approved` con una fila bloqueante o mayor. El formato lo imprimen el briefing y `normas.py --acta`.
+- **La referencia es el conocimiento; el bloque es el resumen.** El brief y el briefing mandan a leer la referencia de la norma que el cambio toca y dan el comando. `normas.py --ref <id>` lista las secciones, `--seccion <texto>` imprime una y `--completa` la entera. Una sección que no existe sale con exit 2.
+- **Qué normas toca la feature lo dicen el spec y el diff.** `normas.materias_detectadas` marca las normas con una señal que no depende de una opinión: costura de endpoint (`seguridad`), costura sobre la app o bug (`autonomia`), código cambiado (`diseno`, `refactor`, `construccion`), manifiesto tocado (`documentacion`), SQL (`datos`), SDK de un modelo de lenguaje (`ia`), posible secreto (`seguridad`). El brief las marca `TU FEATURE LA TOCA`, el briefing las lista en `MATERIAS DETECTADAS` y el acta no puede decir "no aplica" de ninguna.
+- **Leer la referencia queda registrado.** Los comandos del brief y del briefing llevan `--feature <id> --raiz <ruta>`. Leer una sección o la referencia entera anota la consulta fuera del árbol (`<raíz>/.git/harness-flow-consultas.jsonl`; en una raíz sin `.git`, en `harness/progress/`). `gate.py revision` no sella una norma marcada `si` cuya referencia no se consultó. Ver el índice no cuenta. Regla `require_consulta_normas` (por defecto `true`).
+- **Rige para los specs nuevos.** `approve-spec` deja `normas_en_acta` en la primera aprobación. En una feature anterior, los problemas del acta y la auditoría de dependencias faltante son avisos: a una feature en curso no se le cambia la regla.
+- **OWASP Top 10:2025 con el año en cada etiqueta**, en el registro, los gates, los guardrails, las plantillas y las reglas de los stacks. La referencia trae la equivalencia 2021→2025, SAMM en lugar de CLASP, ASVS 5.0.0, API Security Top 10:2023, los riesgos del Top 10 for LLM Applications por nombre (norma `ia`) y los grupos de MASVS en los stacks móviles. Los errores tragados (norma `construccion`) quedan ligados a A10:2025.
+- **Secretos antes del cierre.** El guardrail fijo `sin-secretos` corre donde corren los guardrails: `guardrails.py check`, `gate.py verify`, hook pre-push, briefing y `close`. No se desactiva.
+- **Auditoría de dependencias registrada.** `stack.py auditar --feature <id>` guarda el estado y la huella de los manifiestos. `close` bloquea un diff que tocó dependencias sin esa auditoría vigente en verde. Aceptar un resultado que no salió limpio es del usuario (`--aceptar "<motivo>" --yes --por`). Regla `require_auditoria_deps` (por defecto `true`).
+- **`approve-spec` no sella un endpoint sin AC negativo**, salvo que `## Fuera de alcance` diga por qué no aplica. En un spec ya sellado `check-spec` solo avisa.
+- **El leader recibe lo del spec en una enmienda** (spec cambiado después del sello).
+- **`agents/*.md` ya no repite las normas**: manda al brief, al briefing, a la referencia y al acta.
+
+**Verificación.** [`tests/test_normas_consulta.py`](../tests/test_normas_consulta.py): 88 tests. Contra el árbol anterior (`6fdbc20`) fallan 77; los 11 que pasan son los controles de lo que debe seguir permitido. Las fixtures que sellan un review agregan la sección con `tests/acta_normas.py` (`sellable`: todas las normas auditadas y su referencia consultada). Se actualizaron los tests que certificaban el comportamiento anterior: etiquetas de 2021, cierre que solo avisaba por dependencias, sello de un endpoint sin AC negativo y la lista de normas copiada en `agents/`.
+
+**De paso.** `postmerge_frontend.py` dice ahora el motivo de un "Angular error tardío/no controlado" (la razón y el primer error que reportó Vitest). En la primera corrida de la suite un test falló con ese mensaje y sin él no se podía saber por qué. Seis corridas en paralelo del mismo test no lo reprodujeron: la causa quedó sin confirmar.
+
+**Lo que este hito no hace.** El registro de una consulta prueba que el comando corrió, no que el agente entendió lo que leyó. No analiza el código contra las normas: eso sigue siendo del revisor. `patrones`, `rendimiento`, `servicios`, `comunicacion` y `revision` no tienen señal determinista: su columna `Aplica` la decide el revisor. El registro de la auditoría vive en el backlog y se commitea antes de cerrar, como los demás sellos. El registro de consultas es local a la máquina: no viaja con el repo.
+
+---
+
+## 43. Hito 41: Los Libros como Skills por Paso
+
+**Problema.** Los hitos 13 y 14 resumieron *Code Complete* y *Design Patterns* en un archivo cada uno (`references/code-complete-mcconnell.md`, 1.085 líneas; `references/design-patterns-gof.md`, 510 líneas), atados a una norma de cuatro líneas para quien escribe y tres para quien revisa. El Hito 40 hizo que su lectura quedara registrada. Seguía faltando lo demás:
+
+- Nada decía qué parte de un libro le toca a cada paso. El leader, el implementer, el revisor y quien cierra recibían el mismo nombre de archivo.
+- El acta se conformaba con cualquier sección leída. Leer el capítulo 2 valía para auditar el manejo de errores del capítulo 8.
+- Las 37 checklists de *Code Complete*, su parte más operativa, no estaban como checklists.
+- *The Pragmatic Programmer* no estaba en el arnés.
+- En Claude Code y en Hermes ese conocimiento no existía como skill: solo como un archivo que había que saber abrir.
+- La norma `patrones` no tenía ninguna señal: que un diff introdujera una interfaz o una fábrica lo decidía solo el revisor.
+
+**Decisiones del usuario (2026-12-09).** Solo skills redactadas con palabras propias: el arnés no lee el texto de los libros. Una skill por paso. Carga determinista (brief, briefing, registro y acta) y, además, skills nativas, también en Hermes. Para los libros que ya tenían resumen: revisar el libro entero por si al resumen le faltaba algo. El acta exige leídas todas las skills de cada norma que aplica, no solo la del revisor y las activadas. La norma `patrones` se detecta por interfaces y por nombres de patrón. Las cuatro inconsistencias que los redactores encontraron en el arnés se arreglan, y tres hallazgos sin severidad entran al registro como mayores.
+
+**El texto de los libros no entra al repo.** El repo es público y los tres libros tienen copyright. Las skills resumen criterios, citan el capítulo o la sección y reescriben las checklists como preguntas propias para el arnés y sus stacks. No hay frases, tips numerados, muestras de código ni diagramas de los libros. Al trasladar los resúmenes anteriores se reescribieron las frases que habían quedado pegadas al original (dos citas en *Code Complete*, tres definiciones en *Design Patterns*) y se corrigieron dos datos que el resumen daba mal (una cifra de Knuth y cuándo carga un proxy inteligente).
+
+**Qué se implementó.**
+
+- **19 skills en `skills/<libro>-*/SKILL.md`**, 6.244 líneas y 1.160 preguntas de checklist. Cada una trae `## Cuándo se carga`, `## Reglas del paso`, `## Checklist`, un `##` por cada capítulo o sección que cubre y sus conflictos cerrados con el arnés. Las de cada libro cubren sus partes una sola vez.
+
+  | Paso | Code Complete (35 capítulos) | The Pragmatic Programmer (46 secciones) | Design Patterns (6 capítulos) |
+  | --- | --- | --- | --- |
+  | Producto y leader | `code-complete-prerrequisitos` | `pragmatic-programmer-requisitos-y-enfoque` | `design-patterns-cuando-entra-un-patron` |
+  | Implementer | `code-complete-diseno-y-rutinas`, `-datos-y-control`, `-pruebas-y-depuracion`, `-refactor-y-rendimiento`, `-codigo-legible` | `pragmatic-programmer-diseno-flexible`, `-paranoia`, `-codigo-y-pruebas` | `design-patterns-creacionales`, `-estructurales`, `-comportamiento` |
+  | Revisor | `code-complete-revision` | `pragmatic-programmer-revision` | `design-patterns-revision` |
+  | Cierre | `code-complete-integracion-y-cambio` | `pragmatic-programmer-automatizacion-y-entrega` | no tiene |
+  | Líneas | 3.033 | 1.959 | 1.252 |
+
+- **Dos clases de libro** (`general` en `LIBROS`). Un libro general habla de todo cambio de código: tiene skill en cada paso y sus skills se exigen en toda feature que cambia código. Un catálogo (*Design Patterns*) se carga cuando su tema aparece: no tiene skill de cierre, `approve-spec` no avisa por él y sus skills se exigen solo con `patrones | si`.
+- **El fondo de los resúmenes se trasladó, no se reescribió.** El texto de los hitos 13 y 14 pasó a la skill de su capítulo con las mismas decisiones y las mismas tablas. Las dos referencias quedaron como mapas (84 y 67 líneas). El catálogo de los 23 patrones y su capa sigue en `patrones-gof-y-refactoring.md`.
+- **Revisión de brechas contra el libro.** Después del traslado, cada capítulo de *Code Complete* y de *Design Patterns* se leyó entero contra su skill. Lo que el resumen no traía y cambia lo que alguien hace o mira en un paso se agregó con palabras propias; lo que el arnés ya había dejado fuera, lo que es de otro dueño y lo que envejeció quedó fuera con su motivo. Las skills de *Code Complete* pasaron de 2.073 a 3.033 líneas. Ejemplos de lo agregado: el desborde en un resultado intermedio, el `break` que sale del `switch` y no del bucle, dónde rinde refactorizar, la lectura a solas (en una inspección, el 90 % de los defectos aparece en la preparación individual), el comentario que no cuenta la historia del cambio, las violaciones semánticas del encapsulamiento, push frente a pull en Observer, quién decide la transición en State. Cada choque nuevo entre el libro y el arnés quedó escrito como conflicto cerrado, y gana el arnés. *The Pragmatic Programmer* no tenía resumen previo: sus skills se escribieron leyendo cada sección del libro.
+- **Registro único.** `LIBROS` y `SKILLS_LIBRO` en `scripts/normas.py`: libro, norma, partes, pasos y para qué. `normas.py --ref <skill>` lee una skill igual que una referencia (índice, `--seccion`, `--completa`) y registra la lectura con el nombre de la skill. `normas.py --skills --paso <paso>` lista las de un paso.
+- **Cada paso recibe las suyas.** `normas.lineas_skills` arma el bloque `SKILLS DE LIBRO PARA ESTE PASO`, agrupado por libro. Lo imprimen `producto.py borrador` (producto), `contexto.py brief` (leader mientras el spec no está sellado o está en enmienda; implementer siempre) y `revision.py --briefing` (revisor). `commands/cierre.md` abre con las del cierre.
+- **La feature activa skills** (`normas.skills_activadas`), con señales que no dependen de una opinión:
+
+  | Señal | Skill |
+  | --- | --- |
+  | Archivo de código nuevo que no es test | `code-complete-diseno-y-rutinas` |
+  | Test en el diff | `code-complete-pruebas-y-depuracion` |
+  | `--kind bug` | `code-complete-pruebas-y-depuracion` y `pragmatic-programmer-codigo-y-pruebas` |
+  | Un AC pide rendimiento o refactor, o la feature es una normalización | `code-complete-refactor-y-rendimiento` |
+  | Enmienda en curso | `code-complete-integracion-y-cambio` |
+  | Línea agregada que maneja un error o un recurso | `pragmatic-programmer-paranoia` |
+  | Tipo declarado con nombre de patrón | la skill de su familia en `design-patterns-*` |
+
+  La misma señal general marca la skill de un solo libro. La marca (`TU FEATURE LA ACTIVA`) dice por cuál empezar; no decide qué se exige. `normas.detectar` mide el diff una sola vez para las normas y para las skills.
+- **La norma `patrones` ya tiene señal.** Una línea agregada que declara una interfaz (`interface`, `trait`, `protocol`, `abstract class`, `type X interface`, una clase que hereda de `ABC`) o un tipo con nombre de patrón la detecta: no puede ir como `no` en el acta. Usar una fábrica que ya existía no cuenta. `State` e `Iterator` no están en la lista.
+- **El acta las exige todas.** Cada skill pertenece a una norma: 10 a `construccion`, 4 a `diseno`, 5 a `patrones`. Con esa norma en `si`, `gate.py revision` no sella si en la feature falta leer una sola de sus skills (`normas.skills_del_acta`). El briefing las lista todas con `[exigida, norma <id>]`. Leer una sección basta para que cuente. Todo diff que cambia código detecta `construccion` y `diseno`: son 14 lecturas en toda feature con código, y 19 si `patrones` aplica. Usa la regla `require_consulta_normas`.
+- **Rige para los specs nuevos.** `approve-spec` deja `skills_libro` en la primera aprobación. Un spec anterior se sella con la referencia de la norma o con cualquiera de sus skills leída.
+- **Avisos en el sellado del spec y en el cierre.** `approve-spec` y `close` avisan si falta leer la skill de su paso de un libro general. No bloquean.
+- **Skills nativas.** `skills/` es la carpeta que Claude Code escanea por defecto en un plugin: aparecen como `harness-flow:<skill>`. Hermes las encuentra al recorrer la carpeta (no entra a `references/`, `templates/`, `assets/` ni `scripts/`) y las suma a su índice: 19 skills más en `hermes skills list`. Un test anterior (`tests/test_indice_hermes.py`, del commit que movió los stacks a `assets/`) exigía que Hermes indexara solo la skill raíz. El usuario decidió (2026-12-09) que las de libro sí entren. El test exige ahora la raíz más las skills del registro, y ninguna plantilla de stack. `claude plugin validate .` pasa.
+- **La severidad sigue saliendo del registro.** Las tres listas del revisor dicen qué mirar. Ninguna skill crea una severidad: los tres hallazgos nuevos entraron por `NORMAS`, con el sí del usuario.
+
+**Verificación.** [`tests/test_skills_libro.py`](../tests/test_skills_libro.py): 58 tests. Cubren el registro (las partes de cada libro una vez, frontmatter, secciones, enlaces, mapa), la lectura por comando, la entrega por paso, las señales, lo que exige el acta, los avisos y la vigencia. Contra el árbol anterior (`dbbe435`) el archivo no carga: `SKILLS_LIBRO` no existe.
+
+**Tensiones que los redactores encontraron en el arnés y que este hito no resuelve.**
+
+- `templates/sdd.md` dice "usa Strategy / State..." en imperativo. La norma `patrones` solo los admite con un eje real.
+- `patrones-gof-y-refactoring.md` receta `Hide Delegate` para Message Chains y a la vez lista Middle Man como olor. Su muestra usa `ITaxStrategy`, el nombre que el capítulo 1 de *Design Patterns* dice que no se usa.
+- Las "cuatro decisiones caras" son una lista en `commands/producto.md` y otra en `SKILL.md`, `templates/sdd.md` y `vertical-slice.md`.
+- Una fuga de recursos, un acoplamiento temporal y un chequeo de linter apagado no caen en ninguna línea `audita`: hoy quedan como observación menor.
+- Lo que hace `stack.py normalizar` con una copia que el proyecto editó (la conserva) no coincide con "el código generado no se edita".
+
+**Lo que este hito no hace.** Cargar una skill como skill nativa no deja registro: solo el comando registra. `datos-y-control`, `codigo-legible` y `diseno-flexible` no tienen señal determinista. Un patrón que no lleva su nombre no se detecta. El registro prueba que el comando corrió, no que se entendió. Con tres libros y la exigencia completa, una feature con código pide 14 lecturas registradas (19 con patrones): leer una sección basta, y lo que leyó el implementer cuenta. `kimi.plugin.json` no se tocó: no se comprobó cómo carga Kimi una carpeta `skills/`.
+
+---
+
+## 44. Estado de Verificación y Métricas de Calidad
 
 * **Batería de Pruebas Automatizadas**: 76 archivos de test en `tests/`, 1.647 tests. Última medición (2026-12-09, sobre el árbol del Hito 40, antes de su commit), en una sola corrida con el toolchain de frontend (`~/.harness-flow/frontend-toolchain`: Angular 22.2.1, Vitest 4.1.11, Node 22):
   * 1.647 tests, 1.647 pasaron. Ningún test falla ni queda sin medir. Duración: 37 minutos.

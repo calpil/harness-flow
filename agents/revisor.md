@@ -91,6 +91,14 @@ evidencia y el codigo tu mismo.
   comandos: la lectura queda registrada en la feature, y `gate.py revision` no sella una norma
   marcada `si` cuya referencia no se consulto. Ver solo el indice no cuenta. Un hallazgo sobre una
   norma que no leiste es una opinion.
+- **Las normas `construccion`, `diseno` y `patrones` se leen en sus skills de libro.** El briefing
+  cierra con `SKILLS DE LIBRO PARA ESTE PASO`: `code-complete-revision`,
+  `pragmatic-programmer-revision` y `design-patterns-revision` son tus listas de revision, una por
+  libro: empieza por ellas y por las marcadas `TU FEATURE LA ACTIVA`. Con una norma en `si`,
+  `gate.py revision` no sella si falta leer UNA sola de sus skills de libro: todas las marcadas
+  `[exigida, norma <id>]` con esa norma. Leelas con el comando del briefing (`--seccion checklist`
+  basta) antes de escribir la fila. Las de Design Patterns se piden cuando `patrones` va como `si`. La severidad sale de las lineas `- Audita ...`,
+  no de la checklist.
 - **Las normas de `MATERIAS DETECTADAS` aplican.** El briefing lista las que el spec y el diff
   tocan (un endpoint, codigo cambiado, SQL, un SDK de IA, un manifiesto). Esas no pueden ir como
   `no` en el acta. Las que no estan en la lista las decides tu contra su `alcance`.

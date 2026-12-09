@@ -19,6 +19,20 @@ exactamente lo que no debe pasar.
 > `python "${CLAUDE_PLUGIN_ROOT}/scripts/entorno.py" --powershell | Invoke-Expression`,
 > invocando despues con `& $PY ...`. Detalle en `references/claude.md`.
 
+## 0. Las skills de libro del cierre
+
+Antes de integrar, lee las dos del cierre. `code-complete-integracion-y-cambio`
+(Code Complete, capitulos 27 a 30): integracion incremental, control de cambios,
+que hacer con un rojo nuevo. `pragmatic-programmer-automatizacion-y-entrega` (The
+Pragmatic Programmer): todo versionado, ningun paso manual, trabajo firmado. Sus
+checklists son cortas:
+
+```bash
+eval "$(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/entorno.py" --shell)" && "$PY" "$H/normas.py" --ref code-complete-integracion-y-cambio --seccion checklist --feature $ARGUMENTS[0] && "$PY" "$H/normas.py" --ref pragmatic-programmer-automatizacion-y-entrega --seccion checklist --feature $ARGUMENTS[0]
+```
+
+La lectura queda registrada en la feature. `close` avisa si falta; no bloquea.
+
 ## 1. Verify en el arbol correcto
 
 ```bash

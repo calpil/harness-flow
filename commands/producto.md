@@ -123,6 +123,18 @@ el review heredan esas mismas normas. Para verlas sueltas:
 eval "$(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/entorno.py" --shell)" && "$PY" "$H/normas.py" --rol producto --doc $ARGUMENTS[0]
 ```
 
+Ese bloque cierra con **`SKILLS DE LIBRO PARA ESTE PASO`**. Antes de redactar,
+lee las dos del rol producto. `code-complete-prerrequisitos` (Code Complete,
+capitulos 1 a 4) trae la checklist de lo que el PRD y el SDD deben dejar decidido
+antes de construir. `pragmatic-programmer-requisitos-y-enfoque` (The Pragmatic
+Programmer) trae como se descubren los requisitos con el usuario, las decisiones
+reversibles y la bala trazadora. Si una decision `D-n` del SDD nombra un patron,
+lee antes `design-patterns-cuando-entra-un-patron`.
+
+```bash
+eval "$(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/entorno.py" --shell)" && "$PY" "$H/normas.py" --ref code-complete-prerrequisitos --completa && "$PY" "$H/normas.py" --ref pragmatic-programmer-requisitos-y-enfoque --completa
+```
+
 ## 2. Borrador
 
 ```bash
@@ -154,9 +166,11 @@ lo toca. Rellenalo con las tools de archivo.
   horizontal ni como historia del sistema/desarrollador. Declara dependencias
   con `requiere: F-m` para fijar la frontera ejecutable (`aprobar` valida que
   existan y no formen ciclos).
-- SDD: prioriza las **4 decisiones costosas de cambiar** (persistencia/esquema,
-  contratos entre servicios/API, permisos/auth, concurrencia/idempotencia) y
-  aplica YAGNI al resto. Cada decision con nombre (`- D1: ...`) y la alternativa
+- SDD: pregunta las **4 decisiones caras de cambiar** de arriba (multi-tenant,
+  permisos o roles, offline, multi-idioma o multi-moneda) solo si aplican.
+  Ademas documenta en `## Decisiones` la persistencia/esquema, los contratos
+  entre servicios/API y la concurrencia/idempotencia, y aplica YAGNI al resto
+  (misma lista que `references/vertical-slice.md`). Cada decision con nombre (`- D1: ...`) y la alternativa
   descartada (`Descartada: cache, porque ...`). Sin una `D-n`, o con una `D-n`
   que no descarte nada, `aprobar` se niega, porque el spec de cada feature cita
   las que aplica. Si hay migraciones numeradas, di contra que rama se reserva el

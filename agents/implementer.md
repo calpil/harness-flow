@@ -89,8 +89,15 @@ detente; no los busques ni los inventes.
   - **Si tu cambio toca la materia de una norma (`alcance`), lee su referencia antes de escribir.**
     El resumen no trae el porque, los ejemplos ni los casos limite. El brief da los comandos, con
     la feature ya puesta: `normas.py --ref <id>` lista las secciones, `--seccion <texto>` imprime una
-    y `--completa` la referencia entera. Leer una seccion queda registrado en la feature. No cargues
-    Code Complete entero para una duda puntual, y no escribas contra una norma que no leiste.
+    y `--completa` la referencia entera. Leer una seccion queda registrado en la feature. No
+    escribas contra una norma que no leiste.
+  - **Los libros llegan partidos por paso.** El brief cierra con `SKILLS DE LIBRO PARA ESTE PASO`
+    (Code Complete, The Pragmatic Programmer y Design Patterns): carga la skill que cubre lo que vas a hacer ANTES de
+    hacerlo (una clase o rutina nueva, un modulo y sus dependencias, un manejo de error o un
+    recurso, el cuerpo de la rutina, la lista de tests, un test que no pasa, el refactor, un
+    comentario), con el comando del brief. `--seccion checklist` trae solo la lista. Las marcadas
+    `TU FEATURE LA ACTIVA` son por las que se empieza. El acta del revisor exige leidas todas las de
+    cada norma que aplica: lo que leas tu ya queda registrado en la feature.
   - El brief marca `TU FEATURE LA TOCA` en las normas que el spec o el diff ya tocan: empieza por esas.
   - El revisor deja en su acta una fila por norma (`## Normas auditadas`): lo que no cumplas queda escrito.
 - **Bucle TDD vertical y los dos sombreros (Beck y Fowler; norma `[refactor]` del brief):**

@@ -64,6 +64,17 @@ abre una sesion nueva y mira `/agents` y la lista de skills.
 | `/harness-flow:implementar` | rol implementer: gate, worktree, delega y contrasta | idem |
 | `/harness-flow:review` | rol reviewer | idem |
 | `/harness-flow:cierre` | verify + base + close + postmerge | idem |
+| Skills de libro | `harness-flow:code-complete-*` (ocho), `harness-flow:pragmatic-programmer-*` (seis) y `harness-flow:design-patterns-*` (cinco), en `skills/` | abrir a mano la referencia de cada libro |
+
+Las skills de libro viven en `skills/<nombre>/SKILL.md`, la carpeta que Claude Code
+escanea por defecto en un plugin (la clave `skills: ["./"]` del manifest suma el
+`SKILL.md` de la raiz; no reemplaza ese escaneo). Cargan por su descripcion. Ese
+camino no registra la lectura: dentro de una feature se leen con el comando que
+imprimen el brief y el briefing (`normas.py --ref <skill> --feature <id>`), que es
+lo que `gate.py revision` exige. Detalle en
+[`code-complete-mcconnell.md`](code-complete-mcconnell.md),
+[`pragmatic-programmer-hunt-thomas.md`](pragmatic-programmer-hunt-thomas.md) y
+[`design-patterns-gof.md`](design-patterns-gof.md).
 
 El subagente `revisor` no duplica el prompt de revision: el briefing que emite
 `revision.py --feature <id> --briefing` sigue mandando. `agents/revisor.md` solo

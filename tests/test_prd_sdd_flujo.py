@@ -338,6 +338,10 @@ class FlujoPrdSddTests(unittest.TestCase):
 
         self.feature(prd_candidata="F-1")
         self.spec()
+        # El leader leyo las skills de libro de su paso: tampoco por eso hay aviso.
+        import normas
+        for sid in normas.skills_exigidas("leader"):
+            normas.registrar_consulta(self.root, 1, sid, "completa")
         r = self.ok("gate.py", "approve-spec", "--feature", "1", "--yes")
         self.assertNotIn("[!]", r.stdout)
 

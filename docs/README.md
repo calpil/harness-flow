@@ -64,8 +64,9 @@ flowchart TD
     H39["<b>Hito 39: Tres Mecanismos de Autonomía</b><br/>Feature Map, evals y guardrails; AC manuales por el agente, hook pre-push y SÍ del usuario"]
     H38["<b>Hito 38: Stacks .NET en Capas y .NET MVC</b><br/>dotnet-layered y dotnet-mvc; el stack específico desplaza al general (supersedes)"]
     H40["<b>Hito 40: Las Normas se Consultan y Queda Escrito</b><br/>Acta por norma, referencia por sección, OWASP Top 10:2025, secretos antes del cierre y auditoría de dependencias registrada"]
+    H41["<b>Hito 41: Los Libros como Skills por Paso</b><br/>Code Complete (8 skills), The Pragmatic Programmer (6) y Design Patterns (5), una por paso, con checklist; el acta exige leídas todas las de cada norma que aplica"]
 
-    H1 --> H2 --> H3 --> H4 --> H5 --> H6 --> H7 --> H8 --> H9 --> H10 --> H11 --> H12 --> H13 --> H14 --> H15 --> H16 --> H17 --> H18 --> H19 --> H20 --> H21 --> H22 --> H23 --> H24 --> H25 --> H26 --> H27 --> H28 --> H29 --> H30 --> H31 --> H32 --> H33 --> H34 --> H35 --> H36 --> H37 --> H38 --> H39 --> H40
+    H1 --> H2 --> H3 --> H4 --> H5 --> H6 --> H7 --> H8 --> H9 --> H10 --> H11 --> H12 --> H13 --> H14 --> H15 --> H16 --> H17 --> H18 --> H19 --> H20 --> H21 --> H22 --> H23 --> H24 --> H25 --> H26 --> H27 --> H28 --> H29 --> H30 --> H31 --> H32 --> H33 --> H34 --> H35 --> H36 --> H37 --> H38 --> H39 --> H40 --> H41
 ```
 
 ---
@@ -75,13 +76,14 @@ flowchart TD
 Los documentos de `docs/` complementan y fundamentan las guías operativas que los agentes cargan en tiempo de ejecución:
 
 * [`references/ingenieria-software-gergely-orosz.md`](../references/ingenieria-software-gergely-orosz.md): Ingeniería de software pragmática (Gergely Orosz), estándar Design Docs / RFCs, entrega predecible y revisiones sin nitpicking.
-* [`references/code-complete-mcconnell.md`](../references/code-complete-mcconnell.md): *Code Complete* (Steve McConnell). Lectura cerrada, partes I a VII: construcción, calidad, integración y oficio. El layout lo pone el formateador. El comentario dice el porqué.
+* [`references/pragmatic-programmer-hunt-thomas.md`](../references/pragmatic-programmer-hunt-thomas.md): *The Pragmatic Programmer* (Hunt y Thomas). Mapa de las seis skills de libro de `skills/pragmatic-programmer-*`: qué secciones cubre cada una, en qué paso se carga, a qué norma pertenece y qué activa una feature.
+* [`references/code-complete-mcconnell.md`](../references/code-complete-mcconnell.md): *Code Complete* (Steve McConnell). Mapa de las ocho skills de libro de `skills/code-complete-*`: qué capítulos cubre cada una, en qué paso se carga, qué activa una feature y qué exige el acta. El fondo de cada capítulo vive en las skills.
 * [`references/seguridad-owasp-y-zap.md`](../references/seguridad-owasp-y-zap.md): Seguridad en el SDLC (OWASP Top 10:2025, ASVS, SAMM y ZAP): equivalencia 2021→2025, casos de abuso en PRD, barricadas en SDD, TDD defensivo, secretos, auditoría de dependencias y escaneo DAST.
 * [`references/microservicios-sam-newman.md`](../references/microservicios-sam-newman.md): Principios de microservicios y sistemas distribuidos (Sam Newman), Database per Service, resiliencia y contratos.
 * [`references/ai-engineering-chip-huyen.md`](../references/ai-engineering-chip-huyen.md): Arquitectura de AI Engineering (Chip Huyen), pipeline de 5 capas, Structured Outputs y mitigación de sesgos en AI-as-a-Judge.
 * [`references/algoritmos-y-estructuras-clrs.md`](../references/algoritmos-y-estructuras-clrs.md): Fundamentos de algoritmos y estructuras de datos (CLRS), análisis asintótico, ordenación topológica y prevención de anti-patrones.
 * [`references/patrones-gof-y-refactoring.md`](../references/patrones-gof-y-refactoring.md): Matriz de patrones GoF por capa hexagonal, regla de los dos sombreros y catálogo de 24 *Code Smells*.
-* [`references/design-patterns-gof.md`](../references/design-patterns-gof.md): *Design Patterns* (Gamma, Helm, Johnson, Vlissides). Lectura cerrada, capítulos 1 a 6: cuándo entra un patrón. El catálogo no se repite y no genera la feature.
+* [`references/design-patterns-gof.md`](../references/design-patterns-gof.md): *Design Patterns* (Gamma, Helm, Johnson, Vlissides). Mapa de las cinco skills de libro de `skills/design-patterns-*`; el fondo de cada capítulo vive en ellas. Antes: lectura cerrada, capítulos 1 a 6: cuándo entra un patrón. El catálogo no se repite y no genera la feature.
 * [`references/filosofia-diseno-ousterhout.md`](../references/filosofia-diseno-ousterhout.md): Guía de diseño de software de John Ousterhout (*Deep Modules*, combate a la *classitis*, *Design It Twice*).
 * [`references/patrones-datos-ddia.md`](../references/patrones-datos-ddia.md): Patrones de datos distribuidos basados en Martin Kleppmann (Transactional Outbox, OCC, Idempotencia).
 * [`references/comunicacion-ste100-y-prompts.md`](../references/comunicacion-ste100-y-prompts.md): Norma de redacción técnica ASD-STE100 y optimización de prompts de Karpathy.

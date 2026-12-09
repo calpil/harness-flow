@@ -568,6 +568,7 @@ def cmd_approve_spec(args) -> None:
         avisos.append(f"hallazgos anotados en esta feature sin resolver ({', '.join(h['id'] for h in anotados)}): "
                       "cada uno entra como AC o en el plan, o se resuelve en la rama; close se niega "
                       "mientras sigan abiertos (hallazgo.py list --feature " + str(f["id"]) + ")")
+    avisos += _avisos_skills_del_paso(p, f, "leader")
     quien = _firmante(args.por)
     cuando = now_iso()
     text = _sellar_spec(text, f"Aprobado: {quien} · {cuando} · sellado por gate.py approve-spec --yes")
@@ -583,6 +584,9 @@ def cmd_approve_spec(args) -> None:
         # Normas consultadas y escritas (acta por norma, referencia leida, auditoria de
         # dependencias): rige para los specs aprobados desde que existe. Igual que arriba.
         f["normas_en_acta"] = True
+        # Skills de libro (un libro por paso): con una norma en `si`, el acta exige todas
+        # sus skills leidas. Tambien solo para los specs aprobados desde que existe.
+        f["skills_libro"] = True
     arquitectura.registrar_aprobacion(p, data, f)
     save_backlog(p, data)
     bitacora(p, f"spec #{f['id']} approved por {quien} ({len(acs)} AC)"
@@ -1077,6 +1081,28 @@ def _sin_saltos(valor: str) -> bool:
     return not any(c < " " or c == "\x7f" or c in _SEPARADORES_UNICODE for c in valor)
 
 
+def _avisos_skills_del_paso(p: dict, f: dict, paso: str) -> list[str]:
+    """Las skills de libro de `paso` que no se leyeron para la feature.
+
+    Avisa, no bloquea: lo que se exige leido lo exige el acta del revisor
+    (`cmd_revision`). Un spec aprobado antes de la regla no recibe el aviso. Solo
+    por los libros generales: un catalogo (Design Patterns) se carga cuando su
+    tema aparece, no en cada feature.
+    """
+    if not (f.get("skills_libro") or not f.get("last_spec_sig")):
+        return []
+    import normas
+    try:
+        leidas = normas.consultadas(p["root"], f["id"])
+    except Exception:
+        return []
+    generales = {s["id"] for s in normas.SKILLS_LIBRO if normas.LIBROS[s["libro"]]["general"]}
+    return [f"skill de libro del paso {paso} sin leer en esta feature: {sid}. Leela: "
+            + normas.comando("normas.py", "--ref", sid, "--completa", "--feature", str(f["id"]),
+                             "--raiz", str(p["root"]))
+            for sid in normas.skills_exigidas(paso) if sid in generales and sid not in leidas]
+
+
 def _firmante(valor: str | None) -> str:
     """Quien firma va DENTRO del sello que estampa el gate.
 
@@ -1127,14 +1153,18 @@ def cmd_revision(args) -> None:
     # una fila por norma, "audito seguridad y esta limpio" no se distingue de "no lo miro".
     import normas
     try:
-        detectadas, sin_medir = normas.materias_detectadas(p, data, f, sp.read_text(encoding="utf-8"))
+        detectadas, activadas, sin_medir = normas.detectar(p, data, f, sp.read_text(encoding="utf-8"))
     except Exception as exc:      # no poder medir el diff no afloja el acta: solo se pierde este cruce
-        detectadas, sin_medir = {}, [str(exc)]
+        detectadas, activadas, sin_medir = {}, {}, [str(exc)]
+    # Las skills de libro que el acta exige leidas: todas las de cada norma que va como
+    # `si` (decision del usuario). Un spec anterior a la regla acepta la referencia o
+    # cualquier skill.
+    skills = normas.skills_del_acta(activadas) if f.get("skills_libro") else None
     exige_consulta = data["rules"].get("require_consulta_normas", True)
     if not isinstance(exige_consulta, bool):
         sys.exit(f"[!!] rules.require_consulta_normas invalido ({exige_consulta!r}): debe ser true o false")
     leidas = normas.consultadas(p["root"], f["id"]) if exige_consulta else None
-    sin_norma = normas.problemas_acta(rtext, args.veredicto, detectadas, leidas, f["id"], p["root"])
+    sin_norma = normas.problemas_acta(rtext, args.veredicto, detectadas, leidas, f["id"], p["root"], skills)
     avisos_normas = [f"no pude medir que normas toca el diff ({x}): el acta se acepta sin ese cruce"
                      for x in sin_medir]
     if sin_norma and f.get("normas_en_acta"):
@@ -1631,6 +1661,9 @@ def cmd_close(args) -> None:
                 avisos_cierre.append(etiqueta + texto + " (aviso: el spec es anterior a la regla)")
             else:
                 fallos.append(etiqueta + texto)
+
+        # Integrar tambien se hace con el libro en la mano (Code Complete, caps. 27-30).
+        avisos_cierre.extend(_avisos_skills_del_paso(p, f, "cierre"))
 
         # Mecanismo 1 (Feedback Loop + Feature Map): obligatorio por defecto (rules.require_feature_map).
         import feature_map

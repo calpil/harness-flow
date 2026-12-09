@@ -8,6 +8,12 @@ stacks entraban al indice: `hermes skills list` mostraba `auto-git-commit`,
 `springboot` o `adr` como skills del usuario, y 132 mas con la ruta por nombre.
 
 No hay exit!=0 que avise: la skill sigue cargando y el indice solo crece.
+
+Las skills de libro (`skills/<libro>-*/SKILL.md`) si entran al indice, por
+decision del usuario (2026-12-09): son skills nativas tambien en Hermes. Lo que
+este test sigue impidiendo es que entre cualquier otra cosa: el indice es la
+skill raiz mas las skills de libro del registro (`normas.SKILLS_LIBRO`), ni una
+mas.
 """
 import os
 from pathlib import Path
@@ -17,6 +23,7 @@ import unittest
 RAIZ = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(RAIZ / "scripts"))
 
+import normas  # noqa: E402
 import stack  # noqa: E402
 
 # Copia de las constantes de Hermes. Si Hermes las cambia, este test deja de
@@ -41,8 +48,12 @@ def skills_que_ve_hermes(raiz: Path) -> list[Path]:
 
 
 class IndiceHermesTests(unittest.TestCase):
-    def test_hermes_solo_indexa_la_skill_raiz(self):
-        self.assertEqual([Path("SKILL.md")], skills_que_ve_hermes(RAIZ))
+    def test_hermes_solo_indexa_la_skill_raiz_y_las_skills_de_libro_del_registro(self):
+        de_libro = [Path("skills", s["id"], "SKILL.md") for s in normas.SKILLS_LIBRO]
+        self.assertEqual(sorted([Path("SKILL.md"), *de_libro]), skills_que_ve_hermes(RAIZ))
+
+    def test_ninguna_plantilla_de_stack_entra_al_indice(self):
+        self.assertFalse([p for p in skills_que_ve_hermes(RAIZ) if "stacks" in p.parts or "assets" in p.parts])
 
     def test_las_plantillas_de_stack_siguen_en_el_repo(self):
         """Que no las vea Hermes no puede ser porque se perdieron al moverlas."""

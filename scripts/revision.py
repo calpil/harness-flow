@@ -209,10 +209,14 @@ Criterios de aceptacion a verificar ({len(acs)}):""")
     normas_revisor = "\n".join(normas.lineas_para_revisar(f["id"], p["root"]))
     acta_normas = "\n".join(normas.lineas_acta())
     try:
-        det, sin_medir = normas.materias_detectadas(p, load_backlog(p), f, stext)
+        det, activadas, sin_medir = normas.detectar(p, load_backlog(p), f, stext)
     except Exception as exc:
-        det, sin_medir = {}, [str(exc)]
+        det, activadas, sin_medir = {}, {}, [str(exc)]
     materias = "\n".join(normas.lineas_detectadas(det, sin_medir))
+    # Code Complete por paso: la skill del revisor y las que la feature activa. Con un
+    # spec aprobado desde que la regla existe, el acta las exige leidas.
+    skills_libro = "\n".join(normas.lineas_skills(("revisor",), f["id"], p["root"], activadas,
+                                                  exige=bool(f.get("skills_libro"))))
     print(f"""
 Archivos que debes leer tu mismo (no confies en este resumen):
   spec:      {sp}
@@ -250,6 +254,7 @@ Reglas:
 - No modifiques codigo. Solo lees y escribes {rp.name}.
 
 {materias}
+{skills_libro}
 """)
     # Normativa de CADA stack que la feature toca: un repo por linea, y las reglas
     # una vez por stack. Antes se anunciaba solo el del arbol de la feature.

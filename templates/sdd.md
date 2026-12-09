@@ -32,11 +32,13 @@ Estado: draft
      Filosofía Ousterhout (ver `references/filosofia-diseno-ousterhout.md`): diseña
      interfaces y puertos profundos (contratos minimalistas con implementación rica internamente);
      prohibida la sobre-fragmentación (*classitis*) y capas con métodos *pass-through*.
-     Patrones GoF & Fowler (ver `references/patrones-gof-y-refactoring.md`):
-       - Puertos y adaptadores: usa Adapter para aislar infraestructura y permitir fakes en tests.
-       - Lógica de negocio: usa Strategy / State para variar algoritmos o estados complejos.
-       - Cross-cutting: usa Decorator / Proxy para Outbox, OCC, métricas y reintentos.
-       - Composition Root: centraliza Factory / Builder únicamente en el arranque (`main`).
+     Patrones GoF & Fowler (ver `references/patrones-gof-y-refactoring.md` y la skill
+     `design-patterns-cuando-entra-un-patron`). Un patrón se nombra en un `D-n` solo si su eje de
+     variación ya existe o el PRD lo declara; nunca "por si acaso". Donde el eje existe, su lugar es:
+       - Puertos y adaptadores: el Adapter aísla la infraestructura del puerto que el stack define y permite fakes en tests.
+       - Lógica de negocio: Strategy o State solo si ya hay dos algoritmos o dos estados con conducta distinta. Con uno, una función.
+       - Cross-cutting: Decorator o Proxy para Outbox, OCC, métricas o reintentos, solo si un AC o un `D-n` los pide.
+       - Composition Root: si hay Factory o Builder, viven únicamente en el arranque (`main`).
      Algoritmos y Estructuras de Datos CLRS (ver `references/algoritmos-y-estructuras-clrs.md`):
        - Estima el orden de magnitud de N (volumen en memoria, throughput req/s, concurrencia).
        - Selecciona la estructura adecuada para la carga: Hash Table O(1) amortizado para búsquedas exactas,
@@ -49,7 +51,7 @@ Estado: draft
        - Modela fronteras alineadas a Bounded Contexts y capacidades de negocio; prioriza Monolito Modular si no hay necesidad de distribución.
        - Trazabilidad distribuida: propaga Correlation IDs (`X-Correlation-ID` o W3C `traceparent`) en toda llamada HTTP o evento.
        - Resiliencia distribuida: especifica Circuit Breakers, Bulkheads y Timeouts agresivos en clientes remotos.
-     Estrategia de Errores y Barricada Defensiva (Steve McConnell - ver `references/code-complete-mcconnell.md`):
+     Estrategia de Errores y Barricada Defensiva (Steve McConnell - skills `code-complete-prerrequisitos` y `code-complete-diseno-y-rutinas`; mapa en `references/code-complete-mcconnell.md`):
        - Declara la filosofía por subsistema: Corrección estricta (abortar, rollback y fallo explícito en transacciones, dinero, folios, seguridad; prohibido inventar datos) vs Robustez (tolerar fallos con fallbacks neutros e inocuos en UI, feeds, analítica).
        - Diseña la Barricada en puertos/adaptadores: valida y convierte la entrada externa sucia al entrar; el interior asume datos limpios y usa aserciones solo para bugs internos de desarrollo.
        - Protocolo observable: estandariza el error de salida hacia clientes (ej. RFC 7807 ProblemDetails o tipos DomainError de dominio; prohibido filtrar excepciones crudas de infraestructura).
