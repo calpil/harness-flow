@@ -105,10 +105,19 @@ rendimiento, IA, servicios, construccion, seguridad, versiones, Context7 y
 autonomia), el bloque **`FEATURE MAP Y FEEDBACK LOOP`** y **`GUARDRAILS DETERMINISTAS`**,
 junto con **`DOCUMENTACION VIGENTE`** de cada stack. Es la misma lista que audita el
 revisor: cumplela en modo pair y en delegado. Cada norma aplica solo si el
-cambio toca su materia; su violacion es hallazgo bloqueante o mayor.
+cambio toca su materia; su violacion es hallazgo bloqueante o mayor. **El bloque
+es el resumen: si tu cambio toca la materia de una norma, lee su referencia antes
+de escribir** con los comandos que el brief imprime (`normas.py --ref <id>`
+lista las secciones, `--seccion <texto>` imprime una y `--completa` la entera;
+la lectura queda registrada en la feature). El brief marca `TU FEATURE LA TOCA`
+en las normas que el spec o el diff ya tocan. El revisor deja en su acta una
+fila por norma.
 Antes de commitear: si la feature expone UI/endpoints actualiza `harness/feature-map.json`
 (`feature_map.py registrar`), si es `--kind bug` incluye `## Reproduccion` verificable en
-`docs/impl-$ARGUMENTS[0].md`, y corre `guardrails.py check --feature $ARGUMENTS[0]`.
+`docs/impl-$ARGUMENTS[0].md`, y corre `guardrails.py check --feature $ARGUMENTS[0]`
+(incluye el guardrail fijo `sin-secretos`). Si el cambio toco un manifiesto o un
+lockfile, corre `stack.py auditar --repo <worktree> --feature $ARGUMENTS[0]`:
+`close` no cierra sin esa auditoria en verde.
 
 ## 4. Elige el effort
 

@@ -339,7 +339,7 @@ class BriefingDelRevisorTests(Proyecto):
 
     def test_owasp_mcconnell_y_ste100_ya_no_dependen_de_agents_revisor_md(self):
         out = self.briefing()
-        for frase in ("inyeccion (A03)", "control de acceso roto (A01)", "errores tragados",
+        for frase in ("inyeccion (A05:2025)", "control de acceso roto (A01:2025)", "errores tragados",
                       "barricada defensiva", "frase de hasta 20 palabras"):
             with self.subTest(frase=frase):
                 self.assertIn(frase, out)
@@ -398,15 +398,17 @@ class AcNegativosTests(unittest.TestCase):
         cuerpo = plantilla.split("```markdown", 1)[1]
         self.assertEqual([], [a for a in comun.avisos_vertical_spec(cuerpo) if a.startswith("seguridad:")])
 
-    def test_approve_spec_lo_dice_al_sellar(self):
+    def test_approve_spec_no_sella_un_endpoint_sin_ac_negativo(self):
+        """Antes lo sellaba con un aviso; el hueco llegaba al review con el codigo ya escrito."""
         tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, tmp, True)
         escribir(tmp / "docs" / "spec-feature-1-cobro.md", SPEC)
         escribir(tmp / "harness" / "feature_list.json", json.dumps(
             {"project": "demo", "rules": REGLAS, "features": [{"id": 1, "name": "cobro", "status": "todo"}]}))
         r = harness("gate.py", "approve-spec", "--feature", "1", "--yes", "--por", "T", cwd=tmp)
-        self.assertEqual(0, r.returncode, r.stdout + r.stderr)
-        self.assertIn("ningun AC es negativo", r.stdout)
+        self.assertNotEqual(0, r.returncode, r.stdout + r.stderr)
+        self.assertIn("ningun AC es negativo", r.stdout + r.stderr)
+        self.assertIn("Estado: draft", (tmp / "docs" / "spec-feature-1-cobro.md").read_text(encoding="utf-8"))
 
 
 class DocumentacionPorStackTests(Proyecto):

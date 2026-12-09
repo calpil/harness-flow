@@ -1828,7 +1828,7 @@ def lineas_modo(f: dict) -> list[str]:
         "(5) el paso supera ~50 lineas o 3 archivos.",
         "  que hace cada una: (1), (3) y (4) preguntan. (2) no pregunta: no lo agregues, anotalo como "
         "hallazgo y sigue. (5) no pregunta: parte el paso tu y sigue.",
-        "  detalle: " + normas.comando("normas.py", "--ref", "vertical-slice"),
+        "  detalle: " + normas.comando("normas.py", "--ref", "vertical-slice", "--completa"),
         "  hallazgos: lo que encuentres fuera de los AC no abre una ficha. Si es de esta feature, "
         "arreglalo aqui (enmienda si cambia un AC); si no, anotalo: "
         + normas.comando("hallazgo.py", "anotar", "--texto", "<hallazgo>") + " [--feature <id>]",
@@ -2342,7 +2342,17 @@ def cmd_brief(args) -> None:
         # revisor: quien escribe ve lo que despues se le audita, en pair o delegado
         # y en cualquier host. Lo del spec se pide mientras el spec no esta sellado.
         import normas
-        reglas += normas.lineas_para_construir(con_spec=not f.get("last_spec_sig"))
+        # Lo del spec se pide mientras no esta sellado y tambien con una enmienda en curso:
+        # el spec cambio despues del sello y quien reescribe un AC es otra vez el leader.
+        from comun import sig_fresh
+        firma = f.get("last_spec_sig")
+        en_enmienda = isinstance(firma, dict) and sp.exists() and not sig_fresh(sp, firma)
+        try:
+            detectadas, _ = normas.materias_detectadas(p, data, f, stext)
+        except Exception:
+            detectadas = {}
+        reglas += normas.lineas_para_construir(con_spec=not f.get("last_spec_sig") or en_enmienda,
+                                               feature=f["id"], raiz=p["root"], detectadas=detectadas)
         if getattr(args, "con_modo", True):
             try:
                 import feature_map

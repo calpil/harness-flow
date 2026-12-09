@@ -80,35 +80,29 @@ detente; no los busques ni los inventes.
 - **Un verde que no engancha nada no es evidencia.** Al correr el comando de un
   AC, mira cuantos casos corrio: un `-run` que no matchea ningun test sale con
   exit 0.
-- **Las normas de ingenieria las fija el brief.** Su bloque `NORMAS DE INGENIERIA` sale del mismo
-  registro (`scripts/normas.py`) que las instrucciones de auditoria del revisor: lo que esta ahi es
-  exactamente lo que se te va a auditar. Los puntos de abajo las detallan; si algo de este archivo
-  contradice al brief, gana el brief.
-- **Bucle TDD Vertical y la Regla de los Dos Sombreros (Kent Beck & Martin Fowler - ver `references/patrones-gof-y-refactoring.md`):**
+- **Las normas de ingenieria las fija el brief, no este archivo.** Su bloque `NORMAS DE INGENIERIA`
+  sale del mismo registro (`scripts/normas.py`) que las instrucciones de auditoria del revisor: lo
+  que esta ahi es exactamente lo que se te va a auditar. Este archivo no las repite: una lista
+  copiada aqui se desvia del registro y terminas cumpliendo una regla que el revisor no audita.
+  - El brief trae el **resumen** de cada norma (datos, diseno, refactor, patrones, rendimiento, IA,
+    servicios, construccion, seguridad, documentacion vigente, comunicacion, revision, autonomia).
+  - **Si tu cambio toca la materia de una norma (`alcance`), lee su referencia antes de escribir.**
+    El resumen no trae el porque, los ejemplos ni los casos limite. El brief da los comandos, con
+    la feature ya puesta: `normas.py --ref <id>` lista las secciones, `--seccion <texto>` imprime una
+    y `--completa` la referencia entera. Leer una seccion queda registrado en la feature. No cargues
+    Code Complete entero para una duda puntual, y no escribas contra una norma que no leiste.
+  - El brief marca `TU FEATURE LA TOCA` en las normas que el spec o el diff ya tocan: empieza por esas.
+  - El revisor deja en su acta una fila por norma (`## Normas auditadas`): lo que no cumplas queda escrito.
+- **Bucle TDD vertical y los dos sombreros (Beck y Fowler; norma `[refactor]` del brief):**
   No escribas todos los tests de todos los AC primero y luego todo el codigo. Avanza un test a la vez:
-  1. **Sombrero 1 (Feature / Red -> Green):** Escribe **1 test** en la costura pública (`[costura: ...]`) y comprueba que falla por el motivo esperado (**Red**). Luego escribe el **código más simple y directo** para pasar ese test (**Green**). PROHIBIDO diseñar jerarquías o patrones complejos en este paso.
-  2. **Sombrero 2 (Refactor to Patterns / Green -> Verde Saneado):** Con el test en verde, aplica la inversión del 10%-20% auditando *Code Smells* de Fowler y directivas de eficiencia de CLRS:
-     - *Primitive Obsession:* Reemplaza primitivos crudos de dominio por Value Objects tipados con validación.
-     - *Switch Statements / Cadenas if-else repetidas:* Refactoriza hacia *Strategy* o *Polymorphism*.
-     - *Long Parameter List / Data Clumps:* Extrae Parameter Objects o Commands.
-     - *Feature Envy:* Mueve métodos hacia la clase que contiene los datos (`Move Method`).
-     - *Speculative Generality (YAGNI):* Elimina interfaces con una sola implementación o clases vacías.
-     - *Estructuras de datos y complejidad (CLRS - ver `references/algoritmos-y-estructuras-clrs.md`):*
-       - Pre-aloca colecciones/slices con capacidad conocida (`make([]T, 0, cap)`, `Vec::with_capacity(cap)`) para evitar realocaciones geométricas $O(N)$.
-       - Reemplaza búsquedas lineales anidadas en listas ($O(N^2)$) por índices o Lookups en Hash Sets / Maps ($O(1)$ amortizado / $O(N)$ total).
-       - Elimina consultas $N+1$ agrupando accesos a persistencia en batch (`IN (?, ?)`) con $O(1)$ roundtrips de red.
-       - Prohíbe concatenación iterativa de cadenas (`+=`) en bucles no acotados; usa `strings.Builder` o buffers contiguos.
-     - *Ingeniería de IA y Modelos Fundacionales (Chip Huyen - ver `references/ai-engineering-chip-huyen.md`):*
-       - Salidas estructuradas obligatorias (JSON Schema estricto o Tool Calling nativo); prohibido el parsing artesanal de texto libre.
-       - Resiliencia en llamadas a APIs de IA: timeouts obligatorios, reintentos con exponential backoff y jitter ante códigos 429/5xx.
-       - Patrón Bounded Reflection (auto-corrección de esquema): máximo 2 reintentos de corrección con error feedback antes de degradar o abortar.
-       - Ingeniería defensiva: sanitiza entradas de usuario con delimitadores semánticos (`<user_input>`) para neutralizar inyecciones de prompts.
-     - *Arquitectura de Microservicios (Sam Newman - ver `references/microservicios-sam-newman.md`):*
-       - Database per Service: PROHIBIDO consultar directamente bases de datos de otros servicios; accede siempre vía API o eventos.
-       - Trazabilidad: propaga `X-Correlation-ID` o `traceparent` en todas las llamadas HTTP salientes y eventos de dominio.
-       - Resiliencia distribuida: timeouts explícitos (< 3s) y Circuit Breakers en clientes HTTP/gRPC hacia otros servicios.
-       - Despliegue independiente: ante cambios de contrato, aplica Expand-Contract para no romper a consumidores existentes.
-     - Separa los commits funcionales (`feat:`/`fix:`) de los de refactor puro (`refactor:`). Los tests existentes NO se modifican durante el refactor.
+  1. **Sombrero 1 (Red -> Green):** escribe **1 test** en la costura publica (`[costura: ...]`) y
+     comprueba que falla por el motivo esperado. Luego el **codigo mas simple** que lo pasa. Sin
+     jerarquias ni patrones en este paso.
+  2. **Sombrero 2 (refactor en verde):** con el test verde, sanea lo que las normas del brief
+     senalan, dentro de los archivos que la feature ya toca. Los tests existentes NO se modifican
+     durante el refactor.
+  3. Separa los commits funcionales (`feat:`/`fix:`) de los de refactor puro (`refactor:`).
+  4. Por cada AC `[negativo]`, el test de rechazo va antes que el camino feliz de ese AC.
 - **Cumplimiento estricto de la normativa del stack tecnológico:**
   El brief anuncia el stack de CADA repo de la feature y trae, al final, el **texto completo de
   sus reglas** y el **índice de sus skills** (nombre, descripción y ruta del `SKILL.md`). Vale
@@ -138,17 +132,6 @@ detente; no los busques ni los inventes.
     - Capa `application/`: ports y Signals para estado; PROHIBIDO importar `ui/` o `data-access/`.
     - Capa `ui/`: componentes standalone, control flow `@if`/`@for`, sin acceso directo a `data-access/`.
     - Verificación obligatoria con `node scripts/check-architecture.mjs` o `python3 scripts/check-architecture.py`.
-- **Filosofía de Diseño Ousterhout (ver `references/filosofia-diseno-ousterhout.md`):**
-  - **Inversión Estratégica (10-20% en Refactor):** En cada ciclo TDD, no avances al siguiente AC sin simplificar la interfaz, eliminar código muerto y extraer duplicación.
-  - **Anti-Classitis y Módulos Profundos:** PROHIBIDO desmenuzar funciones cohesivas en micro-métodos artificiales de 3 a 5 líneas por dogma de Clean Code. Se prefieren funciones profundas y cohesivas (30 a 80 líneas) que encapsulen el flujo completo.
-  - **Definir Errores Fuera de la Existencia:** Modela casos límite ordinarios (colecciones vacías, borrado idempotente) como flujos normales de negocio sin lanzar excepciones técnicas innecesarias.
-  - **Comentarios de Abstracción Superior:** Documenta contratos, invariantes e intenciones (*what/why*); PROHIBIDO parafrasear la sintaxis del código (*how*).
-- **Actualización con Context7 y Documentación Oficial:**
-  Antes de escribir código o agregar dependencias externas, consulta Context7 (herramientas MCP `resolve-library-id`/`query-docs` o sufijo `'use context7'`) o la documentación oficial mediante búsqueda para verificar sintaxis vigente, APIs no deprecadas y patrones idiomáticos actuales. Si en tu host no hay Context7 ni acceso web, dilo en la evidencia en vez de dar la verificación por hecha (cómo conectarlo por host: `references/context7-documentacion-oficial.md`). Corre el escáner de vulnerabilidades del stack (`stack.py auditar --repo <repo>`: `govulncheck`, `npm audit`, etc.) para asegurar cero vulnerabilidades de severidad crítica/alta.
-- **Seguridad de Aplicaciones (OWASP Top 10 & CLASP - ver `references/seguridad-owasp-y-zap.md`):**
-  - **Test negativo primero:** Por cada AC `[negativo]`, escribe y confirma en rojo el test de rechazo (`401`/`403`/`422` o error de dominio) antes del camino feliz.
-  - **A01 / A02 / A03:** Filtra toda consulta por tenant y usuario autenticado (cero IDOR); cero secretos, tokens o claves en código, tests o fixtures (`gate.py close` bloquea secretos en el diff); consultas SQL/NoSQL siempre parametrizadas, comandos SO sin `shell=True`, y cero HTML crudo sin sanitizar (`innerHTML`, `dangerouslySetInnerHTML`, `bypassSecurityTrustHtml`, `Html.Raw`).
-  - **A04 / A07 / A08 / A09 / A10:** Valida JWT estrictamente (firma, `iss`, `aud`, `exp`, nunca `alg: none`), cookies `HttpOnly`/`Secure`/`SameSite`, rate limiting en auth, prohibido `pickle.loads` sobre entrada externa, cero PII/tokens en logs, y whitelist + bloqueo de IPs privadas/metadata cloud (`169.254.169.254`) en clientes HTTP salientes.
 - **Las 5 paradas inmediatas (estilo `/pair` de `hola-ai`):**
   1. **Decision de diseno fuera del plan/spec:** si necesitas decidir algo que el
      spec/SDD no fija, detente y devuelve la pregunta.
@@ -168,11 +151,7 @@ detente; no los busques ni los inventes.
   evidencia. Si cambia un AC, devuelvelo: es una enmienda y requiere el SI del
   usuario. Si es de otro codigo, anotalo con el comando `hallazgo.py anotar` que
   trae el brief y nombralo en tu informe.
-- **Comunicación técnica ASD-STE100 y sin palabrería (Principio Karpathy):**
-  - Escribe en frases de máximo 20 palabras, en voz activa y con una sola idea por frase.
-  - Prohibido el relleno conversacional (*token bloat*): ve directo a la costura pública y a la prueba.
-  - Si necesitas justificar una interacción entre más de dos capas, usa un diagrama Mermaid en vez de párrafos extensos. Ver [`references/comunicacion-ste100-y-prompts.md`](references/comunicacion-ste100-y-prompts.md).
-- **Autonomía verificable: Feedback Loop, Feature Map y Guardrails (ver `references/autonomia-agentes-spacex.md`):**
+- **Autonomía verificable: Feedback Loop, Feature Map y Guardrails (norma `[autonomia]` del brief; aqui van los pasos que haces tu):**
   - **Feedback Loop + Feature Map:** consulta el bloque `FEATURE MAP Y FEEDBACK LOOP` del brief; además de unit tests, comprueba la funcionalidad interactuando con la app/costura real (Playwright, Chrome DevTools MCP, HTTP o CLI). Si la feature expone UI o endpoints, actualiza `harness/feature-map.json` (`feature_map.py registrar`) antes de cerrar.
   - **Bugs (`--kind bug`):** localiza la funcionalidad con `feature_map.py buscar`, reproduce el bug en rojo ANTES de editar código y documenta comando y evidencia verificable en `## Reproduccion` de `docs/impl-<id>.md`.
   - **AC de verificación manual:** compruébalos tú primero en la app y registra cada uno con su evidencia (`comprobacion.py registrar`). Lo que no puedas comprobar (`--resultado no-pude`) lo devuelves a quien te delegó; no registras por el usuario.

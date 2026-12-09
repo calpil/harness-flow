@@ -314,6 +314,16 @@ def parse_node(repo, run, node_files, hojas=None):
     return tests
 
 
+def _detalle_error_tardio(end):
+    """Razon y primer error que reporto Vitest al terminar, en una linea."""
+    errores = end.get('errors') or []
+    primero = errores[0] if errores else None
+    if isinstance(primero, dict):
+        primero = primero.get('message') or primero.get('name') or json.dumps(primero)[:200]
+    texto = ' '.join(str(primero or '').split())[:240]
+    return f" (reason={end.get('reason')!r}, {len(errores)} error(es)" + (f": {texto}" if texto else '') + ')'
+
+
 def parse_angular(repo, project, run, hojas=None):
     """hojas: mapa opcional id -> `title`, el titulo hoja que reporto Vitest."""
     data = load_json(run['json'])
@@ -321,7 +331,10 @@ def parse_angular(repo, project, run, hojas=None):
     require(len(events) == 2 and events[0]['event'] == 'start' and events[1]['event'] == 'end',
             'Angular truncado/sin inicio y final')
     end = events[1]
-    require(not end['errors'] and end['reason'] in ('passed', 'failed'), 'Angular error tardio/no controlado')
+    # El motivo va en el mensaje: sin el, un fallo intermitente (un worker de Vitest que no
+    # responde con la maquina cargada) y un error real del proyecto se leen igual.
+    require(not end['errors'] and end['reason'] in ('passed', 'failed'),
+            'Angular error tardio/no controlado' + _detalle_error_tardio(end))
     starts = [relative(repo, f) for f in events[0]['files']]
     files = [relative(repo, m['name']) for m in data['testResults']]
     modules = {relative(repo, m['file']): m for m in end['modules']}

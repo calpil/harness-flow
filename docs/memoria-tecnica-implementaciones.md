@@ -1073,10 +1073,49 @@ El usuario había pedido "pair automatic", y aun así una corrección chica cost
 
 ---
 
-## 42. Estado de Verificación y Métricas de Calidad
+## 42. Hito 40: Las Normas se Consultan y Queda Escrito
 
-* **Batería de Pruebas Automatizadas**: 70 archivos de test en `tests/`, 1.473 tests. Última medición (2026-11-22, sobre el árbol del Hito 39, antes de su commit), en una sola corrida con el toolchain de frontend (`~/.harness-flow/frontend-toolchain`: Angular 22.2.1, Vitest 4.1.11, Node 22):
-  * 1.473 tests, 1.473 pasaron. Ningún test falla ni queda sin medir. Duración: 30 minutos.
+**Problema.** El Hito 31 garantizó que cada rol *recibe* las normas de los libros y de OWASP. No garantizaba que se *consultaran*. Auditoría del 2026-12-08, sobre `6fdbc20`, con un brief y un briefing generados en un proyecto de prueba:
+
+- Leer la referencia de una norma era opcional y no dejaba rastro. Ni la evidencia ni el acta decían qué normas aplicaban ni cuáles se auditaron, y `gate.py` no leía nada de normas. "Auditó OWASP y está limpio" era igual a "no lo miró".
+- El briefing del revisor traía la ruta de cada referencia y no el comando que la imprime. El brief del implementer sí lo traía.
+- Los secretos se escaneaban solo en `close` y como alerta en el briefing: ya estaban commiteados.
+- Un diff que tocaba dependencias recibía un aviso "confirma que corriste `stack.py auditar`". Nada registraba que hubiera corrido.
+- Las etiquetas OWASP eran de la edición 2021 y no decían el año. En el Top 10:2025, `A03` dejó de ser inyección. La referencia citaba CLASP, un proceso que OWASP ya no mantiene.
+- En una enmienda el leader no recibía las líneas `en el spec:` de las normas.
+- Una referencia solo se podía leer entera (Code Complete: 118 KB).
+- `approve-spec` sellaba un spec con un endpoint y sin AC negativo: solo avisaba.
+- `agents/implementer.md` y `agents/revisor.md` repetían las normas con detalles que el registro no tiene.
+- Qué norma tocaba un diff lo decidía solo el revisor: podía marcar "no aplica" la seguridad de un endpoint.
+
+**Decisiones del usuario (2026-12-08) y qué se implementó.**
+
+- **El acta responde por cada norma.** `normas.problemas_acta` y `gate.py revision`: el acta lleva `## Normas auditadas`, una fila por norma (si aplica, resultado y cita o motivo). Sin ella no se sella, ni se sella `approved` con una fila bloqueante o mayor. El formato lo imprimen el briefing y `normas.py --acta`.
+- **La referencia es el conocimiento; el bloque es el resumen.** El brief y el briefing mandan a leer la referencia de la norma que el cambio toca y dan el comando. `normas.py --ref <id>` lista las secciones, `--seccion <texto>` imprime una y `--completa` la entera. Una sección que no existe sale con exit 2.
+- **Qué normas toca la feature lo dicen el spec y el diff.** `normas.materias_detectadas` marca las normas con una señal que no depende de una opinión: costura de endpoint (`seguridad`), costura sobre la app o bug (`autonomia`), código cambiado (`diseno`, `refactor`, `construccion`), manifiesto tocado (`documentacion`), SQL (`datos`), SDK de un modelo de lenguaje (`ia`), posible secreto (`seguridad`). El brief las marca `TU FEATURE LA TOCA`, el briefing las lista en `MATERIAS DETECTADAS` y el acta no puede decir "no aplica" de ninguna.
+- **Leer la referencia queda registrado.** Los comandos del brief y del briefing llevan `--feature <id> --raiz <ruta>`. Leer una sección o la referencia entera anota la consulta fuera del árbol (`<raíz>/.git/harness-flow-consultas.jsonl`; en una raíz sin `.git`, en `harness/progress/`). `gate.py revision` no sella una norma marcada `si` cuya referencia no se consultó. Ver el índice no cuenta. Regla `require_consulta_normas` (por defecto `true`).
+- **Rige para los specs nuevos.** `approve-spec` deja `normas_en_acta` en la primera aprobación. En una feature anterior, los problemas del acta y la auditoría de dependencias faltante son avisos: a una feature en curso no se le cambia la regla.
+- **OWASP Top 10:2025 con el año en cada etiqueta**, en el registro, los gates, los guardrails, las plantillas y las reglas de los stacks. La referencia trae la equivalencia 2021→2025, SAMM en lugar de CLASP, ASVS 5.0.0, API Security Top 10:2023, los riesgos del Top 10 for LLM Applications por nombre (norma `ia`) y los grupos de MASVS en los stacks móviles. Los errores tragados (norma `construccion`) quedan ligados a A10:2025.
+- **Secretos antes del cierre.** El guardrail fijo `sin-secretos` corre donde corren los guardrails: `guardrails.py check`, `gate.py verify`, hook pre-push, briefing y `close`. No se desactiva.
+- **Auditoría de dependencias registrada.** `stack.py auditar --feature <id>` guarda el estado y la huella de los manifiestos. `close` bloquea un diff que tocó dependencias sin esa auditoría vigente en verde. Aceptar un resultado que no salió limpio es del usuario (`--aceptar "<motivo>" --yes --por`). Regla `require_auditoria_deps` (por defecto `true`).
+- **`approve-spec` no sella un endpoint sin AC negativo**, salvo que `## Fuera de alcance` diga por qué no aplica. En un spec ya sellado `check-spec` solo avisa.
+- **El leader recibe lo del spec en una enmienda** (spec cambiado después del sello).
+- **`agents/*.md` ya no repite las normas**: manda al brief, al briefing, a la referencia y al acta.
+
+**Verificación.** [`tests/test_normas_consulta.py`](../tests/test_normas_consulta.py): 88 tests. Contra el árbol anterior (`6fdbc20`) fallan 77; los 11 que pasan son los controles de lo que debe seguir permitido. Las fixtures que sellan un review agregan la sección con `tests/acta_normas.py` (`sellable`: todas las normas auditadas y su referencia consultada). Se actualizaron los tests que certificaban el comportamiento anterior: etiquetas de 2021, cierre que solo avisaba por dependencias, sello de un endpoint sin AC negativo y la lista de normas copiada en `agents/`.
+
+**De paso.** `postmerge_frontend.py` dice ahora el motivo de un "Angular error tardío/no controlado" (la razón y el primer error que reportó Vitest). En la primera corrida de la suite un test falló con ese mensaje y sin él no se podía saber por qué. Seis corridas en paralelo del mismo test no lo reprodujeron: la causa quedó sin confirmar.
+
+**Lo que este hito no hace.** El registro de una consulta prueba que el comando corrió, no que el agente entendió lo que leyó. No analiza el código contra las normas: eso sigue siendo del revisor. `patrones`, `rendimiento`, `servicios`, `comunicacion` y `revision` no tienen señal determinista: su columna `Aplica` la decide el revisor. El registro de la auditoría vive en el backlog y se commitea antes de cerrar, como los demás sellos. El registro de consultas es local a la máquina: no viaja con el repo.
+
+---
+
+## 43. Estado de Verificación y Métricas de Calidad
+
+* **Batería de Pruebas Automatizadas**: 76 archivos de test en `tests/`, 1.647 tests. Última medición (2026-12-09, sobre el árbol del Hito 40, antes de su commit), en una sola corrida con el toolchain de frontend (`~/.harness-flow/frontend-toolchain`: Angular 22.2.1, Vitest 4.1.11, Node 22):
+  * 1.647 tests, 1.647 pasaron. Ningún test falla ni queda sin medir. Duración: 37 minutos.
+  * Corridas previas del mismo hito, antes de esta: en la primera (1.618 tests) fallaron 2. Una fixture agregaba un `go.mod` y el cierre exigía antes la auditoría de dependencias; se ajustó la fixture. El otro fue `test_skip_todo_only_y_xit_no_son_baja`, con "Angular error tardío/no controlado": no volvió a fallar en las dos corridas siguientes ni en seis corridas en paralelo, y su causa quedó sin confirmar. En la segunda (1.646 tests) fallaron 2 por un hueco del propio hito: una raíz que se vuelve repo git después de registrar consultas dejaba de verlas. Se corrigió en `normas.consultadas`, con su test.
+  * Medición anterior (2026-11-22, sobre el árbol del Hito 39, antes de su commit): 1.473 tests, 1.473 pasaron, 30 minutos.
   * Son los 1.437 que traía el árbol anterior (`6f03db9`) más los 36 de `test_autonomia_decisiones.py`.
   * Medición anterior (2026-11-17, sobre el árbol del Hito 38, antes de su commit): 1.341 tests, 1.341 pasaron, 20 minutos. Son los 1.286 de `deec6f8` más los 55 de `test_stacks_dotnet.py`.
   * Medición anterior (2026-11-13, sobre el árbol del Hito 36, antes de su commit): 1.260 tests, 1.260 pasaron, 29 minutos. Son los 1.232 de antes más los 28 de `test_pair_automatico.py`.

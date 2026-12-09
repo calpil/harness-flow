@@ -206,7 +206,13 @@ Criterios de aceptacion a verificar ({len(acs)}):""")
     # el codigo (contexto.py brief): no se bloquea por algo que no se le dijo, y la
     # lista es la misma en cualquier host, tenga o no agents/revisor.md.
     import normas
-    normas_revisor = "\n".join(normas.lineas_para_revisar())
+    normas_revisor = "\n".join(normas.lineas_para_revisar(f["id"], p["root"]))
+    acta_normas = "\n".join(normas.lineas_acta())
+    try:
+        det, sin_medir = normas.materias_detectadas(p, load_backlog(p), f, stext)
+    except Exception as exc:
+        det, sin_medir = {}, [str(exc)]
+    materias = "\n".join(normas.lineas_detectadas(det, sin_medir))
     print(f"""
 Archivos que debes leer tu mismo (no confies en este resumen):
   spec:      {sp}
@@ -219,7 +225,10 @@ Entregable: escribe {rp} con este formato exacto, una fila por CADA AC:
 | AC-1 | ok | ruta/archivo.ts:42 |
 
 Veredictos validos por fila: ok / falla / no verificable.
-Debajo de la tabla, una seccion '## Observaciones' con deuda o riesgos.
+
+{acta_normas}
+
+Al final, una seccion '## Observaciones' con deuda o riesgos.
 
 NO selles el archivo ni escribas una linea 'Revisado:'. El sello lo pone el
 gate. Termina informando: veredicto global (approved / changes_requested /
@@ -239,6 +248,8 @@ Reglas:
 - Audita la integridad de los tests en el diff: si se borro, salto (skip) o debilito un test existente para forzar el verde, o si el test es tautologico (recalcula el valor esperado con la misma logica del codigo en vez de contrastar contra el AC en la costura publica), reportalo como hallazgo mayor/bloqueante.
 {normas_revisor}
 - No modifiques codigo. Solo lees y escribes {rp.name}.
+
+{materias}
 """)
     # Normativa de CADA stack que la feature toca: un repo por linea, y las reglas
     # una vez por stack. Antes se anunciaba solo el del arbol de la feature.
@@ -296,26 +307,27 @@ Lo nuevo que veas sin buscarlo va a Observaciones, salvo que sea bloqueante o
 mayor. Tope: dos rondas por feature. Si aparece algo mayor NUEVO, no pidas otra
 ronda: escalalo al usuario en el veredicto, con su evidencia.
 """)
-    # Chequeo automatizado OWASP sobre el diff (secretos A02 y manifiestos de dependencias A06).
+    # Chequeo automatizado OWASP sobre el diff (secretos A07:2025 y manifiestos de dependencias A03:2025).
     try:
         import seguridad
         sec = seguridad.auditar_diff_feature(p, load_backlog(p), f)
         if sec["secrets"] or sec["deps_por_repo"]:
             print("ALERTAS AUTOMATICAS DE SEGURIDAD (OWASP):")
             for s in sec["secrets"]:
-                print(f"  [!!] BLOQUEANTE (A02): posible {s['rule']} en {s['file']}:{s['line']} — "
+                print(f"  [!!] BLOQUEANTE (A07:2025): posible {s['rule']} en {s['file']}:{s['line']} — "
                       "verifica en el arbol de la feature sin imprimir el valor del secreto.")
             for dep in sec["deps_por_repo"]:
                 archivos = ", ".join(dep["files"][:5]) + ("..." if len(dep["files"]) > 5 else "")
-                print(f"  [!] DEPENDENCIAS TOCADAS (A06) en {dep['repo_name']} ({archivos}): "
-                      f"ejecuta `stack.py auditar --repo {dep['repo_path']}` y exige exit 0.")
+                print(f"  [!] DEPENDENCIAS TOCADAS (A03:2025) en {dep['repo_name']} ({archivos}): "
+                      f"exige la auditoria en verde: " + seguridad.linea_auditoria(f, dep))
             print()
     except Exception:
         pass
     # Chequeo automatizado de Guardrails deterministas y Feature Map / Feedback Loop.
     try:
         import guardrails
-        gr = guardrails.auditar_feature(p, load_backlog(p), f)
+        # Los secretos ya salieron arriba, en ALERTAS AUTOMATICAS DE SEGURIDAD.
+        gr = guardrails.auditar_feature(p, load_backlog(p), f, con_secretos=False)
         if gr["bloqueos"] or gr["avisos"] or gr["errores_medicion"]:
             print("ALERTAS AUTOMATICAS DE GUARDRAILS DETERMINISTAS:")
             for bl in gr["bloqueos"]:

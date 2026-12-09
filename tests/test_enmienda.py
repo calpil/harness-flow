@@ -21,6 +21,8 @@ SCRIPTS = ROOT / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 
 from comun import comparar_huellas, spec_huella  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import acta_normas  # noqa: E402
 
 SPEC = ("# Spec - Feature #1: cobro\n\nEstado: draft\n\n"
         "## Criterios de aceptacion\n\n"
@@ -374,7 +376,7 @@ class CierreTrasEnmiendaTests(unittest.TestCase):
         self.ok("verify", "--feature", "1")
         (self.repo / "docs" / "impl-1.md").write_text(CITAS, encoding="utf-8")
         self.review = self.repo / "docs" / "review-1.md"
-        self.review.write_text("# Review\n\n" + CITAS, encoding="utf-8")
+        self.review.write_text("# Review\n\n" + CITAS + acta_normas.sellable(self.repo, "1"), encoding="utf-8")
         self.ok("revision", "--feature", "1", "--veredicto", "approved")
 
         texto = self.spec.read_text(encoding="utf-8")
@@ -424,7 +426,7 @@ class CierreTrasEnmiendaTests(unittest.TestCase):
         self.assertIn("no cambio desde que se sello", r.stdout + r.stderr)
 
     def test_review_y_verify_nuevos_destraban_el_cierre(self):
-        self.review.write_text("# Review sobre el spec enmendado (E-1)\n\n" + CITAS,
+        self.review.write_text("# Review sobre el spec enmendado (E-1)\n\n" + CITAS + acta_normas.sellable(self.repo, "1"),
                                encoding="utf-8")
         self.ok("revision", "--feature", "1", "--veredicto", "approved")
         self.ok("verify", "--feature", "1")

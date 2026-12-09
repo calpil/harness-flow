@@ -80,8 +80,10 @@ en el plan cuando la feature toca su materia (idempotencia y concurrencia,
 esquema de salida de un LLM, version de un contrato compartido, librerias
 nuevas). **AC negativos:** todo AC que expone un endpoint o una accion con
 permisos lleva al menos un AC marcado `[negativo]` (sin permiso, entrada
-invalida, fuera de limite); `approve-spec` avisa si falta y el revisor lo marca
-como hallazgo mayor.
+invalida, fuera de limite); `approve-spec` **no sella** un spec nuevo al que le
+falta, salvo que `## Fuera de alcance` diga por que no aplica. En una enmienda
+el brief vuelve a traer las lineas `en el spec: ...`: reescribir un AC es otra
+vez trabajo del leader.
 
 Ese brief trae AC, reglas, la seccion **producto** (el PRD y el SDD: la `F-n`
 de la feature, los objetivos `O-n`/`NO-n` y las decisiones `D-n`), lecciones,

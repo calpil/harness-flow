@@ -8,6 +8,12 @@ Concentra tres piezas que usan stack.py, gate.py y revision.py:
   3. Escaneo ligero de secretos hardcodeados y deteccion de manifiestos de
      dependencias tocados sobre el diff de la feature (monorepo y multi-repo).
      Nunca imprime el valor del secreto encontrado: solo archivo, linea y regla.
+  4. Registro de la auditoria de dependencias de una feature (`stack.py auditar
+     --feature`): que dijo el escaner y sobre que manifiestos. `gate.py close`
+     no cierra una feature que toco dependencias sin esa auditoria vigente.
+
+Las etiquetas OWASP son del Top 10:2025 y llevan el ano: la numeracion cambio
+respecto de 2021 (secretos A07, inyeccion A05, cadena de suministro A03).
 """
 from __future__ import annotations
 
@@ -587,11 +593,13 @@ def auditar_diff_feature(p: dict, data: dict, f: dict) -> dict[str, Any]:
         "secrets": [{"file", "line", "rule"}],
         "deps_por_repo": [{"repo_name", "repo_path", "files": [...]}],
         "errores_medicion": [str, ...],
+        "diffs": [(prefijo_repo, diff_text), ...],   # para quien necesita mirar el diff (normas.materias_detectadas)
       }
     """
     secrets: list[dict[str, Any]] = []
     deps_por_repo: list[dict[str, Any]] = []
     errores_medicion: list[str] = []
+    diffs: list[tuple[str, str]] = []
 
     if "multi_repo" in f:
         try:
@@ -602,6 +610,7 @@ def auditar_diff_feature(p: dict, data: dict, f: dict) -> dict[str, Any]:
                 "secrets": [],
                 "deps_por_repo": [],
                 "errores_medicion": [f"multi-repo invalido al auditar diff: {exc}"],
+                "diffs": [],
             }
         for row in manifest.get("repos") or []:
             ruta = Path(row["repo"])
@@ -612,11 +621,17 @@ def auditar_diff_feature(p: dict, data: dict, f: dict) -> dict[str, Any]:
                 continue
             if not diff:
                 continue
+            diffs.append((nombre, diff))
             res = escanear_diff_seguridad(diff, prefijo_repo=nombre)
             secrets.extend(res["secrets"])
             if res["dep_files"]:
-                deps_por_repo.append({"repo_name": nombre, "repo_path": str(ruta), "files": res["dep_files"]})
-        return {"secrets": secrets, "deps_por_repo": deps_por_repo, "errores_medicion": errores_medicion}
+                # El arbol que tiene las dependencias de la feature es su worktree, no el
+                # repo parado en la rama de integracion: ahi se audita.
+                wt = row.get("worktree")
+                arbol_dep = Path(wt) if wt and Path(wt).is_dir() else ruta
+                deps_por_repo.append({"repo_name": nombre, "repo_path": str(arbol_dep), "files": res["dep_files"]})
+        return {"secrets": secrets, "deps_por_repo": deps_por_repo, "errores_medicion": errores_medicion,
+                "diffs": diffs}
 
     wt = f.get("worktree")
     arbol = Path(wt) if wt and Path(wt).is_dir() else Path(p["root"])
@@ -634,11 +649,121 @@ def auditar_diff_feature(p: dict, data: dict, f: dict) -> dict[str, Any]:
     )
     if err:
         errores_medicion.append(err)
-        return {"secrets": [], "deps_por_repo": [], "errores_medicion": errores_medicion}
+        return {"secrets": [], "deps_por_repo": [], "errores_medicion": errores_medicion, "diffs": []}
     if not diff:
-        return {"secrets": [], "deps_por_repo": [], "errores_medicion": []}
+        return {"secrets": [], "deps_por_repo": [], "errores_medicion": [], "diffs": []}
     res = escanear_diff_seguridad(diff)
     secrets.extend(res["secrets"])
     if res["dep_files"]:
         deps_por_repo.append({"repo_name": arbol.name, "repo_path": str(arbol), "files": res["dep_files"]})
-    return {"secrets": secrets, "deps_por_repo": deps_por_repo, "errores_medicion": errores_medicion}
+    return {"secrets": secrets, "deps_por_repo": deps_por_repo, "errores_medicion": errores_medicion,
+            "diffs": [("", diff)]}
+
+
+# --- 4. Auditoria de dependencias registrada por feature --------------------
+
+SECRETOS_ID = "sin-secretos"
+ETIQUETA_SECRETOS = "OWASP A07:2025"
+ETIQUETA_DEPENDENCIAS = "OWASP A03:2025"
+_DIRS_AJENOS = frozenset({".git", "node_modules", "vendor", "target", "dist", "build", ".venv", "venv",
+                          "__pycache__", ".gradle", "bin", "obj"})
+
+
+def archivos_dependencias(repo: Path) -> list[str]:
+    """Manifiestos y lockfiles del repo, relativos y ordenados. Sin git, recorre el arbol."""
+    import os
+    import subprocess
+    repo = Path(repo)
+    rels: set[str] = set()
+    try:
+        r = subprocess.run(
+            ["git", "-c", "core.quotepath=false", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+            cwd=str(repo), capture_output=True, timeout=60,
+        )
+        salida = r.stdout if r.returncode == 0 else None
+    except (OSError, subprocess.TimeoutExpired):
+        salida = None
+    if salida is not None:
+        for raw in salida.split(b"\x00"):
+            rel = raw.decode("utf-8", errors="replace").replace("\\", "/")
+            if rel and es_archivo_dependencias(rel) and (repo / rel).is_file():
+                rels.add(rel)
+    else:
+        for base, dirs, files in os.walk(repo):
+            dirs[:] = [d for d in dirs if d not in _DIRS_AJENOS]
+            for nombre in files:
+                if es_archivo_dependencias(nombre):
+                    rels.add((Path(base) / nombre).relative_to(repo).as_posix())
+    return sorted(rels)
+
+
+def firma_dependencias(repo: Path) -> str | None:
+    """Huella de los manifiestos y lockfiles del repo. None si no tiene ninguno.
+
+    La auditoria vale para las dependencias con las que se corrio: si un
+    manifiesto cambia despues, la huella cambia y la auditoria ya no cuenta.
+    """
+    import hashlib
+    repo = Path(repo)
+    rels = archivos_dependencias(repo)
+    if not rels:
+        return None
+    h = hashlib.sha256()
+    for rel in rels:
+        try:
+            contenido = (repo / rel).read_bytes()
+        except OSError:
+            contenido = b""
+        h.update(rel.encode("utf-8") + b"\x00" + hashlib.sha256(contenido).digest())
+    return h.hexdigest()[:32]
+
+
+def _clave_repo(repo) -> str:
+    return str(Path(repo).resolve())
+
+
+def registrar_auditoria(f: dict, repo: Path, estado: str, comando: str | None, cuando: str,
+                        aceptada: dict | None = None) -> dict:
+    """Deja en la feature que dijo el escaner sobre `repo` y con que dependencias."""
+    reg = {"estado": estado, "firma": firma_dependencias(repo), "at": cuando, "comando": comando or ""}
+    if aceptada:
+        reg["aceptada"] = aceptada
+    f.setdefault("auditoria_deps", {})[_clave_repo(repo)] = reg
+    return reg
+
+
+def linea_auditoria(f: dict, dep: dict, *extra: str) -> str:
+    """El comando listo para pegar que audita las dependencias de `dep` y lo registra en la feature."""
+    import normas
+    return normas.comando("stack.py", "auditar", "--repo", dep["repo_path"], "--feature", str(f["id"]), *extra)
+
+
+def estado_auditoria(f: dict, dep: dict) -> tuple[bool, str]:
+    """(vale, texto) para un repo cuyo diff toco dependencias.
+
+    Vale si el escaner corrio limpio sobre las dependencias actuales, o si el
+    usuario acepto con su SI un resultado que no es limpio (escaner ausente,
+    vulnerabilidad heredada). Lo demas no es un verde.
+    """
+    nombre = dep["repo_name"]
+    reg = (f.get("auditoria_deps") or {}).get(_clave_repo(dep["repo_path"]))
+    cmd = linea_auditoria(f, dep)
+    if not isinstance(reg, dict):
+        return False, (f"el diff en {nombre} toco dependencias y nadie corrio el escaner sobre ellas. "
+                       f"Corre: {cmd}")
+    if reg.get("firma") != firma_dependencias(Path(dep["repo_path"])):
+        return False, (f"las dependencias de {nombre} cambiaron despues de la auditoria del {reg.get('at')}: "
+                       f"ese resultado habla de otros manifiestos. Vuelve a correr: {cmd}")
+    estado = reg.get("estado")
+    if estado == "limpio":
+        return True, ""
+    acc = reg.get("aceptada")
+    if isinstance(acc, dict) and acc.get("por") and acc.get("motivo"):
+        return True, (f"auditoria de dependencias de {nombre} '{estado}', aceptada por {acc['por']}: "
+                      f"{acc['motivo']}")
+    que = ("el escaner reporto vulnerabilidades" if estado == "hallazgos"
+           else "la auditoria no se pudo medir (escaner ausente o repo sin stack)")
+    return False, (f"{que} en {nombre}. Corrige o instala el escaner y vuelve a correr: {cmd}\n"
+                   "       Si el USUARIO decide cerrar igual (vulnerabilidad heredada, sin escaner en esta "
+                   "maquina), preguntale por formulario y, con su SI: "
+                   + linea_auditoria(f, dep, "--aceptar", "<motivo>", "--yes", "--por", "<su nombre>"))

@@ -255,16 +255,16 @@ _SDD_SEGURIDAD_RE = re.compile(
 
 
 def avisos_seguridad_producto(text: str, doc: str) -> list[str]:
-    """Avisos (no bloqueantes) OWASP CLASP sobre PRD (casos de abuso) y SDD (fronteras/auth)."""
+    """Avisos (no bloqueantes) OWASP SAMM (funcion Diseno) sobre PRD (casos de abuso) y SDD (fronteras/auth)."""
     limpio = COMENTARIO_RE.sub("", text)
     if doc == "prd" and not _PRD_SEGURIDAD_RE.search(limpio):
         return [
-            "seguridad (OWASP CLASP): el PRD no menciona casos de abuso, permisos ni restricciones "
+            "seguridad (OWASP SAMM, evaluacion de amenazas): el PRD no menciona casos de abuso, permisos ni restricciones "
             "de acceso; considera documentar quien puede operar y que se rechaza"
         ]
     if doc == "sdd" and not _SDD_SEGURIDAD_RE.search(limpio):
         return [
-            "seguridad (OWASP CLASP): el SDD no menciona fronteras de confianza, autenticacion, "
+            "seguridad (OWASP SAMM, arquitectura segura): el SDD no menciona fronteras de confianza, autenticacion, "
             "autorizacion ni gestion de secretos; formaliza las decisiones de seguridad como D-n"
         ]
     return []

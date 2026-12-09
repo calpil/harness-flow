@@ -126,6 +126,12 @@ exit 0 si está limpio, exit 1 si reporta hallazgos y exit 2 si no pudo medir (e
 instalado, stack sin escáner declarado o repo sin stack). Un exit 2 no es un verde: instala el
 escáner o deja escrito en la evidencia que la auditoría no se hizo.
 
+**Con `--feature <id>` el resultado queda registrado.** Si el diff de la feature toca un manifiesto
+o un lockfile (cadena de suministro, OWASP A03:2025), `gate.py close` exige esa auditoría en verde
+sobre las dependencias actuales: si un manifiesto cambia después, deja de valer. Cerrar con un
+resultado que no salió limpio lo decide el usuario (`--aceptar "<motivo>" --yes --por <nombre>`).
+Detalle en [`normas-de-ingenieria.md`](normas-de-ingenieria.md).
+
 ### Rol 0: Producto (PRD y SDD)
 - Al redactar el borrador del SDD (`docs/sdd.md`), la sección `## Contexto` y `## Decisiones` **debe declarar explícitamente las versiones mayores vigentes del stack**.
 - Prohibido asumir o fijar versiones obsoletas sin verificar su estado de soporte y parches de seguridad (LTS).
@@ -139,7 +145,7 @@ escáner o deja escrito en la evidencia que la auditoría no se hizo.
      - Prompt con sufijo: `"use context7"` o llamada directa a `query-docs`.
   2. Si Context7 no está disponible, consultar la documentación oficial vía `search_web`:
      - Consulta dirigida: `"[framework] [metodo] latest documentation and breaking changes"`.
-  3. Si el cambio agrega o sube una dependencia, ejecutar `stack.py auditar --repo <ruta>` (corre el escáner del stack: `govulncheck`, `npm audit`, `pip-audit`...) antes de registrar evidencia en `docs/impl-<id>.md`. Exit 1 o exit 2 no se dan por buenos.
+  3. Si el cambio agrega o sube una dependencia, ejecutar `stack.py auditar --repo <ruta> --feature <id>` (corre el escáner del stack: `govulncheck`, `npm audit`, `pip-audit`...; `close` exige ese registro) antes de registrar evidencia en `docs/impl-<id>.md`. Exit 1 o exit 2 no se dan por buenos.
   4. Ningún commit debe introducir dependencias con severidad crítica o alta sin justificación explícita documentada en `docs/development/dependencies.md`.
 
 ### Rol 3: Reviewer (Revisión Independiente)

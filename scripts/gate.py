@@ -30,7 +30,8 @@ sys.path.insert(0, str(Path(__file__).parent))
 from comun import (  # noqa: E402
     ENMIENDAS_RE, Reporte, ac_comandos, ac_costuras, acs_faltantes, acs_no_reconocidos,
     avisos_vertical_spec, bitacora, bloqueos_feature, comparar_huellas, cubre_acs,
-    detectar_ciclos_dependencias, enlazar_dependencias, enmiendas_posteriores, get_feature, git, impl_path,
+    detectar_ciclos_dependencias, enlazar_dependencias, enmiendas_posteriores, falta_ac_negativo,
+    get_feature, git, impl_path,
     load_backlog, n_enmiendas, now_iso, paths, review_path, save_backlog, sello_revision,
     sig_fresh, sign, spec_acs, spec_estado, spec_huella, spec_path, tests_path,
 )
@@ -547,6 +548,14 @@ def cmd_approve_spec(args) -> None:
                  "     que este proyecto no lleva PRD/SDD, es el quien cambia rules.require_docs_al_dia\n"
                  "     (false, o la lista de documentos que si exige). Un --kind bug|task no lo exige.")
 
+    # Un endpoint sin AC negativo llega al review como hallazgo mayor, con el codigo ya
+    # escrito sin el rechazo. El momento de pedirlo es este, antes del primer test.
+    sin_negativo = falta_ac_negativo(text)
+    if sin_negativo:
+        sys.exit(f"[!!] el spec de #{f['id']} no se sella sin decir que pasa cuando NO debe funcionar:\n"
+                 f"     {sin_negativo}.\n"
+                 "     Ejemplo: - AC-2 [costura: endpoint] [negativo]: sin token responde 401. `verificar: ...`")
+
     import producto
     avisos = (producto.avisos_citas(p, f, text)
               + avisos_vertical_spec(text, data["rules"]))
@@ -571,6 +580,9 @@ def cmd_approve_spec(args) -> None:
         # Feedback loop (feature_map.py, comprobacion.py): la exigencia entra con la primera
         # aprobacion del spec. A una feature en curso no se le cambia la regla a mitad de camino.
         f["autocomprobacion"] = True
+        # Normas consultadas y escritas (acta por norma, referencia leida, auditoria de
+        # dependencias): rige para los specs aprobados desde que existe. Igual que arriba.
+        f["normas_en_acta"] = True
     arquitectura.registrar_aprobacion(p, data, f)
     save_backlog(p, data)
     bitacora(p, f"spec #{f['id']} approved por {quien} ({len(acs)} AC)"
@@ -1111,6 +1123,31 @@ def cmd_revision(args) -> None:
     if faltan:
         sys.exit(f"[!!] el review no responde por: {', '.join(faltan)}\n"
                  "     Cada AC-n necesita una fila que lo nombre y cite archivo:linea.")
+    # Las normas de ingenieria (libros, OWASP, Context7) se auditan o no se sabe: sin
+    # una fila por norma, "audito seguridad y esta limpio" no se distingue de "no lo miro".
+    import normas
+    try:
+        detectadas, sin_medir = normas.materias_detectadas(p, data, f, sp.read_text(encoding="utf-8"))
+    except Exception as exc:      # no poder medir el diff no afloja el acta: solo se pierde este cruce
+        detectadas, sin_medir = {}, [str(exc)]
+    exige_consulta = data["rules"].get("require_consulta_normas", True)
+    if not isinstance(exige_consulta, bool):
+        sys.exit(f"[!!] rules.require_consulta_normas invalido ({exige_consulta!r}): debe ser true o false")
+    leidas = normas.consultadas(p["root"], f["id"]) if exige_consulta else None
+    sin_norma = normas.problemas_acta(rtext, args.veredicto, detectadas, leidas, f["id"], p["root"])
+    avisos_normas = [f"no pude medir que normas toca el diff ({x}): el acta se acepta sin ese cruce"
+                     for x in sin_medir]
+    if sin_norma and f.get("normas_en_acta"):
+        sys.exit(f"[!!] el review de #{f['id']} no responde por las normas de ingenieria:\n"
+                 + "".join(f"     - {x}\n" for x in sin_norma)
+                 + "     El formato lo imprime el briefing (revision.py --briefing) y\n"
+                 "     normas.py --acta. Lo completa el revisor, no quien sella: una referencia\n"
+                 "     que el revisor no leyo no se da por leida corriendo el comando al sellar.")
+    if sin_norma:
+        # El spec se aprobo antes de que esta regla existiera: a una feature en curso
+        # no se le cambia la regla a mitad de camino. Se avisa y se sella.
+        avisos_normas += [f"normas de ingenieria (aviso: el spec de #{f['id']} es anterior a la regla): {x}"
+                          for x in sin_norma]
 
     quien = _firmante(args.por)
     sello = (f"Revisado: {args.veredicto} · {now_iso()} · {quien} · "
@@ -1133,6 +1170,8 @@ def cmd_revision(args) -> None:
     vault.sincronizar_rapido(p)
     print(f"[ok] review #{f['id']} sellado como {args.veredicto} "
           f"(cubre {len(acs)} AC)")
+    for x in avisos_normas:
+        print(f"[!]  {x}")
 
 
 # --- verify ----------------------------------------------------------------
@@ -1561,23 +1600,37 @@ def cmd_close(args) -> None:
         fallos.extend(f"arquitectura: {x}" for x in fallos_arq)
         avisos_cierre.extend(f"arquitectura: {x}" for x in avisos_arq)
 
-        # Guardia OWASP sobre el diff: secretos hardcodeados bloquean (A02);
-        # cambios en manifiestos/lockfiles avisan para confirmar `stack.py auditar` (A06).
+        # Guardia OWASP sobre el diff: secretos hardcodeados bloquean (A07:2025). Un diff que
+        # toco manifiestos o lockfiles (cadena de suministro, A03:2025) exige la auditoria del
+        # escaner registrada sobre esas mismas dependencias: un aviso "confirma que corriste"
+        # no distinguia al que la corrio del que no.
         import seguridad
         sec = seguridad.auditar_diff_feature(p, data, f)
         for em in sec.get("errores_medicion") or []:
             fallos.append(f"seguridad (no se pudo medir): {em}")
         for s in sec["secrets"]:
             fallos.append(
-                f"seguridad (OWASP A02): posible {s['rule']} en {s['file']}:{s['line']} "
+                f"seguridad ({seguridad.ETIQUETA_SECRETOS}): posible {s['rule']} en {s['file']}:{s['line']} "
                 "(retira el secreto y rotalo; usa '# harness-ignore-secret' solo si es un valor sintetico de prueba)"
             )
+        exige_auditoria = rules.get("require_auditoria_deps", True)
+        if not isinstance(exige_auditoria, bool):
+            fallos.append(f"rules.require_auditoria_deps invalido ({exige_auditoria!r}): debe ser true o false")
+            exige_auditoria = True
         for dep in sec["deps_por_repo"]:
             archivos = ", ".join(dep["files"][:5]) + ("..." if len(dep["files"]) > 5 else "")
-            avisos_cierre.append(
-                f"seguridad (OWASP A06): el diff en {dep['repo_name']} toco dependencias ({archivos}); "
-                f"confirma que corriste `stack.py auditar --repo {dep['repo_path']}` (exit 0)"
-            )
+            vale, texto = seguridad.estado_auditoria(f, dep)
+            etiqueta = f"seguridad ({seguridad.ETIQUETA_DEPENDENCIAS}): dependencias tocadas ({archivos}); "
+            if vale:
+                if texto:
+                    avisos_cierre.append(etiqueta + texto)
+            elif not exige_auditoria:
+                avisos_cierre.append(etiqueta + texto + " (rules.require_auditoria_deps=false: no bloquea)")
+            elif not f.get("normas_en_acta"):
+                # Spec aprobado antes de que la regla existiera: avisa, no bloquea.
+                avisos_cierre.append(etiqueta + texto + " (aviso: el spec es anterior a la regla)")
+            else:
+                fallos.append(etiqueta + texto)
 
         # Mecanismo 1 (Feedback Loop + Feature Map): obligatorio por defecto (rules.require_feature_map).
         import feature_map
@@ -1599,7 +1652,7 @@ def cmd_close(args) -> None:
         # Mecanismo 3 (Guardrails deterministas): bloquea violaciones de patrones, ruido de IA y fronteras.
         import guardrails
         try:
-            gr = guardrails.auditar_feature(p, data, f)
+            gr = guardrails.auditar_feature(p, data, f, con_secretos=False)   # los secretos ya salieron arriba
             for bl in gr["bloqueos"]:
                 loc = f"{bl['file']}:{bl['line']}" if bl["line"] else bl["file"]
                 fallos.append(f"guardrails [{bl['id']}] en {loc}: {bl['mensaje']}")

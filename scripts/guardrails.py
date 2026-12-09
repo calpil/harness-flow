@@ -96,7 +96,7 @@ REGLAS_DEFAULT: tuple[dict[str, Any], ...] = (
         "globs": ["**/*.js", "**/*.jsx", "**/*.ts", "**/*.tsx", "**/*.mjs", "**/*.cjs"],
         "excluir_no_prod": True,
         "patron": r"(?<![.\w])(?:eval\s*\(|new\s+Function\s*\()",
-        "mensaje": "eval() / new Function() prohibido por riesgo de inyeccion (OWASP A03)",
+        "mensaje": "eval() / new Function() prohibido por riesgo de inyeccion (OWASP A05:2025)",
     },
     {
         "id": "no-html-crudo",
@@ -105,7 +105,7 @@ REGLAS_DEFAULT: tuple[dict[str, Any], ...] = (
         "globs": ["**/*.js", "**/*.jsx", "**/*.ts", "**/*.tsx", "**/*.cs", "**/*.cshtml"],
         "excluir_no_prod": True,
         "patron": r"\b(?:dangerouslySetInnerHTML|bypassSecurityTrustHtml)\b|\bHtml\.Raw\s*\(",
-        "mensaje": "HTML crudo sin sanitizar prohibido (XSS / OWASP A03)",
+        "mensaje": "HTML crudo sin sanitizar prohibido (XSS / OWASP A05:2025)",
     },
     {
         "id": "no-pickle-inseguro",
@@ -114,7 +114,7 @@ REGLAS_DEFAULT: tuple[dict[str, Any], ...] = (
         "globs": ["**/*.py"],
         "excluir_no_prod": True,
         "patron": r"\bpickle\.loads?\s*\(",
-        "mensaje": "pickle.load(s) prohibido por deserializacion insegura (OWASP A08)",
+        "mensaje": "pickle.load(s) prohibido por deserializacion insegura (OWASP A08:2025)",
     },
     {
         "id": "no-debugger",
@@ -132,7 +132,7 @@ REGLAS_DEFAULT: tuple[dict[str, Any], ...] = (
         "globs": ["**/*.js", "**/*.ts", "**/*.py", "**/*.go", "**/*.cs", "**/*.java", "**/*.kt", "**/*.rs"],
         "excluir_no_prod": True,
         "patron": r"""["']alg["']\s*[:=]\s*["']none["']""",
-        "mensaje": "JWT con alg:'none' prohibido (OWASP A07)",
+        "mensaje": "JWT con alg:'none' prohibido (OWASP A07:2025)",
     },
     {
         "id": "py-no-bare-except",
@@ -353,10 +353,17 @@ def escanear_diff_guardrails(
     *,
     stack_id: str | None = None,
     prefijo_repo: str = "",
+    con_secretos: bool = True,
 ) -> dict[str, list[dict[str, Any]]]:
-    """Audita lineas agregadas de un unified diff contra reglas, comentarios y fronteras.
+    """Audita lineas agregadas de un unified diff contra reglas, comentarios, fronteras y secretos.
 
     Devuelve `{"bloqueos": [...], "avisos": [...]}`.
+
+    Los secretos (`sin-secretos`) van aqui para que se vean ANTES del commit, en
+    verify y en la subida: `gate.py close` los bloqueaba cuando ya estaban en la
+    historia de la rama. No es una regla del proyecto: no se desactiva, y la unica
+    exencion es `harness-ignore-secret` en la linea de un valor sintetico de prueba.
+    `con_secretos=False` es para quien ya los reporta por su cuenta (close, briefing).
     """
     bloqueos: list[dict[str, Any]] = []
     avisos: list[dict[str, Any]] = []
@@ -450,6 +457,17 @@ def escanear_diff_guardrails(
                     }
                     (bloqueos if hit["severidad"] == "block" else avisos).append(hit)
 
+    if con_secretos:
+        for sec in seguridad.escanear_diff_seguridad(diff_text, prefijo_repo=prefijo_repo)["secrets"]:
+            bloqueos.append({
+                "id": seguridad.SECRETOS_ID,
+                "file": sec["file"],
+                "line": sec["line"],
+                "severidad": "block",
+                "mensaje": (f"posible {sec['rule']} ({seguridad.ETIQUETA_SECRETOS}): retira el secreto y rotalo "
+                            "antes de commitear; `harness-ignore-secret` solo si es un valor sintetico de prueba"),
+            })
+
     return {"bloqueos": bloqueos, "avisos": avisos}
 
 
@@ -540,7 +558,8 @@ def _diff_repo_pendiente(repo: Path) -> str:
         return ""
 
 
-def auditar_feature(p: dict, data: dict, f: dict, *, incluir_working_tree: bool = True) -> dict[str, Any]:
+def auditar_feature(p: dict, data: dict, f: dict, *, incluir_working_tree: bool = True,
+                    con_secretos: bool = True) -> dict[str, Any]:
     """Audita el diff real de la feature (monorepo o multi-repo) + comandos guardrail."""
     cfg = cargar_config(p)
     bloqueos: list[dict[str, Any]] = []
@@ -567,7 +586,8 @@ def auditar_feature(p: dict, data: dict, f: dict, *, incluir_working_tree: bool 
             if err:
                 errores_medicion.append(err)
             elif diff:
-                res = escanear_diff_guardrails(diff, cfg, stack_id=sid, prefijo_repo=nombre)
+                res = escanear_diff_guardrails(diff, cfg, stack_id=sid, prefijo_repo=nombre,
+                                               con_secretos=con_secretos)
                 bloqueos.extend(res["bloqueos"])
                 avisos.extend(res["avisos"])
             cb, ca, ce = _ejecutar_comandos_guardrail(cfg, wt, stack_id=sid, repo_name=nombre)
@@ -597,7 +617,7 @@ def auditar_feature(p: dict, data: dict, f: dict, *, incluir_working_tree: bool 
     if err:
         errores_medicion.append(err)
     elif diff:
-        res = escanear_diff_guardrails(diff, cfg, stack_id=sid)
+        res = escanear_diff_guardrails(diff, cfg, stack_id=sid, con_secretos=con_secretos)
         bloqueos.extend(res["bloqueos"])
         avisos.extend(res["avisos"])
     cb, ca, ce = _ejecutar_comandos_guardrail(cfg, arbol, stack_id=sid, repo_name=arbol.name)
@@ -624,6 +644,8 @@ def lineas_brief(p: dict, data: dict, f: dict) -> list[str]:
     L = [
         "",
         f"GUARDRAILS DETERMINISTAS (bloquean gate.py verify y gate.py close · comentarios: {cfg.get('comentarios', 'anti-ruido')}):",
+        f"  siempre activo: {seguridad.SECRETOS_ID} (secretos, tokens y claves en las lineas agregadas; "
+        f"{seguridad.ETIQUETA_SECRETOS})",
         f"  reglas bloqueantes activas ({len(bloqueantes)}): "
         + (", ".join(r["id"] for r in bloqueantes[:10]) or "ninguna"),
     ]

@@ -179,6 +179,12 @@ DEFAULT_RULES = {
     "require_feature_map": True,
     # Mecanismo 2 (Agent Evals de skills/lecciones): opt-in por proyecto.
     "require_skill_eval": False,
+    # Cadena de suministro (OWASP A03:2025): una feature cuyo diff toca manifiestos o
+    # lockfiles no cierra sin `stack.py auditar --feature` vigente sobre esas dependencias.
+    "require_auditoria_deps": True,
+    # Una norma que el acta marca "si" exige que su referencia se haya leido para la
+    # feature (`normas.py --ref <id> --seccion|--completa --feature <id>`).
+    "require_consulta_normas": True,
     "rutas_protegidas": ["docs/prd/**", "docs/sdd.md", "docs/constitution.md", ".env"],
 }
 
@@ -860,14 +866,28 @@ def avisos_vertical_spec(text: str, rules: dict | None = None) -> list[str]:
             f"vertical-slice: costura acoplada a detalles internos ({detalle}); "
             "prueba comportamiento en la interfaz publica mas alta practica"
         )
-    expuestos = [ac for ac, val in costuras.items() if _COSTURA_EXPUESTA_RE.search(val)]
+    falta = falta_ac_negativo(limpio)
+    if falta:
+        avisos.append(falta)
+    return avisos
+
+
+def falta_ac_negativo(text: str) -> str | None:
+    """El motivo si el spec expone un endpoint y no dice que pasa cuando NO debe funcionar.
+
+    `check-spec` y `enmienda` lo muestran como aviso (a un spec ya sellado no se le
+    cambia la regla). `approve-spec` no sella un spec nuevo con este hueco: el revisor
+    lo marca como hallazgo mayor, y a esa altura el codigo ya esta escrito sin el rechazo.
+    """
+    limpio = _HTML_COMENTARIO_RE.sub("", text)
+    expuestos = [ac for ac, val in ac_costuras(limpio).items() if _COSTURA_EXPUESTA_RE.search(val)]
     if expuestos and not ac_negativos(limpio) and not _fuera_de_alcance_exime_negativo(limpio):
-        avisos.append(
+        return (
             f"seguridad: {', '.join(expuestos)} exponen un endpoint y ningun AC es negativo; el revisor "
             "marca como MAYOR un endpoint sin test de rechazo. Agrega un AC '[negativo]' (sin permiso, "
             "entrada invalida, fuera de limite) o di en '## Fuera de alcance' por que no aplica"
         )
-    return avisos
+    return None
 
 
 # Un AC negativo dice que pasa cuando NO debe funcionar: sin permiso, con entrada

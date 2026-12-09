@@ -1205,6 +1205,41 @@ def _herramienta_disponible(herramienta: str, repo: Path) -> bool:
     return shutil.which(herramienta) is not None
 
 
+def _registrar_auditoria_en_feature(args, repo_path: Path, res: dict[str, Any], hablar: bool) -> None:
+    """Deja en la feature que dijo el escaner y sobre que dependencias (seguridad.registrar_auditoria).
+
+    El backlog se lee DESPUES de correr el escaner: puede tardar minutos, y escribir
+    el que se cargo antes pisaria lo que otro gate sello mientras tanto.
+    """
+    import seguridad
+    from comun import bitacora, get_feature, load_backlog, now_iso, paths, save_backlog
+    estado = res.get("estado") or AUDITORIA_SIN_MEDIR
+    aceptada = None
+    if args.aceptar is not None:
+        motivo, quien = args.aceptar.strip(), (args.por or "").strip()
+        sin_control = lambda t: not any(ord(c) < 32 or ord(c) == 127 or c in "\x85\u2028\u2029" for c in t)
+        if estado == AUDITORIA_LIMPIA:
+            sys.exit("[!!] la auditoria salio limpia: no hay nada que aceptar. Repite el comando sin --aceptar.")
+        if not (args.yes and quien and motivo and sin_control(motivo) and sin_control(quien)):
+            sys.exit("[!!] cerrar con una auditoria de dependencias que no salio limpia lo decide el USUARIO.\n"
+                     "     PREGUNTALE con un formulario (que reporto el escaner y por que no se corrige ahora) y,\n"
+                     "     con su SI, repite el comando con --aceptar '<motivo>' --yes --por <su nombre>.")
+        aceptada = {"por": quien, "motivo": motivo, "at": now_iso()}
+    p = paths()
+    data = load_backlog(p)
+    f = get_feature(data, args.feature)
+    reg = seguridad.registrar_auditoria(f, repo_path, estado, res.get("audit_command"), now_iso(), aceptada)
+    save_backlog(p, data)
+    bitacora(p, f"auditoria de dependencias #{f['id']} en {repo_path.name}: {estado}"
+                + (f" (aceptada por {aceptada['por']})" if aceptada else ""))
+    if hablar:
+        if reg["firma"] is None:
+            print(f"\n[i] {repo_path.name} no tiene manifiestos de dependencias: quedo registrado igual.")
+        print(f"\n[{'ok' if estado == AUDITORIA_LIMPIA or aceptada else '!!'}] auditoria registrada en la feature "
+              f"#{f['id']}: {estado}" + (f", aceptada por {aceptada['por']}" if aceptada else "")
+              + ". Vale mientras los manifiestos no cambien.")
+
+
 def auditar_seguridad_y_versiones(
     repo: Path,
     stack_id: str | None = None,
@@ -2395,6 +2430,13 @@ def main() -> None:
     p_aud.add_argument("--openapi", default=None, help="Ruta al archivo openapi.json/yaml para escaneo DAST de API")
     p_aud.add_argument("--target-url", default=None, help="URL objetivo para escaneo DAST (default: http://localhost:8080)")
     p_aud.add_argument("--json", action="store_true", help="Salida en formato JSON")
+    p_aud.add_argument("--feature", help="Registra el resultado en la feature: gate.py close lo exige si su diff "
+                                         "toco manifiestos o lockfiles. Correlo desde la raiz del proyecto")
+    p_aud.add_argument("--aceptar", metavar="MOTIVO",
+                       help="con --feature: el USUARIO acepta cerrar con una auditoria que no salio limpia "
+                            "(vulnerabilidad heredada, sin escaner en esta maquina). Exige --yes --por")
+    p_aud.add_argument("--yes", action="store_true", help="el SI del usuario para --aceptar")
+    p_aud.add_argument("--por", help="nombre del usuario que acepto")
 
     # refactorizar
     p_ref = sub.add_parser("refactorizar", help="Planifica o ejecuta scaffolding para alinear con la arquitectura")
@@ -2551,6 +2593,8 @@ def main() -> None:
         sys.exit(0 if diag["compliant"] else 1)
 
     if args.cmd == "auditar":
+        if args.aceptar is not None and not args.feature:
+            sys.exit("[!!] --aceptar va con --feature <id>: se acepta el resultado para una feature.")
         res = auditar_seguridad_y_versiones(
             repo_path,
             args.stack,
@@ -2612,6 +2656,8 @@ def main() -> None:
                     print("Salida DAST:")
                     for line in dast_info["output"].splitlines()[:15]:
                         print(f"  | {line}")
+        if args.feature:
+            _registrar_auditoria_en_feature(args, repo_path, res, hablar=not args.json)
         sys.exit(salida)
 
     if args.cmd == "normalizar":

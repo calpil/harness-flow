@@ -9,6 +9,8 @@ import subprocess
 import sys
 import tempfile
 import unittest
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import acta_normas  # noqa: E402
 
 SCRIPTS = Path(os.environ.get("HARNESS_TEST_SCRIPTS", Path(__file__).resolve().parents[1] / "scripts"))
 
@@ -35,7 +37,7 @@ class MultiRepoCloseTests(unittest.TestCase):
         self.spec.write_text('Estado: draft\n- AC-1: Given repos When closed Then integrated\n'
                              'Comando: `git -C alpha merge-base --is-ancestor HEAD HEAD`\n')
         (self.root / "docs" / "impl-7.md").write_text("## AC-1\nalpha/feature.txt:1\n")
-        (self.root / "docs" / "review-7.md").write_text("## AC-1\nalpha/feature.txt:1\n")
+        (self.root / "docs" / "review-7.md").write_text("## AC-1\nalpha/feature.txt:1\n" + acta_normas.sellable(self.root, "7"))
         (self.root / "docs" / "constitution.md").write_text("User contract\n")
         (self.root / "harness" / "progress" / "current-7.md").write_text("Fixture progress\n")
         self.data = {"project": "fixture", "rules": {"require_docs_al_dia": False}, "features": [

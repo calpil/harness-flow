@@ -63,8 +63,9 @@ flowchart TD
     H37["<b>Hito 37: Grok Carga el Stack del Rol</b><br/>Rules y skills de front y backend en .grok/ de la sesión, con nombre de stack"]
     H39["<b>Hito 39: Tres Mecanismos de Autonomía</b><br/>Feature Map, evals y guardrails; AC manuales por el agente, hook pre-push y SÍ del usuario"]
     H38["<b>Hito 38: Stacks .NET en Capas y .NET MVC</b><br/>dotnet-layered y dotnet-mvc; el stack específico desplaza al general (supersedes)"]
+    H40["<b>Hito 40: Las Normas se Consultan y Queda Escrito</b><br/>Acta por norma, referencia por sección, OWASP Top 10:2025, secretos antes del cierre y auditoría de dependencias registrada"]
 
-    H1 --> H2 --> H3 --> H4 --> H5 --> H6 --> H7 --> H8 --> H9 --> H10 --> H11 --> H12 --> H13 --> H14 --> H15 --> H16 --> H17 --> H18 --> H19 --> H20 --> H21 --> H22 --> H23 --> H24 --> H25 --> H26 --> H27 --> H28 --> H29 --> H30 --> H31 --> H32 --> H33 --> H34 --> H35 --> H36 --> H37 --> H38 --> H39
+    H1 --> H2 --> H3 --> H4 --> H5 --> H6 --> H7 --> H8 --> H9 --> H10 --> H11 --> H12 --> H13 --> H14 --> H15 --> H16 --> H17 --> H18 --> H19 --> H20 --> H21 --> H22 --> H23 --> H24 --> H25 --> H26 --> H27 --> H28 --> H29 --> H30 --> H31 --> H32 --> H33 --> H34 --> H35 --> H36 --> H37 --> H38 --> H39 --> H40
 ```
 
 ---
@@ -75,7 +76,7 @@ Los documentos de `docs/` complementan y fundamentan las guías operativas que l
 
 * [`references/ingenieria-software-gergely-orosz.md`](../references/ingenieria-software-gergely-orosz.md): Ingeniería de software pragmática (Gergely Orosz), estándar Design Docs / RFCs, entrega predecible y revisiones sin nitpicking.
 * [`references/code-complete-mcconnell.md`](../references/code-complete-mcconnell.md): *Code Complete* (Steve McConnell). Lectura cerrada, partes I a VII: construcción, calidad, integración y oficio. El layout lo pone el formateador. El comentario dice el porqué.
-* [`references/seguridad-owasp-y-zap.md`](../references/seguridad-owasp-y-zap.md): Seguridad web en el SDLC (OWASP Top 10, CLASP y ZAP): casos de abuso en PRD, barricadas en SDD, TDD defensivo y escaneo DAST.
+* [`references/seguridad-owasp-y-zap.md`](../references/seguridad-owasp-y-zap.md): Seguridad en el SDLC (OWASP Top 10:2025, ASVS, SAMM y ZAP): equivalencia 2021→2025, casos de abuso en PRD, barricadas en SDD, TDD defensivo, secretos, auditoría de dependencias y escaneo DAST.
 * [`references/microservicios-sam-newman.md`](../references/microservicios-sam-newman.md): Principios de microservicios y sistemas distribuidos (Sam Newman), Database per Service, resiliencia y contratos.
 * [`references/ai-engineering-chip-huyen.md`](../references/ai-engineering-chip-huyen.md): Arquitectura de AI Engineering (Chip Huyen), pipeline de 5 capas, Structured Outputs y mitigación de sesgos en AI-as-a-Judge.
 * [`references/algoritmos-y-estructuras-clrs.md`](../references/algoritmos-y-estructuras-clrs.md): Fundamentos de algoritmos y estructuras de datos (CLRS), análisis asintótico, ordenación topológica y prevención de anti-patrones.
@@ -86,7 +87,7 @@ Los documentos de `docs/` complementan y fundamentan las guías operativas que l
 * [`references/comunicacion-ste100-y-prompts.md`](../references/comunicacion-ste100-y-prompts.md): Norma de redacción técnica ASD-STE100 y optimización de prompts de Karpathy.
 * [`references/context7-documentacion-oficial.md`](../references/context7-documentacion-oficial.md): Integración con Context7 MCP, enlaces oficiales por stack y escáneres de seguridad CVE.
 * [`references/vertical-slice.md`](../references/vertical-slice.md): Metodología de desarrollo vertical, costuras públicas y modo Pair automático (cuándo un formulario hace falta).
-* [`references/normas-de-ingenieria.md`](../references/normas-de-ingenieria.md): Registro de las 12 normas de ingeniería (`scripts/normas.py`), cuadro norma × rol, cómo llega cada una a producto, leader, implementer y revisor en cualquier host, AC negativos, bloque `documentation`/`security_audit` del manifest y exit de `stack.py auditar`.
+* [`references/normas-de-ingenieria.md`](../references/normas-de-ingenieria.md): Registro de las 13 normas de ingeniería (`scripts/normas.py`), cuadro norma × rol, cómo llega cada una a producto, leader, implementer y revisor en cualquier host, AC negativos, bloque `documentation`/`security_audit` del manifest y exit de `stack.py auditar`.
 * [`references/grok-sesion-stacks.md`](../references/grok-sesion-stacks.md): En Grok, el rol copia a `.grok/` las rules y skills del stack que toca (front y backend). El PRD no las copia.
 * [`references/hallazgos.md`](../references/hallazgos.md): Qué hacer con lo que se encuentra en el código mientras se trabaja en otra cosa: enmienda antes que ficha, `hallazgo.py` y cuándo `add.py` crea una ficha.
 * [`references/arquitectura-heredada.md`](../references/arquitectura-heredada.md): Trinquete de arquitectura para proyectos con código anterior al arnés: inventario, base, cuota de normalización y casos límite.

@@ -8,6 +8,8 @@ import subprocess
 import sys
 import tempfile
 import unittest
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import acta_normas  # noqa: E402
 
 SCRIPTS = Path(os.environ.get("HARNESS_TEST_SCRIPTS", Path(__file__).resolve().parents[1] / "scripts"))
 CMD = "go test -tags integration -count=1 -json ./..."
@@ -102,7 +104,8 @@ class RetiradosTests(unittest.TestCase):
              "base_sha": self.base_sha, "source_sha": source, "target_branch": "develop",
              "target_sha": self.git(self.repo, "rev-parse", "HEAD")}]}))
         self.ok("worktree.py", "register", "--feature", "7", "--manifest", str(manifest))
-        (self.root / "docs" / "review-7.md").write_text("## AC-1\nalpha/feature.txt:1\n" + review)
+        (self.root / "docs" / "review-7.md").write_text("## AC-1\nalpha/feature.txt:1\n" + review
+                                                        + acta_normas.sellable(self.root, "7"))
         self.ok("gate.py", "verify", "--feature", "7")
         self.ok("gate.py", "revision", "--feature", "7", "--veredicto", "approved", "--por", "Fixture reviewer")
 

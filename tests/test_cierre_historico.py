@@ -14,6 +14,8 @@ import unittest
 
 import test_frontend_runner as frontend_fixture
 from test_frontend_runner import SCRIPTS, NODE_FILES
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import acta_normas  # noqa: E402
 
 CMD = "go test -tags integration -count=1 -json ./..."
 MOD = "fixture.invalid/alpha"
@@ -103,7 +105,7 @@ class CierreHistoricoGoTests(unittest.TestCase):
         self.retirados.write_text(json.dumps({"version": 1, "feature": feature, "retirados": {micro: bajas}}))
 
     def seal(self, review="## AC-1\nalpha/feature.txt:1\n"):
-        (self.root / "docs" / "review-15.md").write_text(review)
+        (self.root / "docs" / "review-15.md").write_text(review + acta_normas.sellable(self.root, "15"))
         self.ok("gate.py", "verify", "--feature", "15")
         self.ok("gate.py", "revision", "--feature", "15", "--veredicto", "approved", "--por", "Fixture reviewer")
 
@@ -477,7 +479,7 @@ class CierreHistoricoFrontendTests(unittest.TestCase):
         return self.retirados
 
     def seal(self, review="## AC-1\nfront/feature.txt:1\n"):
-        (self.root / "docs/review-15.md").write_text(review)
+        (self.root / "docs/review-15.md").write_text(review + acta_normas.sellable(self.root, "15"))
         self.ok("gate.py", "verify", "--feature", "15")
         self.ok("gate.py", "revision", "--feature", "15", "--veredicto", "approved", "--por", "Fixture reviewer")
 
@@ -610,6 +612,11 @@ class CierreHistoricoFrontendTests(unittest.TestCase):
         (hallazgo P3 ronda 2: el check estaba duplicado sin cobertura propia
         para measure_historico)."""
         (self.t.repo / "go.mod").write_text("module fixture.invalid/mixed\n\ngo 1.22\n")
+        # El go.mod nuevo es un manifiesto de dependencias: close exigiria antes su auditoria
+        # (require_auditoria_deps). Aqui se mide el rechazo de repo mixto, no esa regla.
+        data = json.loads(self.backlog.read_text())
+        data["rules"]["require_auditoria_deps"] = False
+        self.backlog.write_text(json.dumps(data))
         source = self.t.commit("fixture: repo mixto Go+frontend")
         self.ok("worktree.py", "register", "--feature", "15", "--manifest", str(self.manifest(source)))
         self.seal()

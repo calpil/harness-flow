@@ -26,6 +26,8 @@ import unittest
 SCRIPTS = Path(os.environ.get("HARNESS_TEST_SCRIPTS", Path(__file__).resolve().parents[1] / "scripts"))
 sys.path.insert(0, str(SCRIPTS))
 import retiros  # noqa: E402  el lector de literales y la cita tambien se prueban en proceso
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import acta_normas  # noqa: E402
 
 CMD = "go test -tags integration -count=1 -json ./..."
 MOD = "fixture.invalid/alpha"
@@ -270,7 +272,7 @@ class _Fixture(unittest.TestCase):
         self.ok("worktree.py", "register", "--feature", self.FEATURE, "--manifest", str(manifest))
 
     def sellar(self, review, por="Fixture reviewer"):
-        (self.root / "docs" / f"review-{self.FEATURE}.md").write_text(review)
+        (self.root / "docs" / f"review-{self.FEATURE}.md").write_text(review + acta_normas.sellable(self.root, self.FEATURE))
         self.ok("gate.py", "verify", "--feature", self.FEATURE)
         self.ok("gate.py", "revision", "--feature", self.FEATURE, "--veredicto", "approved", "--por", por)
 

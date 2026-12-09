@@ -18,6 +18,24 @@ quien escribio el codigo no se le dijo: tests/test_normas.py lo comprueba.
 
 Una norma aplica solo si el cambio toca su materia (una feature sin llamadas a
 un LLM no tiene nada que cumplir de la norma de IA). Eso lo dice `cuando`.
+
+Que cada norma se miro queda escrito: el acta del revisor lleva la seccion
+`## Normas auditadas`, una fila por norma, y `gate.py revision` no sella sin
+ella (`problemas_acta`). Antes no se distinguia "audito OWASP y esta limpio" de
+"no lo miro".
+
+Las referencias se leen por indice, por seccion o enteras (`--ref <id>`,
+`--seccion <texto>`, `--completa`): Code Complete pesa 118 KB y nadie lo abre
+entero para una duda puntual. `--ref <id>` solo lista las secciones.
+
+Tres cosas que el acta sola no garantizaba y ahora se miden:
+- que norma toca el cambio no queda solo a criterio: `materias_detectadas` lee
+  el spec y el diff, y una norma detectada no puede ir como "no aplica";
+- leer la referencia deja rastro: `--feature <id>` registra la consulta, y una
+  norma marcada "si" sin su referencia consultada no se sella;
+- a una feature en curso no se le cambia la regla: todo esto rige para los specs
+  aprobados desde que existe (`normas_en_acta` en el backlog); las anteriores
+  reciben el aviso.
 """
 from __future__ import annotations
 
@@ -183,13 +201,21 @@ NORMAS: list[dict] = [
             "Un bucle de auto-correccion o agentico tiene un tope estricto de 2 iteraciones; despues degrada o aborta.",
             "La salida de un LLM se consume como Structured Output (JSON Schema o Tool Calling), nunca con "
             "regex sobre texto libre.",
-            "El input del usuario entra al prompt entre delimitadores semanticos, nunca concatenado crudo.",
+            "El input del usuario entra al prompt entre delimitadores semanticos, nunca concatenado crudo "
+            "(Prompt Injection, OWASP Top 10 for LLM Applications).",
+            "La salida de un LLM es entrada no confiable: validala antes de ejecutarla, renderizarla o pasarla "
+            "a SQL, shell o una decision de permisos (Improper Output Handling); una tool del agente lleva el "
+            "permiso minimo (Excessive Agency).",
         ],
         "audita": [
             (BLOQUEANTE, "llamadas a APIs de LLMs sin timeout ni reintentos resilientes (backoff + jitter)"),
             (BLOQUEANTE, "loops agenticos o de auto-correccion sin limite estricto de <= 2 iteraciones"),
             (MAYOR, "parsing de texto libre en lugar de Structured Outputs (JSON Schema / Tool Calling)"),
-            (MAYOR, "concatenacion directa de inputs de usuario en prompts sin delimitadores semanticos"),
+            (MAYOR, "concatenacion directa de inputs de usuario en prompts sin delimitadores semanticos "
+                    "(Prompt Injection, OWASP Top 10 for LLM Applications)"),
+            (MAYOR, "salida de un LLM usada sin validar en SQL, shell, HTML o una decision de permisos "
+                    "(Improper Output Handling), o tools de agente con mas permiso del que el AC pide "
+                    "(Excessive Agency)"),
         ],
     },
     {
@@ -234,15 +260,15 @@ NORMAS: list[dict] = [
             "El formato lo decide el formateador del stack, no tu criterio.",
         ],
         "audita": [
-            (BLOQUEANTE, "errores tragados: `catch` vacios o manejadores que silencian la falla y simulan exito "
-                         "(MAYOR si el fallo queda registrado pero no se propaga)"),
+            (BLOQUEANTE, "errores tragados (OWASP A10:2025): `catch` vacios o manejadores que silencian la "
+                         "falla y simulan exito (MAYOR si el fallo queda registrado pero no se propaga)"),
             (MAYOR, "ruptura de la barricada defensiva: el dominio procesa datos externos sin validar"),
             (MAYOR, "datos de negocio inventados (defaults no comprobados) donde se exige correccion estricta"),
         ],
     },
     {
         "id": "seguridad",
-        "titulo": "Seguridad de aplicaciones (OWASP Top 10, CLASP)",
+        "titulo": "Seguridad de aplicaciones (OWASP Top 10:2025, ASVS, SAMM)",
         "ref": "seguridad-owasp-y-zap.md",
         "cuando": "el cambio expone un endpoint, consulta datos, llama a una URL externa o toca credenciales",
         "producto": {"prd": ["El PRD incluye los casos de abuso: quien podria usar mal la funcionalidad, "
@@ -268,17 +294,17 @@ NORMAS: list[dict] = [
             "bloquea IPs privadas y metadata de la nube.",
         ],
         "audita": [
-            (BLOQUEANTE, "inyeccion (A03): concatenacion dinamica de parametros en SQL/NoSQL, scripts o shell, "
+            (BLOQUEANTE, "inyeccion (A05:2025): concatenacion dinamica de parametros en SQL/NoSQL, scripts o shell, "
                          "o XSS por HTML crudo sin sanitizar (`innerHTML`, `dangerouslySetInnerHTML`, "
                          "`bypassSecurityTrustHtml`, `Html.Raw`)"),
-            (BLOQUEANTE, "secretos o credenciales en el diff o en los commits (A02)"),
-            (BLOQUEANTE, "control de acceso roto (A01): endpoints o queries que no filtran por tenant/usuario (IDOR)"),
-            (BLOQUEANTE, "autenticacion rota (A07): JWT sin validar firma/iss/aud/exp, algoritmo `none` o bypass de sesion"),
-            (BLOQUEANTE, "deserializacion insegura (A08): `pickle.loads` o deserializadores binarios sobre entrada no confiable"),
-            (MAYOR, "SSRF (A10): peticiones salientes a URLs externas sin lista permitida ni bloqueo de IPs privadas"),
-            (MAYOR, "fuga en logs (A09): passwords, tokens, secretos o PII expuestos en logs o trazas"),
+            (BLOQUEANTE, "secretos o credenciales en el diff o en los commits (A07:2025; claves criptograficas A04:2025)"),
+            (BLOQUEANTE, "control de acceso roto (A01:2025): endpoints o queries que no filtran por tenant/usuario (IDOR)"),
+            (BLOQUEANTE, "autenticacion rota (A07:2025): JWT sin validar firma/iss/aud/exp, algoritmo `none` o bypass de sesion"),
+            (BLOQUEANTE, "deserializacion insegura (A08:2025): `pickle.loads` o deserializadores binarios sobre entrada no confiable"),
+            (MAYOR, "SSRF (A01:2025): peticiones salientes a URLs externas sin lista permitida ni bloqueo de IPs privadas"),
+            (MAYOR, "fuga en logs (A09:2025): passwords, tokens, secretos o PII expuestos en logs o trazas"),
             (MAYOR, "falta de tests negativos: endpoints con autenticacion o autorizacion sin un test de rechazo"),
-            (MENOR, "configuracion insegura (A05/A04): cabeceras de seguridad omitidas (CSP, HSTS, nosniff; "
+            (MENOR, "configuracion insegura (A02:2025) y diseno inseguro (A06:2025): cabeceras de seguridad omitidas (CSP, HSTS, nosniff; "
                     "sin `X-XSS-Protection` obsoleta), cookies sin `HttpOnly`/`Secure`/`SameSite`, falta de "
                     "rate limiting en auth o stack traces expuestos"),
         ],
@@ -296,14 +322,16 @@ NORMAS: list[dict] = [
             "Antes de usar una API de libreria o framework, contrastala con Context7 (`resolve-library-id`, "
             "`query-docs`) o con la documentacion oficial del stack: el bloque del stack trae el id y la URL.",
             "Ninguna API marcada como obsoleta (`@deprecated`).",
-            "Si agregas o subes una dependencia, corre `stack.py auditar --repo <repo>`: exit 1 son "
-            "vulnerabilidades, exit 2 es que no se pudo medir. Ninguno de los dos se da por bueno.",
+            "Si agregas o subes una dependencia, corre `stack.py auditar --repo <repo> --feature <id>`: "
+            "exit 1 son vulnerabilidades, exit 2 es que no se pudo medir. Ninguno de los dos se da por bueno, "
+            "y close se niega sin esa auditoria en verde.",
             "Sin Context7 ni acceso web, dilo en la evidencia con la lista de dependencias nuevas: no des "
             "la verificacion por hecha.",
         ],
         "audita": [
             (BLOQUEANTE, "dependencias nuevas con vulnerabilidades conocidas de severidad alta o critica "
-                         "(corre `stack.py auditar --repo <repo>` si el diff toca dependencias)"),
+                         "(cadena de suministro, OWASP A03:2025; corre `stack.py auditar --repo <repo> "
+                         "--feature <id>` si el diff toca dependencias: close exige esa auditoria)"),
             (MAYOR, "uso de APIs obsoletas (`@deprecated`) o de una sintaxis que la documentacion vigente retiro"),
             (MAYOR, "auditoria de versiones sin hacer: si no tienes Context7 ni acceso web, escribe en el acta "
                     "'versiones y APIs sin contrastar' con la lista de dependencias nuevas"),
@@ -412,19 +440,115 @@ def referencia(norma: dict) -> str:
     return str(REFERENCIAS / norma["ref"])
 
 
-def lineas_para_construir(con_spec: bool) -> list[str]:
+def _sin_tildes(texto: str) -> str:
+    import unicodedata
+    return unicodedata.normalize("NFKD", texto).encode("ascii", "ignore").decode().lower()
+
+
+def _en_fence(lineas: list[str]) -> list[bool]:
+    """True para cada linea dentro de un bloque de codigo: un `# titulo` ahi no es un encabezado."""
+    import re
+    abierto: tuple[str, int] | None = None
+    out: list[bool] = []
+    for ln in lineas:
+        m = re.match(r"^[^\S\n]*(`{3,}|~{3,})(.*)$", ln)
+        if m and abierto is None:
+            abierto = (m.group(1)[0], len(m.group(1)))
+            out.append(True)
+        elif m and m.group(1)[0] == abierto[0] and len(m.group(1)) >= abierto[1] and not m.group(2).strip():
+            abierto = None
+            out.append(True)
+        else:
+            out.append(abierto is not None)
+    return out
+
+
+def secciones(texto: str) -> list[dict]:
+    """Los encabezados de una referencia: nivel, titulo y el rango de lineas que cubre cada uno.
+
+    Una seccion llega hasta el siguiente encabezado de su nivel o de uno mas alto:
+    pedir `3. Guia` trae tambien `3.1` y `3.2`.
+    """
+    import re
+    lineas = texto.splitlines()
+    fences = _en_fence(lineas)
+    cabezas = []
+    for i, ln in enumerate(lineas):
+        m = None if fences[i] else re.match(r"^(#{1,6})\s+(.+?)\s*#*\s*$", ln)
+        if m:
+            cabezas.append({"nivel": len(m.group(1)), "titulo": m.group(2).strip(), "desde": i})
+    for k, c in enumerate(cabezas):
+        c["hasta"] = next((o["desde"] for o in cabezas[k + 1:] if o["nivel"] <= c["nivel"]), len(lineas))
+    return cabezas
+
+
+def _de_feature(feature=None, raiz=None) -> list[str]:
+    """Los argumentos que atan una consulta a una feature: con ellos queda registrada."""
+    if feature is None:
+        return []
+    return ["--feature", str(feature)] + (["--raiz", str(raiz)] if raiz else [])
+
+
+def lineas_indice(ruta: Path, feature=None, raiz=None) -> list[str]:
+    """El indice de una referencia: cada seccion con su tamano, para pedir solo la que hace falta."""
+    texto = ruta.read_text(encoding="utf-8")
+    L = [f"# indice de {ruta.name} ({len(texto.splitlines())} lineas)"]
+    for c in secciones(texto):
+        L.append(f"{'  ' * (c['nivel'] - 1)}- {c['titulo']}  ({c['hasta'] - c['desde']} lineas)")
+    de = _de_feature(feature, raiz)
+    L.append("")
+    L.append("para leer una seccion: " + comando("normas.py", "--ref", ruta.stem, "--seccion", "<texto>", *de))
+    L.append("para leerla entera:    " + comando("normas.py", "--ref", ruta.stem, "--completa", *de))
+    return L
+
+
+def lineas_seccion(ruta: Path, busca: str) -> list[str] | None:
+    """Las secciones cuyo titulo contiene `busca` (sin tildes ni mayusculas). None si ninguna."""
+    texto = ruta.read_text(encoding="utf-8")
+    lineas = texto.splitlines()
+    aguja = _sin_tildes(busca).strip()
+    if not aguja:
+        return None
+    L: list[str] = []
+    cubierto = -1
+    for c in secciones(texto):
+        if aguja in _sin_tildes(c["titulo"]) and c["desde"] >= cubierto:   # una hija ya impresa no se repite
+            L += lineas[c["desde"]:c["hasta"]] + [""]
+            cubierto = c["hasta"]
+    return L or None
+
+
+def lineas_para_construir(con_spec: bool, feature=None, raiz=None,
+                          detectadas: dict[str, str] | None = None) -> list[str]:
     """El bloque del brief: lo que cumple quien escribe el spec y el codigo.
 
     `con_spec` agrega lo que el leader deja en el spec; se pide mientras el
-    spec no esta sellado. Despues solo queda lo que hace el implementer.
+    spec no esta sellado y mientras tiene una enmienda en curso. Despues solo
+    queda lo que hace el implementer. Con `feature`, los comandos registran la
+    consulta en esa feature. `detectadas` marca las normas que el spec o el diff
+    de la feature ya tocan.
     """
+    de = _de_feature(feature, raiz)
+    detectadas = detectadas or {}
     L = ["", "=" * 72,
          "NORMAS DE INGENIERIA - las mismas que audita el revisor (su violacion es hallazgo)",
-         "cada una aplica solo si el cambio toca su materia; detalle en " + str(REFERENCIAS) + "/<ref>",
-         "para leer una referencia sin abrir el archivo: " + comando("normas.py", "--ref", "<id>"),
-         "=" * 72]
+         "cada una aplica solo si el cambio toca su materia (`alcance`); detalle en " + str(REFERENCIAS) + "/<ref>",
+         "Las lineas de abajo son el resumen. Si tu cambio toca la materia de una norma, LEE su referencia",
+         "antes de escribir: trae el porque, los ejemplos y los casos limite que el resumen no tiene.",
+         "  indice de una referencia: " + comando("normas.py", "--ref", "<id>", *de),
+         "  una seccion:              " + comando("normas.py", "--ref", "<id>", "--seccion", "<texto>", *de),
+         "para leer una referencia sin abrir el archivo: " + comando("normas.py", "--ref", "<id>", "--completa", *de),
+         "El revisor deja en su acta una fila por norma (`## Normas auditadas`): lo que no cumplas queda escrito."]
+    if de:
+        L.append("Leer una seccion o la referencia entera con esos comandos queda registrado en la feature: "
+                 "es la prueba de que se consulto.")
+    if detectadas:
+        L.append("TU FEATURE YA TOCA (detectado en el spec y el diff): " + ", ".join(detectadas)
+                 + ". Lee esas referencias primero.")
+    L.append("=" * 72)
     for n in NORMAS:
-        L.append(f"[{n['id']}] {n['titulo']} · alcance: {n['cuando']} · ref: {n['ref']}")
+        toca = f" · TU FEATURE LA TOCA: {detectadas[n['id']]}" if n["id"] in detectadas else ""
+        L.append(f"[{n['id']}] {n['titulo']} · alcance: {n['cuando']} · ref: {n['ref']}{toca}")
         if con_spec:
             L += [f"  en el spec: {x}" for x in n.get("spec", [])]
         L += [f"  - {x}" for x in n["construye"]]
@@ -474,14 +598,303 @@ def lineas_cuadro() -> list[str]:
     return L
 
 
-def lineas_para_revisar() -> list[str]:
-    """Las instrucciones de auditoria del briefing del revisor, una por norma."""
-    L = []
+def lineas_para_revisar(feature=None, raiz=None) -> list[str]:
+    """Las instrucciones de auditoria del briefing del revisor, una por norma.
+
+    Llevan el comando que imprime la referencia, igual que el brief de quien
+    escribe: un revisor en segundo plano puede no tener permiso para abrir un
+    archivo fuera del proyecto, y con solo la ruta auditaba sin el libro.
+    """
+    de = _de_feature(feature, raiz)
+    L = ["- Las normas de abajo traen el resumen de lo que se audita. Antes de auditar una norma que el diff toca, "
+         "LEE su referencia: " + comando("normas.py", "--ref", "<id>", *de) + " lista sus secciones y "
+         + comando("normas.py", "--ref", "<id>", "--seccion", "<texto>", *de) + " imprime una "
+         "(`--completa` en vez de `--seccion` imprime la referencia entera)."
+         + (" Leer una seccion o la referencia entera con ese comando queda registrado en la feature: "
+            "gate.py revision no sella una norma marcada `si` cuya referencia no se consulto." if de else "")]
     for n in NORMAS:
         partes = "; ".join(f"{sev}: {texto}" for sev, texto in n["audita"])
         L.append(f"- Audita {n['titulo']} [{n['id']}] (alcance: {n['cuando']}; "
                  f"ref: {referencia(n)}). Detecta y clasifica: {partes}.")
     return L
+
+
+# --- las consultas quedan registradas --------------------------------------
+
+MODOS_QUE_LEEN = ("seccion", "completa")      # ver el indice no es leer la referencia
+
+
+def ruta_consultas(raiz: Path) -> Path:
+    """Donde se anotan las consultas de un proyecto.
+
+    Fuera del arbol cuando la raiz es un repo git (`<git-dir>/`, como el registro
+    de copias de stack): una consulta no ensucia el repo ni bloquea un cierre. En
+    una raiz sin `.git` (multi-repo) va con el resto del estado del arnes.
+    """
+    return _rutas_consultas(raiz)[0]
+
+
+def _rutas_consultas(raiz: Path) -> list[Path]:
+    """Donde se escribe (primero) y donde ademas se lee.
+
+    Se leen los dos lugares: una raiz sin `.git` que despues se vuelve repo no
+    pierde las consultas que ya tenia anotadas.
+    """
+    raiz = Path(raiz)
+    en_git = raiz / ".git" / "harness-flow-consultas.jsonl"
+    en_arnes = raiz / "harness" / "progress" / "harness-flow-consultas.jsonl"
+    return [en_git, en_arnes] if (raiz / ".git").is_dir() else [en_arnes]
+
+
+def registrar_consulta(raiz: Path, feature, ref: str, modo: str, seccion: str | None = None) -> bool:
+    """Anota que se leyo `ref` para `feature`. False si no se pudo escribir (no rompe la lectura)."""
+    import json
+    from datetime import datetime, timezone
+    linea = {"feature": str(feature), "ref": ref, "modo": modo,
+             "at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
+    if seccion:
+        linea["seccion"] = seccion
+    try:
+        destino = ruta_consultas(raiz)
+        destino.parent.mkdir(parents=True, exist_ok=True)
+        with destino.open("a", encoding="utf-8") as fh:      # una linea por consulta: dos agentes no se pisan
+            fh.write(json.dumps(linea, ensure_ascii=False) + "\n")
+        return True
+    except OSError:
+        return False
+
+
+def consultadas(raiz: Path, feature) -> set[str]:
+    """Los archivos de referencia que se leyeron (una seccion o entera) para `feature`."""
+    import json
+    raiz = Path(raiz)
+    lineas: list[str] = []
+    for ruta in (raiz / ".git" / "harness-flow-consultas.jsonl",
+                 raiz / "harness" / "progress" / "harness-flow-consultas.jsonl"):
+        try:
+            lineas += ruta.read_text(encoding="utf-8").splitlines()
+        except OSError:
+            continue
+    out = set()
+    for ln in lineas:
+        try:
+            d = json.loads(ln)
+        except ValueError:
+            continue                                          # una linea cortada no invalida las demas
+        if isinstance(d, dict) and d.get("feature") == str(feature) and d.get("modo") in MODOS_QUE_LEEN:
+            out.add(str(d.get("ref")))
+    return out
+
+
+# --- que normas toca el cambio ---------------------------------------------
+
+_EXT_CODIGO = frozenset((".go", ".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".cs", ".java", ".kt",
+                         ".kts", ".rs", ".swift", ".rb", ".php", ".scala", ".vue", ".sql", ".tf", ".sh"))
+_LLM_PATRON = (r"\b(?:anthropic|openai|langchain|llama_index|llamaindex|vertexai|generativeai|genai|"
+               r"bedrock-runtime|mistralai|cohere|ollama)\b|@anthropic-ai/sdk|@ai-sdk/|"
+               r"chat\.completions|messages\.create\(")
+_SQL_PATRON = r"\b(?:SELECT\s+[\w*,.\s()]+?\s+FROM|INSERT\s+INTO|UPDATE\s+[\w.\"`]+\s+SET|DELETE\s+FROM|CREATE\s+TABLE|ALTER\s+TABLE)\b"
+
+
+def materias_detectadas(p: dict, data: dict, f: dict, stext: str) -> tuple[dict[str, str], list[str]]:
+    """(norma -> por que la toca la feature, lo que no se pudo medir).
+
+    Solo senales que no dependen de una opinion: la costura que el spec declara,
+    los archivos que el diff cambia y lo que sus lineas agregadas importan o
+    ejecutan. Una norma detectada no puede ir como "no aplica" en el acta. Las
+    que no tienen senal determinista (patrones, rendimiento, servicios,
+    comunicacion, revision) las sigue decidiendo quien revisa: que aqui no salgan
+    no quiere decir que no apliquen.
+    """
+    import re
+    import comun
+    import seguridad
+    det: dict[str, str] = {}
+    costuras = comun.ac_costuras(stext or "")
+    expuestos = [ac for ac, val in costuras.items() if comun._COSTURA_EXPUESTA_RE.search(val)]
+    if expuestos:
+        det["seguridad"] = f"{', '.join(expuestos)} exponen un endpoint (costura del spec)"
+    try:
+        import feature_map
+        interactivas = feature_map.costuras_interactivas(stext or "")
+    except Exception:
+        interactivas = {}
+    if interactivas or f.get("kind") == "bug":
+        det["autonomia"] = ("la feature es un bug: exige reproduccion previa al fix" if not interactivas
+                            else f"{', '.join(sorted(interactivas))} tienen costura sobre la app (UI, endpoint o CLI)")
+
+    sec = seguridad.auditar_diff_feature(p, data, f)
+    if sec["secrets"]:
+        s0 = sec["secrets"][0]
+        det["seguridad"] = f"posible {s0['rule']} en {s0['file']}:{s0['line']}"
+    if sec["deps_por_repo"]:
+        d0 = sec["deps_por_repo"][0]
+        det["documentacion"] = f"el diff toca dependencias ({d0['repo_name']}: {', '.join(d0['files'][:3])})"
+    llm, sql = re.compile(_LLM_PATRON, re.I), re.compile(_SQL_PATRON)
+    for prefijo, diff in sec.get("diffs") or []:
+        archivos, agregadas = seguridad.iterar_diff_unificado(diff)
+        etiqueta = lambda a: f"{prefijo}/{a}" if prefijo else a
+        codigo = [a for a in archivos if Path(a).suffix.lower() in _EXT_CODIGO]
+        if codigo and "construccion" not in det:
+            motivo = f"el diff cambia codigo ({etiqueta(codigo[0])}" + (f" y {len(codigo) - 1} mas" if len(codigo) > 1 else "") + ")"
+            for nid in ("diseno", "refactor", "construccion"):
+                det.setdefault(nid, motivo)
+        migracion = next((a for a in archivos if a.lower().endswith(".sql")), None)
+        if migracion:
+            det.setdefault("datos", f"el diff cambia SQL ({etiqueta(migracion)})")
+        for archivo, num, linea in agregadas:
+            if Path(archivo).suffix.lower() not in _EXT_CODIGO:
+                continue
+            if "ia" not in det and llm.search(linea):
+                det["ia"] = f"{etiqueta(archivo)}:{num} usa un SDK o una API de modelo de lenguaje"
+            if "datos" not in det and sql.search(linea):
+                det["datos"] = f"{etiqueta(archivo)}:{num} ejecuta SQL"
+    orden = [n["id"] for n in NORMAS]
+    return {k: det[k] for k in orden if k in det}, list(sec.get("errores_medicion") or [])
+
+
+def lineas_detectadas(detectadas: dict[str, str], sin_medir: list[str]) -> list[str]:
+    """El bloque del briefing: que normas toca la feature segun el spec y el diff."""
+    L = ["MATERIAS DETECTADAS EN EL SPEC Y EL DIFF (normas que esta feature toca):"]
+    L += [f"  [{nid}] {motivo}" for nid, motivo in detectadas.items()] or ["  ninguna con senal determinista"]
+    L += [f"  [!!] sin medir: {x}" for x in sin_medir]
+    L.append("  Una norma de esta lista NO puede ir como 'no' en '## " + ACTA_TITULO + "': gate.py revision se niega.")
+    L.append("  Las demas las decides tu contra su `alcance`: que no esten aqui no quiere decir que no apliquen.")
+    return L
+
+
+# --- el acta: una fila por norma -------------------------------------------
+
+ACTA_TITULO = "Normas auditadas"
+RESULTADOS = ("ok", "bloqueante", "mayor", "menor")
+_GRAVES = ("bloqueante", "mayor")
+
+
+def lineas_acta() -> list[str]:
+    """Lo que el briefing le pide al revisor dejar escrito de cada norma."""
+    ids = ", ".join(n["id"] for n in NORMAS)
+    return [
+        f"Debajo de la tabla de AC, una seccion '## {ACTA_TITULO}' con UNA fila por norma del registro",
+        f"({ids}):",
+        "",
+        "| Norma | Aplica | Resultado | Cita o motivo |",
+        "|-------|--------|-----------|---------------|",
+        "| datos | no | - | el diff no escribe en base de datos ni publica eventos |",
+        "| seguridad | si | ok | internal/http/cobro.go:40 filtra por tenant; consulta parametrizada |",
+        "| construccion | si | mayor | internal/cobro/servicio.go:88 traga el error del gateway |",
+        "",
+        "- Norma: el id entre corchetes de cada linea `- Audita ... [id]` de las Reglas.",
+        "- Aplica: `si` o `no`, segun el `alcance` de la norma contra el diff. Con `no`, la ultima celda dice por que.",
+        f"- Resultado, con `si`: {' / '.join(RESULTADOS)}. `ok` dice que miraste; un hallazgo "
+        "(bloqueante, mayor o menor) cita `archivo:linea`.",
+        "- gate.py revision no sella si falta una norma, ni sella 'approved' con una fila bloqueante o mayor.",
+        "- Tampoco sella un 'no' en una norma de MATERIAS DETECTADAS, ni un 'si' cuya referencia no leiste con "
+        "el comando de las Reglas (una seccion o `--completa`; ver solo el indice no cuenta).",
+    ]
+
+
+def _filas_acta(texto: str) -> list[list[str]] | None:
+    """Las filas de la tabla bajo `## Normas auditadas`. None si la seccion no existe.
+
+    Solo cuenta la seccion declarada: una mencion de la norma en otra parte del
+    acta, en un bloque de codigo o en un comentario HTML no es una fila.
+    """
+    import re
+    texto = re.sub(r"<!--.*?-->", lambda m: "\n" * m.group(0).count("\n"), texto, flags=re.S)
+    lineas = texto.splitlines()
+    fences = _en_fence(lineas)
+    ini = None
+    for i, ln in enumerate(lineas):
+        m = None if fences[i] else re.match(r"^#{1,6}\s+(.+?)\s*#*\s*$", ln)
+        if not m:
+            continue
+        if ini is not None:
+            fin = i
+            break
+        if _sin_tildes(m.group(1)).strip() == _sin_tildes(ACTA_TITULO):
+            ini = i
+    else:
+        fin = len(lineas)
+    if ini is None:
+        return None
+    filas = []
+    for i in range(ini + 1, fin):
+        ln = lineas[i].strip()
+        if fences[i] or not ln.startswith("|"):
+            continue
+        celdas = [c.strip() for c in ln.strip("|").split("|")]
+        if all(re.fullmatch(r":?-{2,}:?", c) for c in celdas if c) and any(celdas):
+            continue                                           # el separador |---|---|
+        filas.append(celdas)
+    return filas
+
+
+def problemas_acta(texto: str, veredicto: str | None = None, detectadas: dict[str, str] | None = None,
+                   leidas: set[str] | None = None, feature=None, raiz=None) -> list[str]:
+    """Por que el acta no responde por las normas. Lista vacia: responde por todas.
+
+    Es lo que `gate.py revision` exige antes de sellar. No decide si el codigo
+    cumple (eso es del revisor): decide si el revisor dejo dicho, norma por
+    norma, que la miro y que encontro.
+
+    `detectadas` (de `materias_detectadas`): una norma que el spec o el diff tocan
+    no puede ir como "no aplica". `leidas` (de `consultadas`): una norma marcada
+    "si" exige que su referencia se haya leido para esta feature. Con `None` esa
+    comprobacion no se hace.
+    """
+    import re
+    from comun import hay_cita
+    filas = _filas_acta(texto)
+    if filas is None:
+        return [f"falta la seccion '## {ACTA_TITULO}' (una fila por norma: {', '.join(n['id'] for n in NORMAS)})"]
+    por_id: dict[str, list[str]] = {}
+    problemas: list[str] = []
+    ids = {n["id"] for n in NORMAS}
+    for celdas in filas:
+        nid = _sin_tildes(re.sub(r"[`\[\]*]", "", celdas[0])).strip()
+        if nid not in ids:
+            continue                                           # el encabezado, o una fila que no es de una norma
+        if nid in por_id:
+            problemas.append(f"la norma '{nid}' tiene dos filas: deja una")
+            continue
+        por_id[nid] = celdas
+    faltan = [n["id"] for n in NORMAS if n["id"] not in por_id]
+    if faltan:
+        problemas.append("sin fila en '## " + ACTA_TITULO + "': " + ", ".join(faltan))
+    graves = []
+    for nid, celdas in por_id.items():
+        if len(celdas) < 4:
+            problemas.append(f"'{nid}': la fila necesita 4 celdas (Norma | Aplica | Resultado | Cita o motivo)")
+            continue
+        aplica = _sin_tildes(re.sub(r"[`*]", "", celdas[1])).strip()
+        resultado = _sin_tildes(re.sub(r"[`*]", "", celdas[2])).strip()
+        ultima = " | ".join(celdas[3:]).strip()
+        vacia = not re.sub(r"[-–—.\s]", "", ultima)
+        if aplica == "no":
+            if nid in (detectadas or {}):
+                problemas.append(f"'{nid}': dice 'no aplica' y la feature la toca: {detectadas[nid]}")
+            elif vacia:
+                problemas.append(f"'{nid}': 'no aplica' sin motivo (di que tiene el diff para que no aplique)")
+        elif aplica == "si":
+            archivo = next(n["ref"] for n in NORMAS if n["id"] == nid)
+            if leidas is not None and archivo not in leidas:
+                problemas.append(
+                    f"'{nid}': aplica y su referencia no se consulto en esta feature. Lee la seccion que toca "
+                    "el diff: " + comando("normas.py", "--ref", nid, "--seccion", "<texto>", *_de_feature(feature, raiz)))
+            if resultado not in RESULTADOS:
+                problemas.append(f"'{nid}': resultado '{celdas[2]}' no vale (usa {' / '.join(RESULTADOS)})")
+            elif resultado == "ok" and vacia:
+                problemas.append(f"'{nid}': 'ok' sin decir que se miro")
+            elif resultado != "ok" and not hay_cita(ultima):
+                problemas.append(f"'{nid}': hallazgo {resultado} sin cita `archivo:linea`")
+            elif resultado in _GRAVES:
+                graves.append(f"{nid} ({resultado})")
+        else:
+            problemas.append(f"'{nid}': 'Aplica' debe ser 'si' o 'no', no '{celdas[1]}'")
+    if veredicto == "approved" and graves:
+        problemas.append("el veredicto es 'approved' y el acta declara hallazgos graves en: " + ", ".join(graves)
+                         + " (un hallazgo bloqueante o mayor no se aprueba: changes_requested o blocked)")
+    return problemas
 
 
 if __name__ == "__main__":
@@ -492,7 +905,22 @@ if __name__ == "__main__":
     ap.add_argument("--cuadro", action="store_true", help="tabla norma x rol; exit 1 si una celda esta vacia")
     ap.add_argument("--ref", help="imprime una referencia: el id de una norma (seguridad, datos...) o el "
                                   "nombre de un archivo de references/ (vertical-slice)")
+    ap.add_argument("--indice", action="store_true", help="con --ref: las secciones y su tamano (es lo que "
+                                                          "imprime --ref sin --seccion ni --completa)")
+    ap.add_argument("--seccion", help="con --ref: solo las secciones cuyo titulo contiene este texto")
+    ap.add_argument("--completa", action="store_true", help="con --ref: la referencia entera")
+    ap.add_argument("--feature", help="con --ref: registra la consulta en esa feature (gate.py revision la exige "
+                                      "para una norma marcada 'si')")
+    ap.add_argument("--raiz", help="con --feature: raiz del proyecto, si no se corre desde ella")
+    ap.add_argument("--acta", action="store_true", help="el formato de '## Normas auditadas' del acta del revisor")
     a = ap.parse_args()
+    if (a.indice or a.seccion or a.completa or a.feature) and not a.ref:
+        ap.error("--indice, --seccion, --completa y --feature van con --ref <id>")
+    if a.seccion and a.completa:
+        ap.error("--seccion y --completa no van juntas")
+    if a.acta:
+        print("\n".join(lineas_acta()))
+        raise SystemExit(0)
     if a.ref:
         ruta = ruta_referencia(a.ref)
         if ruta is None:
@@ -502,8 +930,43 @@ if __name__ == "__main__":
             print(f"[!!] normas: no hay referencia '{a.ref}'. Ids de norma: {ids}. Archivos: {archivos}",
                   file=sys.stderr)
             raise SystemExit(2)
-        print(f"# referencia {ruta.name} ({ruta})\n")
-        print(ruta.read_text(encoding="utf-8"))
+        import sys
+
+        def anotar(modo: str) -> None:
+            """Deja la consulta en la feature. No poder anotar no impide leer, pero se dice."""
+            if not a.feature:
+                return
+            raiz = Path(a.raiz) if a.raiz else None
+            if raiz is None:
+                try:
+                    from comun import find_root
+                    raiz = find_root()
+                except SystemExit:
+                    raiz = None
+            if raiz is None or not (raiz / "harness" / "feature_list.json").is_file():
+                print("[!] normas: no encuentro el proyecto para registrar la consulta de la feature "
+                      f"{a.feature}: correlo desde la raiz o pasa --raiz <ruta>.", file=sys.stderr)
+            elif not registrar_consulta(raiz, a.feature, ruta.name, modo, a.seccion):
+                print(f"[!] normas: no se pudo registrar la consulta en {ruta_consultas(raiz)}.", file=sys.stderr)
+
+        if a.seccion:
+            cuerpo = lineas_seccion(ruta, a.seccion)
+            if cuerpo is None:
+                # Una seccion que no existe no devuelve verde con la salida vacia.
+                print(f"[!!] normas: ninguna seccion de {ruta.name} se llama como '{a.seccion}'. Las que hay:\n"
+                      + "\n".join(lineas_indice(ruta, a.feature, a.raiz)[1:]), file=sys.stderr)
+                raise SystemExit(2)
+            anotar("seccion")
+            print(f"# referencia {ruta.name} · seccion '{a.seccion}' ({ruta})\n")
+            print("\n".join(cuerpo))
+            raise SystemExit(0)
+        if a.completa:
+            anotar("completa")
+            print(f"# referencia {ruta.name} ({ruta})\n")
+            print(ruta.read_text(encoding="utf-8"))
+            raise SystemExit(0)
+        # Sin --seccion ni --completa: el indice. Nadie carga 118 KB para una duda puntual.
+        print("\n".join(lineas_indice(ruta, a.feature, a.raiz)))
         raise SystemExit(0)
     if a.cuadro:
         print("\n".join(lineas_cuadro()))

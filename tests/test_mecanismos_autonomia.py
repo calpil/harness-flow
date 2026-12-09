@@ -232,7 +232,9 @@ class FeatureMapYFeedbackLoopTests(unittest.TestCase):
         spec = (
             "# Spec - Feature #4: perfil\n\nEstado: draft\n\n"
             "## Criterios de aceptacion\n\n"
-            "- AC-1 [costura: endpoint]: devuelve el perfil. `verificar: true`\n"
+            "- AC-1 [costura: endpoint]: devuelve el perfil. `verificar: true`\n\n"
+            # approve-spec no sella un endpoint sin AC negativo salvo que el spec diga por que no aplica.
+            "## Fuera de alcance\n\nEndpoint publico sin auth: no aplica AC negativo.\n"
         )
         root = crear_repo_base(
             self.tmp,

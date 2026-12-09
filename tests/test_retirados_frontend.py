@@ -23,6 +23,8 @@ from test_frontend_runner import SCRIPTS, NODE_FILES
 sys.path.insert(0, str(SCRIPTS))
 import retiros  # noqa: E402  el parser de declaraciones tambien se prueba en proceso
 from multirepo import Invalid  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import acta_normas  # noqa: E402
 
 SPEC = 'projects/app/src/retirado.spec.ts'
 MOVIDO = 'projects/app/src/movido.spec.ts'
@@ -175,7 +177,7 @@ class FrontendRetirosTests(unittest.TestCase):
         self.row = dict(microservicio='front', repo=str(t.repo), worktree=str(t.repo),
                         base_sha=self.base_sha, source_sha=source, target_sha=target,
                         target_branch='develop')
-        (self.root / 'docs/review-7.md').write_text(review)
+        (self.root / 'docs/review-7.md').write_text(review + acta_normas.sellable(self.root, '7'))
         self.manifest.write_text(json.dumps(dict(version=1, feature='7',
                                                  repos=[self.row, *extra])))
         self.ok('worktree.py', 'register', '--feature', '7', '--manifest', str(self.manifest))

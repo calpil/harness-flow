@@ -9,6 +9,8 @@ import unittest
 
 import test_frontend_runner as frontend
 from test_frontend_runner import SCRIPTS, NODE_FILES
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import acta_normas  # noqa: E402
 
 
 class FrontendCloseTests(unittest.TestCase):
@@ -41,7 +43,8 @@ class FrontendCloseTests(unittest.TestCase):
                 features=[dict(id=7, name='Frontend fixture', status='in_progress', microservicios=['front'])])))
         (self.root / 'docs/spec-feature-7-frontend-fixture.md').write_text('Estado: draft\n- AC-1: Given frontend When integrated Then measured\nComando: `git -C front merge-base --is-ancestor HEAD HEAD`\n')
         for name in ('impl-7.md', 'review-7.md'):
-            (self.root / 'docs' / name).write_text('## AC-1\nfront/feature.txt:1\n')
+            (self.root / 'docs' / name).write_text('## AC-1\nfront/feature.txt:1\n'
+                                                   + (acta_normas.sellable(self.root, '7') if name.startswith('review') else ''))
         (self.root / 'docs/constitution.md').write_text('User contract\n')
         (self.root / 'harness/progress/current-7.md').write_text('Fixture progress\n')
         self.ok('gate.py', 'approve-spec', '--feature', '7', '--yes', '--por', 'Fixture')

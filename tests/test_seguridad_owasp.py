@@ -238,17 +238,25 @@ class ParidadMultiLlmYAssetsOwaspTests(unittest.TestCase):
         for esperado in ("innerHTML", "dangerouslySetInnerHTML", "JWT", "pickle.loads", "PII", "metadata de la nube"):
             with self.subTest(construye=esperado):
                 self.assertIn(esperado, texto_c)
-        for esperado in ("A01", "A02", "A03", "A07", "A08", "A09", "A10", "A05"):
+        # Top 10:2025, con el ano: A01 (acceso y SSRF), A02 (configuracion), A04 (claves),
+        # A05 (inyeccion), A06 (diseno), A07 (autenticacion y secretos), A08 y A09.
+        for esperado in ("A01:2025", "A02:2025", "A04:2025", "A05:2025", "A06:2025", "A07:2025",
+                         "A08:2025", "A09:2025"):
             with self.subTest(audita=esperado):
                 self.assertIn(esperado, texto_a)
+        # A03 (cadena de suministro) y A10 (condiciones excepcionales) viven en sus normas.
+        todas = " ".join(t for n in normas.NORMAS for _, t in n["audita"])
+        self.assertIn("A03:2025", todas)
+        self.assertIn("A10:2025", todas)
 
+        # Los prompts de agents/ ya no repiten la lista: mandan al brief y al briefing,
+        # que salen del registro. Una copia aqui se desviaba de lo que el revisor audita.
         impl = (RAIZ / "agents" / "implementer.md").read_text(encoding="utf-8")
         rev = (RAIZ / "agents" / "revisor.md").read_text(encoding="utf-8")
-        self.assertIn("OWASP Top 10", impl)
-        self.assertIn("pickle.loads", impl)
-        self.assertIn("A07", rev)
-        self.assertIn("A08", rev)
-        self.assertIn("A09", rev)
+        self.assertIn("NORMAS DE INGENIERIA", impl)
+        self.assertNotIn("pickle.loads", impl)
+        self.assertIn("`- Audita ... [id]`", rev)
+        self.assertIn("ALERTAS AUTOMATICAS DE SEGURIDAD (OWASP)", rev)
 
     def test_ningun_stack_exige_x_xss_protection_ni_filtra_solo_claude(self):
         for m in stack.listar_stacks_disponibles():
@@ -298,7 +306,7 @@ class ParidadMultiLlmYAssetsOwaspTests(unittest.TestCase):
                 self.assertEqual(0, r_rev.returncode, r_rev.stderr)
                 for marcador in ("[seguridad]", "pickle.loads", "dangerouslySetInnerHTML", "security.md", "security-review"):
                     self.assertIn(marcador, r_brief.stdout)
-                for marcador in ("autenticacion rota (A07)", "deserializacion insegura (A08)", "fuga en logs (A09)",
+                for marcador in ("autenticacion rota (A07:2025)", "deserializacion insegura (A08:2025)", "fuga en logs (A09:2025)",
                                  "security.md", "security-review"):
                     self.assertIn(marcador, r_rev.stdout)
 
@@ -335,7 +343,7 @@ class DiffSecretosYDependenciasGateTests(unittest.TestCase):
         self.assertNotIn(fake_gh, dumped)
         self.assertNotIn("Sup3rPr0dP4ssw0rd", dumped)
 
-    def test_gate_close_bloquea_por_secreto_en_diff_y_avisa_por_dependencias(self):
+    def test_gate_close_bloquea_por_secreto_en_diff_y_por_dependencias_sin_auditar(self):
         tmp = Path(tempfile.mkdtemp()).resolve()
         self.addCleanup(shutil.rmtree, tmp, True)
 
@@ -388,7 +396,7 @@ class DiffSecretosYDependenciasGateTests(unittest.TestCase):
         self.assertEqual(0, r_br.returncode, r_br.stderr)
         self.assertIn("ALERTAS AUTOMATICAS DE SEGURIDAD (OWASP)", r_br.stdout)
         self.assertIn("AWS Access Key ID", r_br.stdout)
-        self.assertIn("DEPENDENCIAS TOCADAS (A06)", r_br.stdout)
+        self.assertIn("DEPENDENCIAS TOCADAS (A03:2025)", r_br.stdout)
         # La alerta automatica no debe imprimir el valor del secreto (el diff crudo va debajo)
         bloque_alertas = r_br.stdout.split("DIFF DE LA FEATURE", 1)[0]
         self.assertNotIn(fake_secret, bloque_alertas)
@@ -396,17 +404,20 @@ class DiffSecretosYDependenciasGateTests(unittest.TestCase):
         # gate.py close debe BLOQUEAR por el secreto sin imprimir su valor
         r_fail = correr("gate.py", "close", "--feature", "1", "--status", "done", "--to", "develop", cwd=tmp)
         self.assertEqual(1, r_fail.returncode, r_fail.stdout + r_fail.stderr)
-        self.assertIn("seguridad (OWASP A02)", r_fail.stdout)
+        self.assertIn("seguridad (OWASP A07:2025)", r_fail.stdout)
         self.assertNotIn(fake_secret, r_fail.stdout)
 
-        # Al retirar el secreto (manteniendo el cambio en go.mod), close pasa y avisa A06
+        # Al retirar el secreto queda el cambio en go.mod: close ya no avisa, se niega hasta
+        # que la auditoria de dependencias quede registrada (tests/test_normas_consulta.py).
         escribir(wt / "main.go", "package main\nfunc main() {}\n")
         git("add", "main.go", cwd=wt)
         git("commit", "-m", "fix: retirar secreto", cwd=wt)
-        r_ok = correr("gate.py", "close", "--feature", "1", "--status", "done", "--to", "develop", cwd=tmp)
-        self.assertEqual(0, r_ok.returncode, r_ok.stdout + r_ok.stderr)
-        self.assertIn("seguridad (OWASP A06)", r_ok.stdout)
-        self.assertIn("stack.py auditar", r_ok.stdout)
+        r_dep = correr("gate.py", "close", "--feature", "1", "--status", "done", "--to", "develop", cwd=tmp)
+        self.assertEqual(1, r_dep.returncode, r_dep.stdout + r_dep.stderr)
+        self.assertNotIn("OWASP A07:2025", r_dep.stdout, "el secreto ya no esta")
+        self.assertIn("seguridad (OWASP A03:2025)", r_dep.stdout)
+        self.assertIn("stack.py", r_dep.stdout)
+        self.assertIn("--feature 1", r_dep.stdout)
 
 
 if __name__ == "__main__":

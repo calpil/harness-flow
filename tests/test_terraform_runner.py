@@ -23,6 +23,8 @@ sys.path.insert(0, str(SCRIPTS))
 import medicion_destino  # noqa: E402
 import postmerge_terraform as tf  # noqa: E402
 from multirepo import Invalid  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import acta_normas  # noqa: E402
 
 MAIN = '''variable "x" {
   type    = number
@@ -699,7 +701,8 @@ class CierreTerraformTests(TerraformFixture):
             'Estado: draft\n- AC-1: Given terraform When integrated Then measured\n'
             'Comando: `git -C infra merge-base --is-ancestor HEAD HEAD`\n')
         for name in ('impl-9.md', 'review-9.md'):
-            (self.root / 'docs' / name).write_text('## AC-1\ninfra/feature.txt:1\n')
+            (self.root / 'docs' / name).write_text('## AC-1\ninfra/feature.txt:1\n'
+                                                   + (acta_normas.sellable(self.root, '9') if name.startswith('review') else ''))
         (self.root / 'harness/progress/current-9.md').write_text('Fixture progress\n')
         self.script('gate.py', 'approve-spec', '--feature', '9', '--yes', '--por', 'Fixture')
         # El fixture llega al cierre con el trabajo ya hecho por un script: es modo delegado.

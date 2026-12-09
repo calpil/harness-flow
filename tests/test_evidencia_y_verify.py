@@ -24,6 +24,8 @@ SCRIPTS = ROOT / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 
 from comun import cubre_acs, now_iso, sello_revision  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import acta_normas  # noqa: E402
 
 
 def sh(*args, cwd):
@@ -204,7 +206,7 @@ class VerifyParcialTests(unittest.TestCase):
             ("impl-1.md", "## AC-1\nsrc/a.ts:1\n## AC-2\nsrc/a.ts:2\n"
                           "## AC-3\nsrc/a.ts:3\n## AC-4\nsrc/a.ts:4\n"),
             ("review-1.md", "## AC-1\nsrc/a.ts:1\n## AC-2\nsrc/a.ts:2\n"
-                            "## AC-3\nsrc/a.ts:3\n## AC-4\nsrc/a.ts:4\n"),
+                            "## AC-3\nsrc/a.ts:3\n## AC-4\nsrc/a.ts:4\n" + acta_normas.sellable(self.repo, "1")),
         ):
             (self.repo / "docs" / name).write_text(body, encoding="utf-8")
         harness("gate.py", "revision", "--feature", "1", "--veredicto",

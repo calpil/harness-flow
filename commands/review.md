@@ -71,7 +71,8 @@ autoinforme, igual que la evidencia del implementer. Antes de sellar:
 - cada fila cita un `archivo:linea` que **existe** y dice lo que la fila afirma;
 - las citas salen del arbol de la feature, no de la raiz parada en integracion;
 - hay una fila por CADA AC del spec, sin AC mudos;
-- si el briefing mostro `ALERTAS AUTOMATICAS DE SEGURIDAD (OWASP)` (secretos A02 o dependencias tocadas A06), el acta verifica que no queden secretos y que `stack.py auditar --repo <repo>` salio en verde (exit 0);
+- la seccion `## Normas auditadas` tiene una fila por norma del briefing (`si`/`no`, resultado y cita o motivo): `gate.py revision` no sella sin ella, ni sella `approved` con una fila bloqueante o mayor, ni un `no` en una norma de `MATERIAS DETECTADAS`, ni un `si` cuya referencia el revisor no leyo con el comando del briefing. Si falta algo, devuelvelo al revisor: no completes la fila ni corras tu la consulta para destrabar el sello;
+- si el briefing mostro `ALERTAS AUTOMATICAS DE SEGURIDAD (OWASP)` (secretos A07:2025 o dependencias tocadas A03:2025), el acta verifica que no queden secretos y que el comando `stack.py auditar --repo <repo> --feature $ARGUMENTS[0]` de la alerta salio en verde (exit 0): `close` exige esa auditoria registrada;
 - si el briefing mostro `ALERTAS AUTOMATICAS DE GUARDRAILS DETERMINISTAS` o `ALERTAS DE FEATURE MAP Y FEEDBACK LOOP`, el acta los clasifica (bloqueante/mayor) y exige resolverlos antes de aprobar.
 
 Si una fila no aguanta, no selles: devuelve el hallazgo.
