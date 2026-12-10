@@ -123,6 +123,8 @@ def repo_harness(p: dict) -> tuple[Path | None, str | None]:
     if code != 0 or not top.strip():
         return None, None
     raiz_git = Path(top.strip()).resolve()
+    if p.get("almacen") is not None:
+        return raiz_git, None        # el backlog vive en Firestore: el repo sirve solo para la identidad
     try:
         rel = p["backlog"].resolve().relative_to(raiz_git).as_posix()
     except ValueError:
@@ -148,6 +150,16 @@ def evaluar_modo(
     rules = data.get("rules") or {}
     remoto = remoto_nombre(rules)
     rama_base = base or rules.get("rama_base") or "develop"
+    if p.get("almacen") is not None:
+        # El backlog vive en Firestore: todos los desarrolladores ven el mismo, y dos que
+        # toman la misma feature chocan en la transaccion (almacen.ErrorConflicto). No hay
+        # commit que publicar en `origin`.
+        return {
+            "regla": False, "activo": False, "obligatorio": False, "offline": offline,
+            "omitido_entorno": False, "repo": None, "rel_backlog": None,
+            "remoto": remoto, "tiene_remoto": False, "base": rama_base,
+            "error_config": None, "firestore": True,
+        }
     repo, rel_backlog = repo_harness(p)
     hay_remoto = tiene_remoto(repo, remoto)
 

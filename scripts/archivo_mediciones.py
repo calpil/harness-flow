@@ -26,8 +26,9 @@ def es_puntero(valor) -> bool:
 
 def archivar(p: dict, data: dict, excepto=None) -> list:
     """Archiva las mediciones en linea de las features cerradas, salvo `excepto`. Devuelve los ids archivados."""
-    raiz = Path(p["backlog"]).resolve().parent.parent
-    destino_dir = Path(p["progress"]) / "archive"
+    import almacen
+    from comun import rel_desde_raiz
+    destino_dir = p["progress"] / "archive"
     archivados = []
     for f in data.get("features", []):
         fid = f.get("id")
@@ -39,11 +40,14 @@ def archivar(p: dict, data: dict, excepto=None) -> list:
         destino_dir.mkdir(parents=True, exist_ok=True)
         destino = destino_dir / f"mediciones-{fid}.json"
         contenido = (json.dumps(medicion, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8")
-        tmp = destino.with_name(f".{destino.name}.{os.getpid()}.tmp")
-        tmp.write_bytes(contenido)
-        os.replace(tmp, destino)
+        if almacen.es_remota(destino):
+            destino.write_bytes(contenido)          # Firestore: la escritura ya es atomica (transaccion)
+        else:
+            tmp = destino.with_name(f".{destino.name}.{os.getpid()}.tmp")
+            tmp.write_bytes(contenido)
+            os.replace(tmp, destino)
         f["mediciones_destino"] = {
-            "archivo": destino.resolve().relative_to(raiz).as_posix(),
+            "archivo": rel_desde_raiz(p, destino),
             "sha256": hashlib.sha256(contenido).hexdigest(),
             "bytes": len(contenido),
         }
@@ -56,8 +60,8 @@ def leer(p: dict, f: dict):
     medicion = f.get("mediciones_destino")
     if not es_puntero(medicion):
         return medicion
-    raiz = Path(p["backlog"]).resolve().parent.parent
-    contenido = (raiz / medicion["archivo"]).read_bytes()
+    from comun import desde_raiz
+    contenido = desde_raiz(p, medicion["archivo"]).read_bytes()
     if hashlib.sha256(contenido).hexdigest() != medicion["sha256"]:
         raise ValueError(f"medicion archivada de #{f.get('id')} no coincide con su sha256: {medicion['archivo']}")
     return json.loads(contenido)

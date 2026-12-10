@@ -211,6 +211,16 @@ def python_harness() -> Path:
     return actual
 
 
+def tiene_firestore(py: Path) -> bool:
+    """El cliente de Firestore: lo necesitan los proyectos con harness/proyecto.toml (almacen.py)."""
+    try:
+        r = subprocess.run([str(py), "-c", "import google.cloud.firestore"],
+                           capture_output=True, timeout=60)
+        return r.returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
 def tiene_psycopg(py: Path) -> bool:
     try:
         r = subprocess.run([str(py), "-c", "import psycopg"],
@@ -291,6 +301,19 @@ def main() -> int:
                 print("[!!] pip termino pero psycopg no se puede importar", file=sys.stderr)
                 return 1
             print(f"[ok] psycopg instalado en {py}", file=sys.stderr)
+        if tiene_firestore(py):
+            print(f"[ok] google-cloud-firestore ya presente en {py}", file=sys.stderr)
+        elif py.parent.resolve() != _bin_python(venv_neutro()).parent.resolve():
+            print("[!!] google-cloud-firestore va en el venv neutro, no en este Python: corre de nuevo "
+                  "entorno.py --instalar-deps cuando el venv exista", file=sys.stderr)
+            return 1
+        else:
+            r = subprocess.run([str(py), "-m", "pip", "install", "google-cloud-firestore>=2.19"],
+                               stdout=sys.stderr)
+            if r.returncode != 0 or not tiene_firestore(py):
+                print("[!!] no se pudo instalar google-cloud-firestore", file=sys.stderr)
+                return 1
+            print(f"[ok] google-cloud-firestore instalado en {py}", file=sys.stderr)
 
     if args.shell:
         for key, value in (("H", h), ("PY", py), ("HARNESS_HOST", host), ("HARNESS_PYTHON", py)):
@@ -313,6 +336,7 @@ def main() -> int:
 
     ok = tiene_psycopg(py)
     print(f"psycopg (hub) : {'ok' if ok else 'FALTA -> --instalar-deps; gates locales disponibles'}")
+    print(f"firestore     : {'ok' if tiene_firestore(py) else 'FALTA -> --instalar-deps (solo proyectos con harness/proyecto.toml)'}")
     # Solo es un error si declaras que necesitas el hub: quien usa unicamente los
     # gates locales no debe recibir exit!=0 permanente de un diagnostico correcto.
     return 0 if (ok or not args.hub) else 1

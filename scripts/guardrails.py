@@ -253,11 +253,9 @@ def cargar_config(p: dict) -> dict[str, Any]:
 
 
 def guardar_config(p: dict, cfg: dict[str, Any]) -> Path:
+    from comun import escribir_atomico
     destino = ruta_config(p)
-    destino.parent.mkdir(parents=True, exist_ok=True)
-    tmp = destino.with_name(f".{destino.name}.{os.getpid()}.tmp")
-    tmp.write_text(json.dumps(cfg, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    os.replace(tmp, destino)
+    escribir_atomico(destino, json.dumps(cfg, ensure_ascii=False, indent=2) + "\n")
     return destino
 
 
@@ -1046,7 +1044,8 @@ def cmd_quitar_hook(args) -> None:
 def cmd_hook_pre_push(args) -> None:
     """Lo llama git: remoto y url por argumento, y por stdin `<ref local> <sha> <ref remoto> <sha>`."""
     raiz = Path(args.raiz)
-    if not (raiz / "harness" / "feature_list.json").is_file():
+    from comun import es_raiz_arnes
+    if not es_raiz_arnes(raiz):
         sys.exit(f"[!!] guardrails: no se encuentra el arnes en {raiz}. Un chequeo que no se puede "
                  "medir no pasa: reinstala (guardrails.py instalar-hook) o quita el hook (quitar-hook).")
     p = paths(raiz)

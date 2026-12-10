@@ -1413,7 +1413,10 @@ def git_merge(p: dict, f: dict, destino: str) -> str:
     return sha.strip() if code == 0 else "?"
 
 
-def _rel(root: Path, path: Path) -> str:
+def _rel(root: Path, path) -> str:
+    import almacen
+    if almacen.es_remota(path):                 # vive en Firestore: harness/progress/archive/...
+        return path.as_posix()
     return path.relative_to(root).as_posix()
 
 

@@ -151,10 +151,8 @@ def localizar_eval_existente(
 
 
 def _escribir_json(destino: Path, datos: dict[str, Any]) -> None:
-    destino.parent.mkdir(parents=True, exist_ok=True)
-    tmp = destino.with_name(f".{destino.name}.{os.getpid()}.tmp")
-    tmp.write_text(json.dumps(datos, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    os.replace(tmp, destino)
+    from comun import escribir_atomico
+    escribir_atomico(destino, json.dumps(datos, ensure_ascii=False, indent=2) + "\n")
 
 
 def _extraer_reglas_skill(skill_md: Path) -> list[str]:

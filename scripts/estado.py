@@ -18,6 +18,31 @@ ABIERTOS = ("todo", "pending", "in_progress", "blocked", "review")
 CERRADOS = ("done", "superseded")
 
 
+def _subir_si_ya_vive_en_firestore() -> None:
+    """Al abrir sesion: si esta carpeta tiene el estado en local pero el proyecto ya vive en
+    Firestore (mismo nombre y mismo remoto git), lo local se fusiona alla y se borra de aca.
+
+    Es el caso de otra maquina con un clon anterior a la migracion (la VM con DEREC).
+    """
+    import almacen
+    from comun import find_root
+    try:
+        raiz = find_root()
+    except SystemExit:
+        return
+    try:
+        estado = almacen.buscar_por_nombre(raiz)
+    except almacen.ErrorAlmacen as exc:
+        print(f"[i]  no pude comprobar si este proyecto ya vive en Firestore: {str(exc).splitlines()[0]}",
+              file=sys.stderr)
+        return
+    if estado is None:
+        return
+    res = almacen.subir_local(raiz, estado)
+    if res is not None:
+        print("\n".join(almacen.lineas_resumen(res, estado, raiz)), file=sys.stderr)
+
+
 def main(argv: list[str] | None = None) -> None:
     offline = False
     por = None
@@ -29,6 +54,7 @@ def main(argv: list[str] | None = None) -> None:
         a = ap.parse_args(argv)
         offline, por = a.offline, a.por
 
+    _subir_si_ya_vive_en_firestore()
     p = paths()
     data = load_backlog(p)
 

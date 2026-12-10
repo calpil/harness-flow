@@ -1395,9 +1395,110 @@ El usuario había pedido "pair automatic", y aun así una corrección chica cost
 
 ---
 
-## 44. Estado de Verificación y Métricas de Calidad
+## 44. Hito 42: El Estado del Arnés en Firestore
 
-* **Batería de Pruebas Automatizadas**: 77 archivos de test en `tests/`, 1.727 tests. Medición del Hito 41 (2026-12-09), en una sola corrida con el toolchain de frontend:
+**Problema.** Todo el estado del arnés vivía en `harness/` de la carpeta de desarrollo:
+- En ADR, cada uno de sus ~40 worktrees tenía su propia copia de `feature_list.json`.
+- La coordinación entre desarrolladores dependía de hacer push del backlog a `origin`.
+- Si dos procesos escribían a la vez, ganaba el último.
+- El backlog llegaba a 2,3 MB y las mediciones archivadas a 77 MB en un solo proyecto.
+
+**Decisiones del usuario (2026-12-10).**
+- **Alcance:** todo lo de `harness/` (JSON y markdown) va a Firestore del proyecto de Firebase `calpil`, agrupado por el nombre del proyecto.
+- **Marcador:** en la carpeta queda solo `harness/proyecto.toml`, que viaja con git.
+- **Sin conexión:** los gates fallan con mensaje claro.
+- **Historial:** cada escritura deja historial.
+
+**Qué se implementó.**
+
+- **`scripts/almacen.py`:**
+  - el marcador;
+  - un puerto de documentos con dos adaptadores: Firestore real con las credenciales de la máquina, y uno falso en archivo para tests y entre procesos;
+  - `EstadoProyecto`: backlog por feature, archivos, trozos, historial y migración;
+  - `RutaRemota`, que se comporta como `pathlib.Path` para lo que el arnés usa.
+- **Modelo:**
+  - `harness-flow/{proyecto}` guarda la versión y el backlog sin features;
+  - `features/{id}` guarda una ficha por feature con el JSON exacto, más `id`, `nombre`, `estado`, `tipo` y `rev` para la consola;
+  - `archivos/{ruta}` guarda cada archivo;
+  - `trozos/` guarda lo que pasa de ~900 KB, en gzip, partido y con sha256;
+  - `historial/` guarda cada escritura.
+- **Un solo punto de cambio en el código:**
+  - `comun.paths()` entrega rutas remotas cuando hay marcador.
+  - `load_backlog` y `save_backlog` pasan por `EstadoProyecto`.
+  - Los 118 usos del backlog en 20 scripts no cambiaron.
+  - Se ajustaron los lugares que armaban rutas de `harness/` a mano: normas (consultas), stack, cbm, guardrails, el archivo de mediciones, el cierre (rollback y nota de progreso) y `grafos_config`.
+- **Concurrencia:**
+  - cada feature tiene su revisión;
+  - `save_backlog` escribe en una transacción solo lo que cambió, y exige que cada feature que cambia siga en la revisión leída;
+  - si otro proceso la cambió, no se escribe nada y se dice quién y cuándo;
+  - la base va con cada objeto de backlog, así que guardar una copia vieja choca.
+- **`sync_remoto.py`:** no publica el reclamo de una feature en `origin` para un proyecto en Firestore. Todos ven el mismo backlog, y la transacción resuelve el choque.
+- **Worktrees:** uno creado antes de migrar conserva su backlog viejo. `find_root` sigue al marcador de la raíz principal del repo.
+- **Fallo claro y rápido:**
+  - las credenciales se refrescan al crear el cliente, y una sesión vencida falla en 0,8 segundos con el comando para reconectar (antes, el cliente reintentaba 5 minutos);
+  - cada llamada tiene un tope de 30 segundos;
+  - `ErrorAlmacen` es una salida del programa: no la traga un `except Exception` y termina sin Traceback;
+  - dentro de una transacción se libera antes de salir, para no dejar documentos bloqueados.
+- **`init.py --firebase calpil`** crea un proyecto directamente en Firestore.
+- **`estado_remoto.py`** ofrece `migrar` (sube, verifica byte a byte con un cliente nuevo, escribe el marcador y mueve lo local a `~/.harness-flow/respaldos/`), `estado`, `historial`, `exportar` y `proyectos`.
+- **`entorno.py --instalar-deps`** instala `google-cloud-firestore` en el venv neutro.
+
+**Verificación.**
+- `tests/test_almacen.py`: 66 tests.
+- `tests/test_cierre_firestore.py`: los 20 tests del cierre histórico de Go con el proyecto migrado, más uno que comprueba que el cierre no escribe nada de `harness/` en la carpeta y archiva la nota de progreso en Firestore. Cada cierre rechazado deja igual también lo que hay en Firestore.
+
+Los dos usan el Firestore falso en archivo. La verificación contra el Firestore real y la migración de los 7 proyectos van abajo.
+
+**Migración de los 7 proyectos (2026-12-10).** Primero se probó contra el Firestore real con un proyecto descartable, que después se borró. Las 7 pruebas de ida y vuelta pasaron en 7 segundos.
+
+| Proyecto | Features | Archivos | Tamaño |
+| --- | --- | --- | --- |
+| dte | 0 | 1 | piloto |
+| DEREC | 139 | 4 | 1,1 MB |
+| realestate | 268 | 25 | 1,3 MB |
+| calpilingenieria | 38 | 37 | 2,9 MB |
+| calpil-ingenieria | 26 | 29 | 9,9 MB |
+| Online-Invoice | 95 | 118 | 59,5 MB |
+| ADR | 270 | 193 | 79 MB, en 25 segundos |
+
+- **Verificación:** cada uno se verificó byte a byte. Antes de borrar los respaldos, por decisión del usuario, se compararon otra vez contra Firestore.
+- **Git:** en los cuatro repos se commiteó solo `harness/`, sin coautor. Se subieron ADR y DEREC.
+- **Accesos:** una segunda cuenta del equipo recibió `roles/datastore.user` en el proyecto `calpil`: lee y escribe datos, sin administrar la base.
+
+**Otra máquina con archivos locales** (decisión del usuario, 2026-12-10). El arnés los detecta y los fusiona en Firestore sin perder nada:
+- en cualquier comando, si el marcador llegó por git y quedaron archivos;
+- al abrir sesión, si Firestore tiene un proyecto con el mismo nombre y el mismo remoto git.
+
+Después verifica y borra lo local. Detalle en `references/estado-en-firestore.md`.
+
+**Copias (2026-12-10).**
+- `estado_remoto.py copia` hace una copia local exacta y legible, verificada por sha256: 1.396 documentos, 252 MB.
+- Con `--en-firestore` la copia va a otra colección de la misma base. Se creó `harness-flow-copia-20261210` y se comparó documento a documento.
+- La base `(default)` de `calpil` tiene backups diarios de Google con retención de 14 semanas.
+
+**La fusión es de tres vías.** La primera regla ("la versión que contiene a la otra gana") devolvió en realestate una dependencia `requiere: [0]` que se había quitado, porque la copia vieja tenía más campos.
+- **Reparación:** se restauraron las 26 features desde la copia previa; el historial confirmaba que nada más había escrito.
+- **Regla nueva:** la fusión es campo a campo contra la versión de la que partieron las dos, sacada de git (base del merge en curso, o base común con `git_commit`). Sin base, manda Firestore salvo que lo local tenga fecha estrictamente más reciente.
+- **Tests:** `TresViasConGitTests` reproduce un merge real donde un lado quitó un campo y el otro agregó un sello.
+- **Commit de base por proyecto:** ADR, DEREC, realestate y calpilingenieria tienen `git_commit` anotado en Firestore.
+
+La primera vez fue con DEREC: `origin/develop` traía 28 commits de otra máquina que cambiaban `harness/`. Se fusionaron 3 features nuevas, 4 donde ganó el remoto, la bitácora y el feature-map. Se agregaron 22 tests.
+
+**Lo que este hito no hace.**
+- Editar una feature a mano en la consola de Firebase se salta las revisiones del arnés.
+- El Memory Hub sigue siendo un espejo aparte.
+- `docs/` sigue en la carpeta.
+
+---
+
+## 45. Estado de Verificación y Métricas de Calidad
+
+* **Medición del Hito 42** (2026-12-10), en una sola corrida con el toolchain de frontend:
+  * Medición final: 1.814 tests, 1.814 pasaron, en 31 minutos, sobre el árbol del Hito 42 antes de su commit, con la fusión de tres vías.
+  * Corrida anterior: 1.807 tests, 1.807 pasaron, en 34 minutos.
+  * La corrida anterior dio 3 errores en `test_archivo_mediciones`: el archivo de mediciones exigía `root` en un `paths` armado a mano. Ahora deriva la raíz del backlog.
+  * Después de esa corrida se agregaron la copia dentro de Firestore y el arreglo de `os.replace` con `RutaRemota`, que avisó la sesión de Online-Invoice. Se verificaron con `test_almacen` (62) y con los tests de feature map, guardrails y evals (110).
+* **Batería de Pruebas Automatizadas**: 79 archivos de test en `tests/`. Medición del Hito 41 (2026-12-09), en una sola corrida con el toolchain de frontend:
   * Sobre `3ee8ae8` (las 19 skills de libro): 1.714 tests, 1.714 pasaron. Duración: 40 minutos. Antes de ese commit, una corrida dio 2 fallos que el propio hito causaba: una fixture de aprobación "sin avisos" que no registraba la lectura de las skills del leader, y el test del índice de Hermes, que exigía solo la skill raíz. Se ajustaron las dos.
   * Con la edición declarada de las copias de stack: 1.727 tests, 1.724 pasaron. Los 3 fallos eran un solo test con tres subtests (`test_stacks_dotnet`, plantillas .NET de la máquina): filtraba los hallazgos de instalación y no conocía el nuevo. Se agregó al filtro y el archivo pasa entero (72 tests). Ese test mostró que 14 de las 15 plantillas CALPIL locales tenían copias que harness-flow nunca instaló; por decisión del usuario se les aplicó `stack.py normalizar --reemplazar`.
 * **Medición del Hito 40** (2026-12-09, sobre su árbol, antes de su commit), en una sola corrida con el toolchain de frontend (`~/.harness-flow/frontend-toolchain`: Angular 22.2.1, Vitest 4.1.11, Node 22):

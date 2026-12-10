@@ -2,6 +2,11 @@
 """Inicializa harness-flow en una raiz multi-repo. Idempotente.
 
   init.py --project ADR [--root .] [--atlassian-site x --jira-project K --confluence-space S]
+  init.py --project ADR --firebase calpil      # el estado vive en Firestore (almacen.py)
+
+Con `--firebase`, nada de harness/ queda en la carpeta: el backlog, la
+configuracion y la bitacora se crean en Firestore (`harness-flow/<proyecto>`) y
+en la carpeta queda solo el marcador `harness/proyecto.toml`.
 """
 from __future__ import annotations
 
@@ -26,9 +31,15 @@ def main() -> None:
     ap.add_argument("--atlassian-site"); ap.add_argument("--jira-project")
     ap.add_argument("--confluence-space")
     ap.add_argument("--jira-issue-type", default="Story")
+    ap.add_argument("--firebase", help="proyecto de Firebase donde vive el estado (p. ej. calpil); "
+                                       "sin esto, el estado queda en harness/ de la carpeta")
+    ap.add_argument("--base", default="(default)", help="con --firebase: la base de Firestore")
     a = ap.parse_args()
 
     root = Path(a.root).resolve()
+    if a.firebase:
+        _init_firestore(a, root)
+        return
     h = root / "harness"
     for d in (h / "progress", h / "evals", root / "docs" / "prd",
               root / "docs" / "vault"):
@@ -85,6 +96,49 @@ def main() -> None:
     print("     Siguiente: rol producto, PRD inicial y SDD de arquitectura:")
     print("       producto.py borrador --doc prd   (y despues --doc sdd)")
     print("     Cada F-n aprobada entra al backlog con  add.py --name '<nombre>' --candidata F-n")
+
+
+def _init_firestore(a, root: Path) -> None:
+    """Crea el proyecto en Firestore y deja en la carpeta solo el marcador."""
+    import almacen
+    import feature_map
+    import guardrails
+    if (root / "harness" / "feature_list.json").exists():
+        sys.exit(f"[!!] {root} ya tiene harness/feature_list.json local. Para llevarlo a Firestore usa "
+                 "estado_remoto.py migrar: sube lo que hay y lo verifica antes de quitarlo.")
+    existente = almacen.leer_marcador(root)
+    if existente:
+        print(f"[i]  {existente['ruta']} ya existe (proyecto {existente['proyecto']} en {existente['firebase']}), "
+              "no se toca")
+        return
+    estado = almacen.EstadoProyecto(a.project, a.firebase, a.base)
+    archivos = {
+        "feature-map.json": (json.dumps(feature_map.crear_esqueleto(), ensure_ascii=False, indent=2)
+                             + "\n").encode("utf-8"),
+        "guardrails.json": (json.dumps(guardrails.config_default("estandar"), ensure_ascii=False, indent=2)
+                            + "\n").encode("utf-8"),
+        "progress/history.md": f"# Bitacora - {a.project}\n\n- {now_iso()} · proyecto inicializado\n"
+                               .encode("utf-8"),
+    }
+    if a.atlassian_site or a.jira_project or a.confluence_space:
+        archivos["atlassian.json"] = (json.dumps({
+            "site": a.atlassian_site, "jira_project": a.jira_project,
+            "confluence_space": a.confluence_space, "issue_type": a.jira_issue_type,
+        }, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+    try:
+        estado.crear({"project": a.project, "rules": DEFAULT_RULES, "features": []}, archivos)
+    except almacen.ErrorAlmacen as exc:
+        sys.exit(f"[!!] {exc}")
+    marcador = almacen.escribir_marcador(root, a.project, a.firebase, a.base)
+    for d in (root / "docs" / "prd", root / "docs" / "vault"):
+        d.mkdir(parents=True, exist_ok=True)
+    gi = root / ".gitignore"
+    prev = gi.read_text(encoding="utf-8") if gi.exists() else ""
+    if "graphify-out" not in prev:
+        gi.write_text(prev + ("\n" if prev and not prev.endswith("\n") else "") + GITIGNORE, encoding="utf-8")
+    print(f"[ok] proyecto {a.project} creado en {estado}")
+    print(f"[ok] {marcador} (commitealo: asi los worktrees y los clones encuentran el proyecto)")
+    print("     Siguiente: producto.py borrador --doc prd   (y despues --doc sdd)")
 
 
 if __name__ == "__main__":

@@ -418,7 +418,8 @@ def _raices_declaradas(root: Path) -> list[Path]:
     Leerlas como strings rompia con TypeError, que se tragaba: el diagnostico
     caia a los subdirectorios de la raiz y nunca veia los microservicios.
     """
-    grafos_file = root / "harness" / "grafos.json"
+    from comun import ruta_arnes
+    grafos_file = ruta_arnes(root, "grafos.json")
     if not grafos_file.is_file():
         return []
     try:
@@ -470,11 +471,15 @@ def rules_del_proyecto(*inicios: Path) -> dict:
     for inicio in inicios:
         inicio = inicio.resolve()
         for carpeta in (inicio, *inicio.parents):
-            backlog = carpeta / "harness" / "feature_list.json"
-            if not backlog.is_file():
+            from comun import es_raiz_arnes, load_backlog, paths
+            if not es_raiz_arnes(carpeta):
                 continue
+            backlog = carpeta / "harness" / "feature_list.json"
             try:
-                data = json.loads(backlog.read_text(encoding="utf-8"))
+                if backlog.is_file():
+                    data = json.loads(backlog.read_text(encoding="utf-8"))
+                else:                                   # proyecto en Firestore
+                    data = load_backlog(paths(carpeta))
             except (OSError, ValueError) as exc:
                 raise ValueError(f"{backlog} ilegible: {exc}")
             rules = data.get("rules") if isinstance(data, dict) else None

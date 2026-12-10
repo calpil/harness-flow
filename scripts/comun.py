@@ -13,12 +13,52 @@ from pathlib import Path
 
 # --- rutas -----------------------------------------------------------------
 
+def es_raiz_arnes(d: Path) -> bool:
+    """True si `d` es la raiz de un proyecto con harness-flow: backlog local o marcador de Firestore."""
+    import almacen
+    return (Path(d) / "harness" / "feature_list.json").exists() or almacen.ruta_marcador(d).is_file()
+
+
+def _raiz_principal_con_marcador(d: Path) -> Path | None:
+    """Si `d` esta en un worktree enlazado de git y la raiz principal ya migro a Firestore, esa raiz.
+
+    Un worktree creado antes de migrar conserva su `harness/feature_list.json` viejo
+    (la rama no trae el marcador). Leerlo seria trabajar con un backlog que nadie
+    mas ve: se sigue al marcador de la raiz principal.
+    """
+    import almacen
+    if not (d / ".git").is_file():
+        return None
+    try:
+        r = subprocess.run(["git", "rev-parse", "--show-toplevel", "--git-common-dir"], cwd=str(d),
+                           capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    lineas = r.stdout.splitlines()
+    if r.returncode != 0 or len(lineas) < 2:
+        return None
+    arriba = Path(lineas[0]).resolve()
+    comun_git = Path(lineas[1])
+    comun_git = (d / comun_git).resolve() if not comun_git.is_absolute() else comun_git.resolve()
+    principal = comun_git.parent
+    if principal == arriba:
+        return None
+    try:
+        candidata = principal / d.resolve().relative_to(arriba)
+    except ValueError:
+        return None
+    return candidata if almacen.ruta_marcador(candidata).is_file() else None
+
+
 def find_root(start: Path | None = None) -> Path:
-    """Sube desde cwd hasta encontrar harness/feature_list.json."""
+    """Sube desde cwd hasta encontrar la raiz del proyecto (harness/feature_list.json o el marcador)."""
+    import almacen
     cur = (start or Path.cwd()).resolve()
     for d in [cur, *cur.parents]:
-        if (d / "harness" / "feature_list.json").exists():
+        if almacen.ruta_marcador(d).is_file():
             return d
+        if (d / "harness" / "feature_list.json").exists():
+            return _raiz_principal_con_marcador(d) or d
     raise SystemExit(
         "No se encontro harness/feature_list.json desde " + str(cur) +
         "\nEstas fuera de un proyecto con harness-flow, o falta inicializarlo:\n"
@@ -27,18 +67,29 @@ def find_root(start: Path | None = None) -> Path:
 
 def paths(root: Path | None = None) -> dict:
     r = root or find_root()
+    import almacen
+    # Con el marcador, todo lo de harness/ vive en Firestore (almacen.py): las rutas son
+    # RutaRemota y se comportan como Path. Sin marcador, archivos locales como siempre.
+    try:
+        marcador = almacen.leer_marcador(r)
+    except almacen.ErrorAlmacen as exc:
+        raise SystemExit(f"[!!] {exc}")
+    h = almacen.RutaRemota(almacen.estado_de(marcador)) if marcador else r / "harness"
+    if marcador:
+        _subir_restos_una_vez(r, h.estado)
     p = {
         "root": r,
-        "harness": r / "harness",
-        "backlog": r / "harness" / "feature_list.json",
-        "progress": r / "harness" / "progress",
+        "harness": h,
+        "backlog": h / "feature_list.json",
+        "progress": h / "progress",
         "docs": r / "docs",
         "vault": r / "docs" / "vault",
-        "grafos": r / "harness" / "grafos.json",
-        "atlassian": r / "harness" / "atlassian.json",
-        "feature_map": r / "harness" / "feature-map.json",
-        "guardrails": r / "harness" / "guardrails.json",
-        "evals": r / "harness" / "evals",
+        "grafos": h / "grafos.json",
+        "atlassian": h / "atlassian.json",
+        "feature_map": h / "feature-map.json",
+        "guardrails": h / "guardrails.json",
+        "evals": h / "evals",
+        "almacen": h.estado if marcador else None,
     }
     # "graph" es el grafo que TODO el arnes consulta. Con varias raices
     # declaradas es el combinado; con una sola, el de esa raiz. Nunca se
@@ -59,11 +110,12 @@ def grafos_config(p: dict) -> dict:
     Se DECLARA a proposito: autodetectar graphify-out por el disco mete repos
     ajenos al proyecto en el grafo y en el hub sin que nadie lo pida.
     """
-    f = p.get("grafos") or (p["root"] / "harness" / "grafos.json")
-    if not Path(f).exists():
+    f = p.get("grafos") or ruta_arnes(p["root"], "grafos.json")
+    f = f if hasattr(f, "read_text") else Path(f)
+    if not f.exists():
         return {}
     try:
-        d = json.loads(Path(f).read_text(encoding="utf-8"))
+        d = json.loads(f.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         raise SystemExit(f"[!!] harness/grafos.json ilegible: {exc}")
     if not isinstance(d, dict):
@@ -189,7 +241,96 @@ DEFAULT_RULES = {
     "rutas_protegidas": ["docs/prd/**", "docs/sdd.md", "docs/constitution.md", ".env"],
 }
 
+_restos_revisados: set[str] = set()
+
+
+def _subir_restos_una_vez(raiz: Path, estado) -> None:
+    """El marcador llego (por git) pero harness/ conserva archivos locales: se suben y se borran.
+
+    Una vez por proceso y raiz. Decision del usuario (2026-12-10): lo que una maquina tiene
+    en local de un proyecto que vive en Firestore se fusiona sin perder nada.
+    """
+    import almacen
+    clave = str(Path(raiz).resolve())
+    if clave in _restos_revisados:
+        return
+    _restos_revisados.add(clave)
+    if not almacen.hay_restos(raiz):
+        return
+    res = almacen.subir_local(raiz, estado)
+    if res is not None:
+        print("\n".join(almacen.lineas_resumen(res, estado, raiz)), file=sys.stderr)
+
+
+def ruta_arnes(raiz: Path, rel: str = ""):
+    """La ruta de `harness/<rel>` de un proyecto: local, o en Firestore si tiene marcador."""
+    import almacen
+    try:
+        marcador = almacen.leer_marcador(raiz)
+    except almacen.ErrorAlmacen as exc:
+        raise SystemExit(f"[!!] {exc}")
+    if marcador:
+        h = almacen.RutaRemota(almacen.estado_de(marcador))
+        return h / rel if rel else h
+    return Path(raiz) / "harness" / rel if rel else Path(raiz) / "harness"
+
+
+def _raiz_de(p: dict) -> Path:
+    """La raiz del proyecto: `root`, o la carpeta que contiene harness/ (un `p` armado a mano)."""
+    if p.get("root") is not None:
+        return Path(p["root"])
+    return Path(p["backlog"]).resolve().parent.parent
+
+
+def rel_desde_raiz(p: dict, ruta) -> str:
+    """`ruta` relativa a la raiz del proyecto (harness/progress/x.md), viva en disco o en Firestore."""
+    import almacen
+    if almacen.es_remota(ruta):
+        return ruta.as_posix()
+    return Path(ruta).resolve().relative_to(_raiz_de(p).resolve()).as_posix()
+
+
+def desde_raiz(p: dict, rel: str):
+    """Lo inverso de `rel_desde_raiz`: harness/... va al almacen del proyecto; lo demas, a la carpeta."""
+    partes = Path(rel).parts
+    if partes and partes[0] == "harness" and p.get("almacen") is not None:
+        return p["harness"] / "/".join(partes[1:])
+    return _raiz_de(p) / rel
+
+
+def escribir_atomico(destino, texto: str) -> None:
+    """Escribe `texto` sin que otro proceso lea medio archivo, viva en disco o en Firestore.
+
+    En disco: temporal al lado y `os.replace`. En Firestore la escritura ya es una
+    transaccion; un temporal ahi quedaba como basura si el `os.replace` fallaba con
+    una RutaRemota (paso en Online-Invoice con `feature_map.py registrar`).
+    """
+    import almacen
+    if almacen.es_remota(destino):
+        destino.write_text(texto, encoding="utf-8")
+        return
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    tmp = destino.with_name(f".{destino.name}.{os.getpid()}.tmp")
+    tmp.write_text(texto, encoding="utf-8")
+    os.replace(tmp, destino)
+
+
+def _salir_sin_almacen(exc) -> None:
+    raise SystemExit(f"[!!] {exc}")
+
+
 def load_backlog(p: dict) -> dict:
+    if p.get("almacen") is not None:
+        import almacen
+        try:
+            d = p["almacen"].leer_backlog()
+        except almacen.ErrorAlmacen as exc:
+            _salir_sin_almacen(exc)
+        d.setdefault("rules", {})
+        for k, v in DEFAULT_RULES.items():
+            d["rules"].setdefault(k, v)
+        d.setdefault("features", [])
+        return d
     d = json.loads(p["backlog"].read_text(encoding="utf-8"))
     d.setdefault("rules", {})
     for k, v in DEFAULT_RULES.items():
@@ -198,6 +339,15 @@ def load_backlog(p: dict) -> dict:
     return d
 
 def save_backlog(p: dict, data: dict) -> None:
+    if p.get("almacen") is not None:
+        # Firestore: solo lo que cambio, en una transaccion, y nunca encima de un cambio
+        # de otro proceso sobre la misma feature (almacen.ErrorConflicto).
+        import almacen
+        try:
+            p["almacen"].guardar_backlog(data)
+        except almacen.ErrorAlmacen as exc:
+            _salir_sin_almacen(exc)
+        return
     # Escritura atomica: otro gate que lee a mitad de la escritura veria un
     # JSON truncado.
     destino = p["backlog"]

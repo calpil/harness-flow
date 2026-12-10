@@ -81,7 +81,7 @@ de detección, `--host` y `HARNESS_PYTHON`: [`references/entorno.md`](references
 
 ## Arranque de sesión
 
-Al entrar a un proyecto con `harness/feature_list.json`, ANTES de responder nada sustantivo:
+Al entrar a un proyecto con `harness/feature_list.json` (o `harness/proyecto.toml`: su estado vive en Firestore), ANTES de responder nada sustantivo:
 
 ```bash
 $PY "$H/estado.py"
@@ -473,8 +473,8 @@ Python. Si no hay revisor aislado, puedes revisar localmente con
 | [`references/normalizacion-de-stacks.md`](references/normalizacion-de-stacks.md) | un repo no recibe las rules o skills de su stack, una regla no nombra el código del repo, una copia instalada quedó vieja, worktree sin normativa, `stack.py verificar` |
 | [`references/normas-de-ingenieria.md`](references/normas-de-ingenieria.md) | una norma no llega a un rol, quieres agregar o cambiar una, el acta `## Normas auditadas`, leer una referencia por sección, AC negativos, bloque `documentation`/`security_audit` del manifest, exit de `stack.py auditar` y su registro por feature |
 | [`references/hosts.md`](references/hosts.md) | raíces de skills y creación de lecciones por host |
-| [`references/hub.md`](references/hub.md) | esquema del hub, `derivar-graphify`, `hub.py desarrollo`, credenciales |
-| [`references/sync-remoto.md`](references/sync-remoto.md) | equipo multi-dev: validacion previa contra `origin/<rama_base>` + Hub, commit/push de `desarrollando`, `liberar`, `sync` y `--offline` |
+| [`references/hub.md`](references/hub.md) y [`references/sync-remoto.md`](references/sync-remoto.md) | esquema del hub, `derivar-graphify`, `hub.py desarrollo`, credenciales; equipo multi-dev: validacion previa contra `origin/<rama_base>` + Hub, commit/push de `desarrollando`, `liberar`, `sync` y `--offline` |
+| [`references/estado-en-firestore.md`](references/estado-en-firestore.md) | proyecto con `harness/proyecto.toml`: todo lo de `harness/` (backlog por feature, config, bitácora, registros) vive en Firestore (`harness-flow/<proyecto>`), con revisión por feature, historial y `estado_remoto.py migrar`; sin acceso los gates fallan con mensaje claro |
 | [`references/obsidian.md`](references/obsidian.md) | que genera el vault, config sembrada, `--con-grafo` |
 | [`references/atlassian.md`](references/atlassian.md) | mapeo a Jira/Confluence y sus comandos |
 | [`references/claude.md`](references/claude.md) | Claude Code: plugin, comandos, Windows, raices de lecciones, retomar desde otro host una sesion cortada |

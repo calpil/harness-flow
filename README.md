@@ -43,6 +43,7 @@ Las lecciones aprendidas son memoria del usuario, no del agente donde se descubr
 
 ### 5. Memory Hub Postgres & Visualización en Obsidian
 - **Memory Hub (`hub.py`)**: Grafo relacional multi-repo compartido entre máquinas (`graph_nodes`, `graph_edges`) sobre PostgreSQL con `psycopg`. Responde a consultas de impacto transversal antes de diseñar specs, y espeja las features actualmente en desarrollo local (`hub.py desarrollo`). Los servicios salen de los repos reales del proyecto (cada raíz de `harness/grafos.json`), con cualquier nombre; `derivar-graphify` retira las dependencias que ya no están en el grafo; leer no exige permiso de DDL, y `HARNESS_SIN_HUB=1` impide toda conexión.
+- **Estado en Firestore (`almacen.py`, `estado_remoto.py`)**: un proyecto con `harness/proyecto.toml` no guarda nada de `harness/` en la carpeta. El backlog (una ficha por feature, con revisión), la configuración, los registros, el outbox, las mediciones, la bitácora y las notas viven en Firestore, en `harness-flow/<proyecto>` del proyecto de Firebase que dice el marcador. Cada escritura es una transacción que escribe solo lo que cambió y choca si otro proceso cambió la misma feature, y deja historial (quién, comando, qué campos). Lo que pasa de 1 MiB va comprimido y en trozos. Sin acceso, los gates fallan en menos de un segundo con el comando para reconectar. `init.py --firebase calpil` crea un proyecto ahí; `estado_remoto.py migrar` sube uno existente, lo verifica byte a byte y respalda lo local. Sin marcador, todo sigue en disco como antes. Detalle: `references/estado-en-firestore.md`.
 - **Sincronización Multi-Desarrollador (`sync_remoto.py`, `worktree.py`)**: Activa automáticamente cuando el repo tiene remoto `origin` (`rules.require_sync_remoto: "auto"`). Antes de consultar estado (`estado.py`), aprobar specs (`approve-spec`), iniciar trabajo (`worktree.py start`) o correr `gate.py check`, valida primero `origin/<rama_base>` y el espejo en Memory Hub Postgres para bloquear colisiones entre desarrolladores (con `--offline` solo para emergencias). Al iniciar en local, publica atómicamente (OCC con reintento) `status: "in_progress"` + metadatos `desarrollo` (`desarrollando`, dueño, host, rama) en `origin/<rama_base>` sin ensuciar el árbol local, y ofrece `worktree.py sync` y `worktree.py liberar` ([`references/sync-remoto.md`](references/sync-remoto.md)).
 - **Vault Obsidian (`vault.py`)**: Genera un cuadro de mando de notas interconectadas en `docs/vault/` para visualizar el backlog vivo, el estado de cada feature, specs y decisiones de arquitectura (con grafo estructural opt-in mediante `--con-grafo`).
 
@@ -329,6 +330,8 @@ harness-flow/
 │   ├── documentacion.py              <- Sincronización de bloques generados en PRD/SDD
 │   ├── worktree.py, multirepo.py     <- Aislamiento de ramas, sync multi-dev y verificación multi-repo
 │   ├── sync_remoto.py                <- Coordinación multi-dev: validaciones remotas, commit/push OCC y espejo Hub
+│   ├── almacen.py                    <- Estado de harness/ en Firestore: marcador, backlog por feature, RutaRemota, historial
+│   ├── estado_remoto.py              <- migrar, estado, historial, exportar y proyectos en Firestore
 │   ├── revision.py                   <- Generación del paquete de briefing para el revisor
 │   ├── postmerge_medido.py           <- Runner post-merge medido para Go (JSON/-exec)
 │   ├── postmerge_exec.py             <- Instrumentación de ejecución Go
@@ -372,6 +375,7 @@ harness-flow/
 │   ├── hosts.md, modelos.md, vertical-slice.md, contexto.md, lecciones-del-arnes.md
 │   ├── multirepo.md, claude.md, openai.md, grok.md, grok-sesion-stacks.md, kimi.md, entorno.md
 │   ├── hub.md, sync-remoto.md, obsidian.md, atlassian.md, documentacion.md
+│   ├── estado-en-firestore.md        <- el estado de harness/ en Firestore: marcador, modelo, concurrencia, migración
 │   ├── arquitectura-heredada.md      <- Trinquete: base, cuota de normalización y código anterior al arnés
 │   ├── hallazgos.md                  <- Enmienda antes que ficha: hallazgo.py y cuándo add.py crea una ficha
 │   ├── normalizacion-de-stacks.md    <- Qué repos se normalizan, alcance de las reglas y copias viejas
@@ -402,6 +406,7 @@ El arnés se valida con una suite `unittest` en `tests/`. Lo que cubre, por arch
 - Runners post-merge medidos: `test_measured_runner_go.py`, `test_terraform_runner.py`, `test_frontend_runner.py`, `test_postmerge.py`.
 - Hosts: `test_entorno.py`, `test_leccion_multihost.py`, `test_plugin_claude.py`, `test_indice_hermes.py`, `test_modelo.py`, `test_grok_sesion.py`.
 - Contexto, hub, sync multi-dev y procesos: `test_contexto.py`, `test_brief_stacks.py`, `test_hub.py`, `test_sync_remoto.py`, `test_cbm_procesos.py`.
+- Estado en Firestore: `test_almacen.py` y `test_cierre_firestore.py` (el cierre histórico de Go con el proyecto migrado).
 - Stacks y arquitectura: `test_stack.py`, `test_stack_adopcion.py`, `test_stack_normalizar.py`, `test_arquitectura.py`.
 
 ```bash

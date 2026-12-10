@@ -83,10 +83,11 @@ def _git_common_root(ruta: Path) -> Path | None:
 
 
 def _buscar_raiz_harness(inicio: Path) -> Path | None:
-    """Sube desde `inicio` buscando `harness/feature_list.json`."""
+    """Sube desde `inicio` buscando la raiz del arnes (backlog local o marcador de Firestore)."""
+    from comun import es_raiz_arnes
     cur = inicio.resolve()
     for d in (cur, *cur.parents):
-        if (d / "harness" / "feature_list.json").is_file():
+        if es_raiz_arnes(d):
             return d
     return None
 
@@ -211,7 +212,11 @@ def modo_aislado_activo(raiz: Path | None = None, *, base: Path | None = None) -
         return False
 
     if raiz is not None:
-        grafos = Path(raiz) / "harness" / "grafos.json"
+        from comun import ruta_arnes
+        try:
+            grafos = ruta_arnes(Path(raiz), "grafos.json")
+        except SystemExit:
+            grafos = Path(raiz) / "harness" / "grafos.json"
         if grafos.is_file():
             try:
                 cfg = json.loads(grafos.read_text(encoding="utf-8"))

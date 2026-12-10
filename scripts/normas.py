@@ -873,8 +873,13 @@ def _rutas_consultas(raiz: Path) -> list[Path]:
     pierde las consultas que ya tenia anotadas.
     """
     raiz = Path(raiz)
+    import comun
+    en_arnes = comun.ruta_arnes(raiz, "progress/harness-flow-consultas.jsonl")
+    if not isinstance(en_arnes, Path):
+        # Proyecto en Firestore: las consultas viven con el resto del estado, y cuentan
+        # desde cualquier maquina. Las que quedaron en .git de antes de migrar se leen igual.
+        return [en_arnes, raiz / ".git" / "harness-flow-consultas.jsonl"]
     en_git = raiz / ".git" / "harness-flow-consultas.jsonl"
-    en_arnes = raiz / "harness" / "progress" / "harness-flow-consultas.jsonl"
     return [en_git, en_arnes] if (raiz / ".git").is_dir() else [en_arnes]
 
 
@@ -900,9 +905,10 @@ def consultadas(raiz: Path, feature) -> set[str]:
     """Los archivos de referencia que se leyeron (una seccion o entera) para `feature`."""
     import json
     raiz = Path(raiz)
+    import comun
     lineas: list[str] = []
     for ruta in (raiz / ".git" / "harness-flow-consultas.jsonl",
-                 raiz / "harness" / "progress" / "harness-flow-consultas.jsonl"):
+                 comun.ruta_arnes(raiz, "progress/harness-flow-consultas.jsonl")):
         try:
             lineas += ruta.read_text(encoding="utf-8").splitlines()
         except OSError:
@@ -1345,7 +1351,8 @@ if __name__ == "__main__":
                     raiz = find_root()
                 except SystemExit:
                     raiz = None
-            if raiz is None or not (raiz / "harness" / "feature_list.json").is_file():
+            from comun import es_raiz_arnes
+            if raiz is None or not es_raiz_arnes(raiz):
                 print("[!] normas: no encuentro el proyecto para registrar la consulta de la feature "
                       f"{a.feature}: correlo desde la raiz o pasa --raiz <ruta>.", file=sys.stderr)
             elif not registrar_consulta(raiz, a.feature, nombre_ref(ruta), modo, a.seccion):
