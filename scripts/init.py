@@ -2,16 +2,26 @@
 """Inicializa harness-flow en una raiz multi-repo. Idempotente.
 
   init.py --project ADR [--root .] [--atlassian-site x --jira-project K --confluence-space S]
-  init.py --project ADR --firebase calpil      # el estado vive en Firestore (almacen.py)
+  init.py --project ADR --firebase otro        # otro proyecto de Firebase
+  init.py --project ADR --local                # el estado queda en harness/ de la carpeta
 
-Con `--firebase`, nada de harness/ queda en la carpeta: el backlog, la
-configuracion y la bitacora se crean en Firestore (`harness-flow/<proyecto>`) y
-en la carpeta queda solo el marcador `harness/proyecto.toml`.
+Por defecto el proyecto se crea en Firestore (decision del usuario, 2026-12-10: nada
+de harness/ en la carpeta): el backlog, la configuracion y la bitacora quedan en
+`harness-flow/<proyecto>` del Firebase por defecto (HARNESS_FIREBASE, o `[firestore]
+firebase` de ~/.harness-flow/config.toml, o calpil) y en la carpeta queda solo el
+marcador `harness/proyecto.toml`. Sin acceso a Firestore falla con el motivo.
+
+Si ya hay en Firestore un proyecto con ese nombre:
+- con el mismo remoto git (un clon nuevo del mismo repo): solo se escribe el marcador;
+- si no: se niega, para no mezclar dos proyectos; elige otro --project.
+
+`--local` (o HARNESS_SIN_FIRESTORE=1) deja el estado en disco, como antes.
 """
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -31,13 +41,22 @@ def main() -> None:
     ap.add_argument("--atlassian-site"); ap.add_argument("--jira-project")
     ap.add_argument("--confluence-space")
     ap.add_argument("--jira-issue-type", default="Story")
-    ap.add_argument("--firebase", help="proyecto de Firebase donde vive el estado (p. ej. calpil); "
-                                       "sin esto, el estado queda en harness/ de la carpeta")
-    ap.add_argument("--base", default="(default)", help="con --firebase: la base de Firestore")
+    donde = ap.add_mutually_exclusive_group()
+    donde.add_argument("--firebase", help="proyecto de Firebase donde vive el estado; por defecto el de "
+                                          "HARNESS_FIREBASE, ~/.harness-flow/config.toml o calpil")
+    donde.add_argument("--local", action="store_true", help="el estado queda en harness/ de la carpeta, no en Firestore")
+    ap.add_argument("--base", default="(default)", help="la base de Firestore")
     a = ap.parse_args()
 
     root = Path(a.root).resolve()
-    if a.firebase:
+    if not a.local and not (os.environ.get("HARNESS_SIN_FIRESTORE") and not a.firebase):
+        import almacen
+        if not a.firebase and not os.environ.get(almacen.ENV_FALSO) and _en_carpeta_temporal(root):
+            # Los tests corren en la carpeta temporal: sin esta guarda, un test que olvide --local
+            # crearia un proyecto de prueba en el Firestore real.
+            sys.exit(f"[!!] {root} esta en la carpeta temporal del sistema: no se crea un proyecto en Firestore "
+                     "por defecto ahi. Pasa --local (estado en disco) o --firebase <proyecto> explicito.")
+        a.firebase = a.firebase or almacen.firebase_por_defecto()
         _init_firestore(a, root)
         return
     h = root / "harness"
@@ -98,20 +117,54 @@ def main() -> None:
     print("     Cada F-n aprobada entra al backlog con  add.py --name '<nombre>' --candidata F-n")
 
 
+def _en_carpeta_temporal(root: Path) -> bool:
+    import tempfile
+    for t in {tempfile.gettempdir(), "/tmp", "/private/tmp", "/var/folders", "/private/var/folders"}:
+        try:
+            root.relative_to(Path(t).resolve())
+            return True
+        except (ValueError, OSError):
+            continue
+    return False
+
+
+def _remoto_de_red(root: Path) -> str | None:
+    import almacen
+    code, url = almacen._git(root, "remote", "get-url", "origin", timeout=10)
+    return url if code == 0 and almacen.es_remoto_de_red(url) else None
+
+
 def _init_firestore(a, root: Path) -> None:
     """Crea el proyecto en Firestore y deja en la carpeta solo el marcador."""
     import almacen
     import feature_map
     import guardrails
-    if (root / "harness" / "feature_list.json").exists():
-        sys.exit(f"[!!] {root} ya tiene harness/feature_list.json local. Para llevarlo a Firestore usa "
-                 "estado_remoto.py migrar: sube lo que hay y lo verifica antes de quitarlo.")
     existente = almacen.leer_marcador(root)
     if existente:
         print(f"[i]  {existente['ruta']} ya existe (proyecto {existente['proyecto']} en {existente['firebase']}), "
               "no se toca")
         return
-    estado = almacen.EstadoProyecto(a.project, a.firebase, a.base)
+    if (root / "harness" / "feature_list.json").exists():
+        sys.exit(f"[!!] {root} ya tiene harness/feature_list.json local. Para llevarlo a Firestore usa "
+                 "estado_remoto.py migrar: sube lo que hay y lo verifica antes de quitarlo. "
+                 "Para seguir en disco: init.py --local.")
+    remoto = _remoto_de_red(root)
+    try:
+        estado = almacen.EstadoProyecto(a.project, a.firebase, a.base)
+        ya = estado.doc_proyecto()
+    except almacen.ErrorAlmacen as exc:
+        sys.exit(f"{exc}\n     El proyecto se crea en Firestore por defecto. Para crearlo en disco: init.py --local.")
+    if ya is not None:
+        if remoto and almacen.normalizar_remoto(ya.get("git_remoto") or "") == almacen.normalizar_remoto(remoto):
+            marcador = almacen.escribir_marcador(root, a.project, a.firebase, a.base)
+            print(f"[ok] el proyecto {a.project} ya existia en {estado} con este mismo remoto git: "
+                  f"solo se escribio {marcador}")
+            return
+        sys.exit(f"[!!] ya hay un proyecto '{a.project}' en {estado}"
+                 + (f" (remoto git {ya.get('git_remoto')})" if ya.get("git_remoto") else " (sin remoto git anotado)")
+                 + ". No se mezclan dos proyectos: elige otro --project. Si es este mismo repo, "
+                   "commitea harness/proyecto.toml desde la maquina donde ya esta.")
+    _, locales = almacen.leer_local(root)       # archivos sueltos en harness/ (p. ej. atlassian.json): mandan
     archivos = {
         "feature-map.json": (json.dumps(feature_map.crear_esqueleto(), ensure_ascii=False, indent=2)
                              + "\n").encode("utf-8"),
@@ -125,10 +178,21 @@ def _init_firestore(a, root: Path) -> None:
             "site": a.atlassian_site, "jira_project": a.jira_project,
             "confluence_space": a.confluence_space, "issue_type": a.jira_issue_type,
         }, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+    archivos.update(locales)
     try:
-        estado.crear({"project": a.project, "rules": DEFAULT_RULES, "features": []}, archivos)
+        estado.crear({"project": a.project, "rules": DEFAULT_RULES, "features": []}, archivos, git_remoto=remoto)
+        code, head = almacen._git(root, "rev-parse", "HEAD")
+        if code == 0 and head:
+            estado.anotar_git_commit(head)
     except almacen.ErrorAlmacen as exc:
-        sys.exit(f"[!!] {exc}")
+        sys.exit(f"{exc}")
+    if locales:
+        fresco = almacen.EstadoProyecto(a.project, a.firebase, a.base)
+        distintos = [r for r, c in locales.items() if fresco.leer_archivo(r) != c]
+        if distintos:
+            sys.exit(f"[!!] no quedaron iguales en Firestore: {', '.join(distintos)}; harness/ local no se toca")
+        almacen._borrar_local(root)
+        print(f"[ok] {len(locales)} archivos que ya estaban en harness/ quedaron en Firestore y se quitaron de la carpeta")
     marcador = almacen.escribir_marcador(root, a.project, a.firebase, a.base)
     for d in (root / "docs" / "prd", root / "docs" / "vault"):
         d.mkdir(parents=True, exist_ok=True)

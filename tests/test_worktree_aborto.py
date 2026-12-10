@@ -40,7 +40,7 @@ class AbortoDeStartTests(unittest.TestCase):
         git("init", "-b", "develop", ".", cwd=self.raiz)
         git("-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q",
             "--allow-empty", "-m", "base", cwd=self.raiz)
-        harness("init.py", "--project", "demo", cwd=self.raiz)
+        harness("init.py", "--project", "demo", "--local", cwd=self.raiz)
         harness("add.py", "--name", "Checkout", "--yes",
                 "--peso", "la pidio el usuario para el fixture", cwd=self.raiz)
         self.contenedor = self.raiz.parent / f"{self.raiz.name}-wt"

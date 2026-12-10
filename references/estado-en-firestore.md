@@ -66,11 +66,31 @@ Antes, con un archivo, ganaba el último en escribir.
 - **Librería:** `google-cloud-firestore`. La instala `entorno.py --instalar-deps` en el venv neutro, y `entorno.py` dice si falta.
 - **Errores como salida:** `ErrorAlmacen` es una salida del programa (`SystemExit`), no una excepción común. Un `except Exception` del camino no la traga, y si nadie la atrapa el script termina con exit 1 y el mensaje, sin Traceback.
 
+## Proyecto nuevo
+
+`init.py --project <nombre>` crea el proyecto en Firestore, en `harness-flow/<nombre>` del Firebase por defecto:
+- **Firebase por defecto:** `HARNESS_FIREBASE`, si no `[firestore] firebase` de `~/.harness-flow/config.toml`, y si no `calpil`.
+- **En la carpeta:** queda solo `harness/proyecto.toml`. Se commitea para que los clones y los worktrees encuentren el proyecto.
+- **Anotaciones:** se anotan el remoto git y el commit, que son la base de las fusiones futuras.
+
+| Situación | Qué hace `init.py` |
+| --- | --- |
+| No hay acceso a Firestore | Falla con el motivo y no deja marcador. `--local` lo crea en disco |
+| Ya existe un proyecto con ese nombre y el mismo remoto git (un clon nuevo del mismo repo, sin el marcador commiteado) | Solo escribe el marcador |
+| Ya existe con ese nombre y otro remoto, o sin remoto | Se niega, para no mezclar dos proyectos: hay que elegir otro `--project` |
+| `harness/` ya tiene archivos sueltos (por ejemplo `atlassian.json`) | Suben tal cual, mandan sobre los generados, se verifican y salen de la carpeta |
+| `harness/feature_list.json` local | Se niega: eso se lleva con `estado_remoto.py migrar` |
+| La carpeta está en el directorio temporal del sistema, sin `--firebase` explícito ni Firestore falso | Se niega. Es donde corren los tests, y un test que olvide `--local` no debe crear un proyecto en la base real |
+
+`--local`, o `HARNESS_SIN_FIRESTORE=1`, deja el estado en `harness/` como antes.
+
 ## Comandos
 
 ```bash
-# Proyecto nuevo, directo en Firestore
-"$PY" "$H/init.py" --project ADR --firebase calpil
+# Proyecto nuevo: por defecto queda en Firestore (harness-flow/<proyecto> del Firebase por defecto)
+"$PY" "$H/init.py" --project ADR
+"$PY" "$H/init.py" --project ADR --firebase otro    # otro proyecto de Firebase
+"$PY" "$H/init.py" --project ADR --local            # solo si se quiere el estado en disco
 
 # Llevar lo local de esta máquina a un proyecto que ya vive en Firestore
 "$PY" "$H/estado_remoto.py" subir --raiz <carpeta>
@@ -142,7 +162,7 @@ Para una carpeta sin remoto (Online-Invoice, dte y calpil-ingenieria no son repo
 | Con base: un campo que cambiaron los dos | La feature de fecha más reciente (el mayor `*_at`; Firestore si empatan). La otra versión queda entera en `fusiones/<sello>-<máquina>/` |
 | Sin base | Lo local gana solo si su fecha es estrictamente más reciente. Si no, manda Firestore y lo local queda guardado en `fusiones/` |
 | Mismo id con otro nombre | Es otra feature: queda la de Firestore, la local va a `fusiones/` y el resumen la marca como colisión |
-| Configuración del backlog | Manda Firestore; se agregan las claves que le falten |
+| Configuración del backlog (todo lo que no es `features`) | Tres vías por dentro de los mapas: gana lo que cambió un solo lado. Un registro con fecha (`*_at`, como `documentos.prd`) va entero y, si cambiaron los dos, gana el más reciente. Otro valor que cambiaron los dos: manda Firestore. Sin base, se agrega lo que falte y lo distinto se decide igual. Lo que no quede va entero a `fusiones/` como `config-local.json` o `config-firestore.json` |
 | `progress/history.md` y `*.jsonl` | Se unen línea a línea |
 | Un `.json` que contiene al otro (comparando adentro de mapas y listas) | El más completo, por ejemplo un feature-map que ganó entradas |
 | Otro archivo distinto | Se sube aparte como `<ruta>.local-<máquina>-<sello>` |
@@ -168,6 +188,15 @@ La copia de esta máquina subió a Firestore. `origin/develop` traía 28 commits
 - 4 donde ganó la versión del remoto, una de ellas con la versión anterior guardada en `fusiones/`;
 - la bitácora unida;
 - el feature-map de 92 entradas.
+
+### La VM de DEREC
+
+La VM corrió `estado_remoto.py subir` a las 17:49Z. Las features se fusionaron bien, pero la configuración seguía la regla "manda Firestore y se agregan las claves que falten":
+- perdió la re-aprobación del PRD y del SDD de la VM (`documentos`);
+- perdió las features nuevas de `arquitectura`;
+- la verificación no revisaba la configuración, así que la copia local se borró igual.
+
+La sesión de la VM lo notó y restauró las dos claves desde su respaldo a las 17:54Z; lo restaurado contiene todo lo que había en Firestore. Desde entonces la configuración se fusiona en tres vías y la verificación la exige.
 
 ### realestate
 

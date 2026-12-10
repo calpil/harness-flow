@@ -492,7 +492,7 @@ class EstadoProyecto:
         d = self.doc_proyecto()
         if d is None:
             raise ErrorAlmacen(f"el proyecto '{self.proyecto}' no existe en Firestore ({self}). "
-                               "Migralo (estado_remoto.py migrar) o crealo (init.py --firebase).")
+                               "Migralo (estado_remoto.py migrar) o crealo (init.py --project <nombre>).")
         return d
 
     # -- contenido grande ----------------------------------------------------
@@ -852,7 +852,13 @@ class EstadoProyecto:
           vieja puede tener campos que alguien quito despues (paso con realestate: `requiere`).
         - Mismo id con otro nombre es otra feature: queda la de Firestore, la local se guarda en
           `fusiones/` y el resumen lo marca como colision.
-        - La configuracion del backlog: manda Firestore; se agregan las claves que le falten.
+        - La configuracion del backlog (todo lo que no es `features`): tres vias por dentro de los
+          mapas, contra la base de git. Lo que cambio un solo lado gana. Un registro con fecha
+          (`*_at`, como la aprobacion del PRD en `documentos.prd`) va entero: si cambiaron los dos,
+          gana el mas reciente. Otro valor que cambiaron los dos: manda Firestore. Sin base, lo
+          que falta en Firestore se agrega y lo distinto se decide igual que un choque. Si algo
+          local no quedo, la configuracion local entera queda en `fusiones/` (paso con la VM de
+          DEREC: la regla anterior, "manda Firestore", perdia la aprobacion del PRD de la VM).
         - Bitacora y registros (`progress/history.md`, `*.jsonl`): se unen linea a linea.
         - Otro archivo distinto se sube aparte, como `<ruta>.local-<origen>-<sello>`.
         """
@@ -868,22 +874,26 @@ class EstadoProyecto:
                 for k in ("features_nuevas", "gana_local", "gana_firestore", "fusionadas", "choques", "colisiones",
                           "config_agregada", "guardadas"):
                     res[k] = []
+                res["config_perdio_local"] = False
                 res["iguales"] = 0
                 data = self.leer_backlog()
                 perdedoras: dict[str, bytes] = {}
                 remotas = {str(f.get("id")): f for f in data.get("features") or []}
                 bases = {str(f.get("id")): f for f in (base or {}).get("features") or []}
-                for k, v in backlog_local.items():
-                    if k == "features":
-                        continue
-                    if k not in data:
-                        data[k] = copy.deepcopy(v)
-                        res["config_agregada"].append(k)
-                    elif isinstance(v, dict) and isinstance(data[k], dict):
-                        for sk, sv in v.items():
-                            if sk not in data[k]:
-                                data[k][sk] = copy.deepcopy(sv)
-                                res["config_agregada"].append(f"{k}.{sk}")
+                cfg_l = _config(backlog_local)
+                cfg_r = _config(data)
+                nueva, tomadas, choques_cfg, perdio = _fusionar_config(_config(base), cfg_l, cfg_r, base is not None)
+                for k in [k for k in data if k != "features" and k not in nueva]:
+                    del data[k]                  # en el mismo objeto: guardar_backlog sigue lo que este leyo
+                for k, v in nueva.items():
+                    data[k] = v
+                res["config_agregada"] = tomadas
+                res["choques"].extend(f"config {r}" for r in choques_cfg)
+                if "firestore" in perdio:
+                    perdedoras["config-firestore.json"] = _json(cfg_r).encode("utf-8")
+                if "local" in perdio or (base is None and not _contiene(nueva, cfg_l)):
+                    perdedoras["config-local.json"] = _json(cfg_l).encode("utf-8")
+                    res["config_perdio_local"] = True
                 for f in backlog_local.get("features") or []:
                     fid = str(f.get("id"))
                     r = remotas.get(fid)
@@ -957,12 +967,18 @@ class EstadoProyecto:
         """Lo que de la copia local NO quedo en Firestore. Vacio: se puede borrar lo local."""
         faltas = []
         if backlog_local is not None:
-            remotas = {str(f.get("id")): f for f in self.leer_backlog().get("features") or []}
+            ahora = self.leer_backlog()
+            remotas = {str(f.get("id")): f for f in ahora.get("features") or []}
             guardadas = set()
             for g in res.get("guardadas", []):
                 crudo = self.leer_archivo(g)
                 if crudo is not None:
                     guardadas.add(crudo)
+            cfg_l = _config(backlog_local)
+            if not (_contiene(_config(ahora), cfg_l)
+                    or (res.get("base") and not res.get("config_perdio_local"))
+                    or _json(cfg_l).encode("utf-8") in guardadas):
+                faltas.append("la configuracion del backlog")
             for f in backlog_local.get("features") or []:
                 fid = str(f.get("id"))
                 r = remotas.get(fid)
@@ -1017,6 +1033,64 @@ def _diff(tipo: str, clave: str, antes: dict | None, despues: dict | None) -> di
     if not antes:
         out["creada"] = True
     return out
+
+
+_FALTA = object()
+
+
+def _config(backlog: dict | None) -> dict:
+    """Lo que no es `features` en un backlog."""
+    return {k: v for k, v in (backlog or {}).items() if k != "features"}
+
+
+def _fusionar_config(base: dict, local: dict, remota: dict, hay_base: bool
+                     ) -> tuple[dict, list[str], list[str], set[str]]:
+    """(config fusionada, rutas que vinieron de lo local, rutas que cambiaron los dos, lados que perdieron algo).
+
+    Tres vias por dentro de los mapas. Un mapa con fecha (`*_at`) es un registro: va entero
+    y, si cambiaron los dos, gana el mas reciente. Otro valor que cambiaron los dos: Firestore.
+    Sin base, lo que falta de un lado se toma del otro y lo distinto es un choque.
+    """
+    tomadas: list[str] = []
+    choques: list[str] = []
+    perdio: set[str] = set()
+
+    def _copia(x):
+        return x if x is _FALTA else copy.deepcopy(x)   # el centinela no se copia: deepcopy haria otro objeto
+
+    def unir(b, l, r, ruta: str):
+        if l == r:
+            return _copia(l)
+        if hay_base and l == b:
+            return _copia(r)
+        if (hay_base and r == b) or (not hay_base and r is _FALTA):
+            tomadas.append(ruta)
+            return _copia(l)
+        if not hay_base and l is _FALTA:
+            return _copia(r)
+        if isinstance(l, dict) and isinstance(r, dict):
+            fl, fr = _fecha(l), _fecha(r)
+            if not (fl and fr and fl != fr):
+                bb = b if isinstance(b, dict) else {}
+                out = {}
+                for k in dict.fromkeys([*r, *l, *bb]):
+                    v = unir(bb.get(k, _FALTA), l.get(k, _FALTA), r.get(k, _FALTA), f"{ruta}.{k}" if ruta else str(k))
+                    if v is not _FALTA:
+                        out[k] = v
+                return out
+            choques.append(ruta)
+            if fl > fr:
+                perdio.add("firestore")
+                tomadas.append(ruta)
+                return _copia(l)
+            perdio.add("local")
+            return _copia(r)
+        choques.append(ruta or "(toda)")
+        perdio.add("local")
+        return _copia(r)
+
+    out = unir(base if hay_base else _FALTA, local, remota, "")
+    return (out if isinstance(out, dict) else {}), tomadas, choques, perdio
 
 
 def _tres_vias(base: dict, local: dict, remota: dict) -> tuple[dict, list[str]]:
@@ -1598,7 +1672,7 @@ def lineas_resumen(res: dict, estado: EstadoProyecto, raiz: Path) -> list[str]:
                          ("gana_firestore", "features donde gano Firestore"),
                          ("fusionadas", "features fusionadas campo a campo (tres vias)"),
                          ("choques", "campos que cambiaron los dos lados (gano la fecha mas reciente)"),
-                         ("config_agregada", "config agregada"),
+                         ("config_agregada", "configuracion que vino de lo local"),
                          ("archivos_nuevos", "archivos nuevos"), ("archivos_unidos", "registros unidos linea a linea"),
                          ("archivos_reemplazados", "archivos donde lo local contenia a Firestore (gano lo local)"),
                          ("archivos_contenidos", "archivos que Firestore ya contenia"),

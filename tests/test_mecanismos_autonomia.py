@@ -99,7 +99,7 @@ class FeatureMapYFeedbackLoopTests(unittest.TestCase):
     def test_init_crea_feature_map_y_guardrails_con_require_feature_map_true(self):
         root = self.tmp / "nuevo"
         root.mkdir()
-        r = correr("init.py", "--project", "demo", "--root", str(root), cwd=self.tmp)
+        r = correr("init.py", "--project", "demo", "--root", str(root), "--local", cwd=self.tmp)
         self.assertEqual(0, r.returncode, r.stdout + r.stderr)
         self.assertTrue((root / "harness" / "feature-map.json").is_file())
         self.assertTrue((root / "harness" / "guardrails.json").is_file())

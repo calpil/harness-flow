@@ -741,7 +741,7 @@ class Ola3MediosYBajosTests(unittest.TestCase):
         proj.mkdir()
         (proj / "harness").mkdir()
         (proj / "harness" / "atlassian.json").write_text('{"site":"original.atlassian.net"}\n', encoding="utf-8")
-        r = subprocess.run([sys.executable, str(SCRIPTS / "init.py"), "--project", "p",
+        r = subprocess.run([sys.executable, str(SCRIPTS / "init.py"), "--project", "p", "--local",
                             "--atlassian-site", "nuevo.atlassian.net"],
                            cwd=str(proj), capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)

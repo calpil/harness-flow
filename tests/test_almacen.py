@@ -488,6 +488,77 @@ class FusionTests(Base):
         self.assertEqual([], self.e.verificar_fusion(local, {}, res))
         return res, {str(f["id"]): f for f in self.estado().leer_backlog()["features"]}
 
+    def fusionar_config(self, base_cfg, local_cfg, fs_cfg=None):
+        """Fusiona solo configuracion (las features iguales). fs_cfg reemplaza antes la de Firestore."""
+        e = self.estado()
+        if fs_cfg is not None:
+            data = e.leer_backlog()
+            for k in [k for k in data if k != "features"]:
+                del data[k]
+            data.update(fs_cfg)
+            e.guardar_backlog(data)
+        feats = self.base["features"]
+        local = dict(local_cfg, features=feats)
+        base = dict(base_cfg, features=feats) if base_cfg is not None else None
+        e2 = self.estado()
+        res = e2.fusionar(local, {}, "VM", base)
+        self.assertEqual([], e2.verificar_fusion(local, {}, res))
+        return res, {k: v for k, v in self.estado().leer_backlog().items() if k != "features"}
+
+    def test_con_base_la_configuracion_nueva_de_la_vm_llega_y_lo_que_quito_firestore_no_vuelve(self):
+        """DEREC: la VM re-aprobo el PRD y agrego features a la arquitectura; la regla vieja las perdia."""
+        base = {"project": "Demo", "rules": {"rama_base": "main", "viejo": 1},
+                "documentos": {"prd": {"aprobado_por": "alan", "aprobado_at": "2026-12-08T00:59:26Z"}},
+                "arquitectura": {"negocio": [33, 34]}}
+        fs = {"project": "Demo", "rules": {"rama_base": "main"},             # aqui se quito rules.viejo
+              "documentos": base["documentos"], "arquitectura": base["arquitectura"]}
+        vm = dict(base, documentos={"prd": {"aprobado_por": "dev-vm", "aprobado_at": "2026-12-10T17:04:48Z"}},
+                  arquitectura={"negocio": [33, 34, 121]})
+        res, cfg = self.fusionar_config(base, vm, fs)
+        self.assertEqual("dev-vm", cfg["documentos"]["prd"]["aprobado_por"])
+        self.assertEqual([33, 34, 121], cfg["arquitectura"]["negocio"])
+        self.assertNotIn("viejo", cfg["rules"], "lo que Firestore quito no vuelve")
+        self.assertEqual([], res["guardadas"])
+
+    def test_con_base_si_los_dos_cambiaron_un_valor_manda_firestore_y_lo_local_queda_guardado(self):
+        base = {"project": "Demo", "rules": {"rama_base": "main"}}
+        res, cfg = self.fusionar_config(base, {"project": "Demo", "rules": {"rama_base": "develop"}},
+                                        {"project": "Demo", "rules": {"rama_base": "release"}})
+        self.assertEqual("release", cfg["rules"]["rama_base"])
+        self.assertIn("config rules.rama_base", res["choques"])
+        guardada = [g for g in res["guardadas"] if g.endswith("config-local.json")]
+        self.assertEqual("develop", json.loads(self.estado().leer_archivo(guardada[0]))["rules"]["rama_base"])
+
+    def test_con_base_una_clave_que_quitaron_los_dos_no_reaparece(self):
+        base = {"project": "Demo", "rules": {"rama_base": "main"}, "temporal": {"x": 1}}
+        res, cfg = self.fusionar_config(base, {"project": "Demo", "rules": {"rama_base": "main"}})
+        self.assertNotIn("temporal", cfg)
+        self.assertEqual({"project": "Demo", "rules": {"rama_base": "main"}}, cfg)
+
+    def test_sin_base_un_registro_con_fecha_va_entero_y_gana_el_mas_reciente(self):
+        fs = {"project": "Demo", "rules": {"rama_base": "main"},
+              "documentos": {"prd": {"aprobado_por": "alan", "aprobado_at": "2026-12-08T00:59:26Z", "sha": "a"}}}
+        vm = {"project": "Demo", "rules": {"rama_base": "main"},
+              "documentos": {"prd": {"aprobado_por": "dev-vm", "aprobado_at": "2026-12-10T17:04:48Z"}}}
+        res, cfg = self.fusionar_config(None, vm, fs)
+        self.assertEqual(vm["documentos"]["prd"], cfg["documentos"]["prd"], "entero: sin mezclar campos")
+        anterior = [g for g in res["guardadas"] if g.endswith("config-firestore.json")]
+        self.assertEqual("alan", json.loads(self.estado().leer_archivo(anterior[0]))["documentos"]["prd"]["aprobado_por"])
+
+    def test_sin_base_una_lista_distinta_deja_firestore_y_guarda_la_configuracion_local(self):
+        fs = {"project": "Demo", "rules": {"rama_base": "main"}, "arquitectura": {"negocio": [33, 34]}}
+        vm = {"project": "Demo", "rules": {"rama_base": "main", "nueva": True}, "arquitectura": {"negocio": [33, 34, 121]}}
+        res, cfg = self.fusionar_config(None, vm, fs)
+        self.assertEqual([33, 34], cfg["arquitectura"]["negocio"])
+        self.assertTrue(cfg["rules"]["nueva"], "lo que falta en Firestore se agrega")
+        guardada = [g for g in res["guardadas"] if g.endswith("config-local.json")]
+        self.assertEqual(vm, json.loads(self.estado().leer_archivo(guardada[0])))
+
+    def test_la_verificacion_no_deja_borrar_si_la_configuracion_local_no_quedo(self):
+        local = {"project": "Demo", "rules": {"rama_base": "develop"}, "features": self.base["features"]}
+        faltas = self.e.verificar_fusion(local, {}, {"guardadas": [], "base": False})
+        self.assertEqual(["la configuracion del backlog"], faltas)
+
     def test_con_base_lo_que_agrego_solo_lo_local_gana_aunque_no_cambie_ninguna_fecha(self):
         """DEREC: la VM sello la revision de la #121 sin tocar ningun *_at."""
         base = dict(self.base["features"][0])
@@ -715,6 +786,113 @@ class BuscarPorNombreTests(Base):
 def correr(script, *args, cwd, env):
     return subprocess.run([sys.executable, str(SCRIPTS / script), *args], cwd=str(cwd), capture_output=True,
                           text=True, env=env)
+
+
+class InitTests(Base):
+    """Un proyecto nuevo se crea en Firestore por defecto (decision del usuario, 2026-12-10)."""
+
+    def setUp(self):
+        super().setUp()
+        self.raiz = self.tmp / "nuevo"
+        self.raiz.mkdir()
+        self.env = dict(os.environ, HARNESS_FIRESTORE_FALSO=str(self.falso), HARNESS_SIN_CONTEXTO="1",
+                        HARNESS_SIN_HUB="1", HARNESS_SIN_CBM="1", HARNESS_POR="Alan")
+        for k in ("HARNESS_SIN_FIRESTORE", "HARNESS_FIREBASE", "CLAUDECODE", "CLAUDE_CONFIG_DIR", "HARNESS_HOST"):
+            self.env.pop(k, None)
+
+    def init(self, *args, env=None):
+        return correr("init.py", "--project", "Nuevo", *args, cwd=self.raiz, env=env or self.env)
+
+    def git(self, *args):
+        subprocess.run(["git", *args], cwd=str(self.raiz), check=True, capture_output=True)
+
+    def test_sin_opciones_el_proyecto_nuevo_queda_en_firestore_y_en_la_carpeta_solo_el_marcador(self):
+        r = self.init()
+        self.assertEqual(0, r.returncode, r.stdout + r.stderr)
+        self.assertEqual(["proyecto.toml"], [p.name for p in (self.raiz / "harness").iterdir()])
+        m = almacen.leer_marcador(self.raiz)
+        self.assertEqual(("Nuevo", "calpil"), (m["proyecto"], m["firebase"]))
+        with mock.patch.dict(os.environ, {almacen.ENV_FALSO: str(self.falso)}):
+            e = almacen.EstadoProyecto("Nuevo", "calpil")
+            self.assertEqual("Nuevo", e.leer_backlog()["project"])
+            self.assertEqual({"feature-map.json", "guardrails.json", "progress/history.md"}, set(e.listado()))
+
+    def test_con_local_o_sin_firestore_el_estado_queda_en_disco(self):
+        r = self.init("--local")
+        self.assertEqual(0, r.returncode, r.stdout + r.stderr)
+        self.assertTrue((self.raiz / "harness" / "feature_list.json").is_file())
+        self.assertIsNone(almacen.leer_marcador(self.raiz))
+        otra = self.tmp / "otra"
+        otra.mkdir()
+        r = correr("init.py", "--project", "Otra", cwd=otra, env=dict(self.env, HARNESS_SIN_FIRESTORE="1"))
+        self.assertEqual(0, r.returncode, r.stdout + r.stderr)
+        self.assertTrue((otra / "harness" / "feature_list.json").is_file())
+
+    def test_en_la_carpeta_temporal_sin_firestore_falso_se_niega_a_tocar_la_base_real(self):
+        """Un test que olvide --local no puede crear un proyecto en el Firestore real."""
+        env = dict(self.env)
+        env.pop(almacen.ENV_FALSO)
+        r = self.init(env=env)
+        self.assertNotEqual(0, r.returncode)
+        self.assertIn("carpeta temporal", r.stdout + r.stderr)
+        self.assertFalse((self.raiz / "harness").exists())
+
+    def test_sin_acceso_falla_con_el_motivo_y_no_deja_marcador(self):
+        r = self.init(env=dict(self.env, HARNESS_FIRESTORE_FALSO="sin-acceso"))
+        self.assertNotEqual(0, r.returncode)
+        self.assertIn("--local", r.stdout + r.stderr)
+        self.assertNotIn("Traceback", r.stderr)
+        self.assertFalse((self.raiz / "harness").exists())
+
+    def test_un_clon_nuevo_del_mismo_repo_se_une_al_proyecto_que_ya_existe(self):
+        self.git("init", "-q")
+        self.git("remote", "add", "origin", "git@gitlab.com:equipo/nuevo.git")
+        with mock.patch.dict(os.environ, {almacen.ENV_FALSO: str(self.falso)}):
+            almacen.EstadoProyecto("Nuevo", "calpil").crear(
+                {"project": "Nuevo", "rules": {}, "features": [{"id": 1, "name": "uno"}]}, {},
+                git_remoto="https://gitlab.com/equipo/nuevo")
+        r = self.init()
+        self.assertEqual(0, r.returncode, r.stdout + r.stderr)
+        self.assertIn("ya existia", r.stdout)
+        with mock.patch.dict(os.environ, {almacen.ENV_FALSO: str(self.falso)}):
+            self.assertEqual(1, len(almacen.EstadoProyecto("Nuevo", "calpil").leer_backlog()["features"]),
+                             "no se piso nada")
+        self.assertEqual("Nuevo", almacen.leer_marcador(self.raiz)["proyecto"])
+
+    def test_el_mismo_nombre_de_otro_repo_se_niega(self):
+        self.git("init", "-q")
+        self.git("remote", "add", "origin", "git@gitlab.com:equipo/otro.git")
+        with mock.patch.dict(os.environ, {almacen.ENV_FALSO: str(self.falso)}):
+            almacen.EstadoProyecto("Nuevo", "calpil").crear({"project": "Nuevo", "rules": {}, "features": []}, {},
+                                                            git_remoto="git@gitlab.com:equipo/nuevo.git")
+        r = self.init()
+        self.assertNotEqual(0, r.returncode)
+        self.assertIn("elige otro --project", r.stdout + r.stderr)
+        self.assertIsNone(almacen.leer_marcador(self.raiz))
+
+    def test_el_remoto_y_el_commit_quedan_anotados_para_las_fusiones(self):
+        self.git("init", "-q", "-b", "main")
+        self.git("remote", "add", "origin", "git@gitlab.com:equipo/nuevo.git")
+        (self.raiz / "README.md").write_text("x\n")
+        self.git("add", "-A")
+        self.git("-c", "user.email=t@e", "-c", "user.name=T", "commit", "-qm", "inicio")
+        r = self.init()
+        self.assertEqual(0, r.returncode, r.stdout + r.stderr)
+        with mock.patch.dict(os.environ, {almacen.ENV_FALSO: str(self.falso)}):
+            d = almacen.EstadoProyecto("Nuevo", "calpil").doc_proyecto()
+        self.assertEqual("gitlab.com/equipo/nuevo", d["git_remoto"])
+        self.assertEqual(40, len(d["git_commit"]))
+
+    def test_los_archivos_sueltos_de_harness_suben_tal_cual_y_salen_de_la_carpeta(self):
+        h = self.raiz / "harness"
+        h.mkdir()
+        (h / "atlassian.json").write_text('{"site":"original.atlassian.net"}\n', encoding="utf-8")
+        r = self.init("--atlassian-site", "nuevo.atlassian.net")
+        self.assertEqual(0, r.returncode, r.stdout + r.stderr)
+        self.assertEqual(["proyecto.toml"], [p.name for p in h.iterdir()])
+        with mock.patch.dict(os.environ, {almacen.ENV_FALSO: str(self.falso)}):
+            crudo = almacen.EstadoProyecto("Nuevo", "calpil").leer_archivo("atlassian.json")
+        self.assertEqual("original.atlassian.net", json.loads(crudo)["site"], "lo que ya estaba manda")
 
 
 class CopiaTests(Base):

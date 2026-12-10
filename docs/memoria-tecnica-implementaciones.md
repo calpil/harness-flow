@@ -1444,7 +1444,7 @@ El usuario había pedido "pair automatic", y aun así una corrección chica cost
 - **`entorno.py --instalar-deps`** instala `google-cloud-firestore` en el venv neutro.
 
 **Verificación.**
-- `tests/test_almacen.py`: 66 tests.
+- `tests/test_almacen.py`: 80 tests.
 - `tests/test_cierre_firestore.py`: los 20 tests del cierre histórico de Go con el proyecto migrado, más uno que comprueba que el cierre no escribe nada de `harness/` en la carpeta y archiva la nota de progreso en Firestore. Cada cierre rechazado deja igual también lo que hay en Firestore.
 
 Los dos usan el Firestore falso en archivo. La verificación contra el Firestore real y la migración de los 7 proyectos van abajo.
@@ -1482,6 +1482,18 @@ Después verifica y borra lo local. Detalle en `references/estado-en-firestore.m
 - **Tests:** `TresViasConGitTests` reproduce un merge real donde un lado quitó un campo y el otro agregó un sello.
 - **Commit de base por proyecto:** ADR, DEREC, realestate y calpilingenieria tienen `git_commit` anotado en Firestore.
 
+**Un proyecto nuevo nace en Firestore.** `init.py --project X` crea el proyecto en Firestore por defecto; `--local` lo deja en disco.
+- **Nombre repetido:** con el mismo remoto git, solo escribe el marcador; con otro, se niega.
+- **Anotaciones:** el remoto y el commit quedan anotados como base de las fusiones.
+- **Archivos sueltos en `harness/`:** suben tal cual.
+- **Carpeta temporal:** sin `--firebase` explícito ni Firestore falso, se niega. Así un test que olvide `--local` no crea nada en la base real. Al cambiar el default, la suite en curso tenía cargados tests viejos sin `--local`; se detuvo y se comprobó que en Firestore solo estaban los 7 proyectos reales.
+- **Tests:** `InitTests` (8). Tres tests de disco pasan `--local` explícito.
+
+**La configuración del backlog también se fusiona en tres vías.** Al fusionar desde la VM de DEREC, la regla "manda Firestore y se agregan las claves que falten" perdió `documentos` (PRD y SDD re-aprobados en la VM) y las features nuevas de `arquitectura`. La verificación no miraba la configuración, así que la copia local se borró igual; la sesión de la VM restauró las dos claves desde su respaldo.
+- **Regla nueva:** tres vías por dentro de los mapas. Un registro con fecha va entero y gana el más reciente; otro valor que cambiaron los dos se resuelve a favor de Firestore. Lo que no quede se guarda entero en `fusiones/`.
+- **Verificación:** antes de borrar lo local exige que su configuración esté contenida, fusionada con base o guardada.
+- **Tests:** 6 nuevos en `FusionTests`; 5 de ellos fallan con la regla anterior.
+
 La primera vez fue con DEREC: `origin/develop` traía 28 commits de otra máquina que cambiaban `harness/`. Se fusionaron 3 features nuevas, 4 donde ganó el remoto, la bitácora y el feature-map. Se agregaron 22 tests.
 
 **Lo que este hito no hace.**
@@ -1494,7 +1506,8 @@ La primera vez fue con DEREC: `origin/develop` traía 28 commits de otra máquin
 ## 45. Estado de Verificación y Métricas de Calidad
 
 * **Medición del Hito 42** (2026-12-10), en una sola corrida con el toolchain de frontend:
-  * Medición final: 1.814 tests, 1.814 pasaron, en 31 minutos, sobre el árbol del Hito 42 antes de su commit, con la fusión de tres vías.
+  * Con la configuración en tres vías y `init` en Firestore por defecto: 1.828 tests, 1.828 pasaron, en 35 minutos.
+  * Medición del primer commit: 1.814 tests, 1.814 pasaron, en 31 minutos, con la fusión de tres vías.
   * Corrida anterior: 1.807 tests, 1.807 pasaron, en 34 minutos.
   * La corrida anterior dio 3 errores en `test_archivo_mediciones`: el archivo de mediciones exigía `root` en un `paths` armado a mano. Ahora deriva la raíz del backlog.
   * Después de esa corrida se agregaron la copia dentro de Firestore y el arreglo de `os.replace` con `RutaRemota`, que avisó la sesión de Online-Invoice. Se verificaron con `test_almacen` (62) y con los tests de feature map, guardrails y evals (110).
