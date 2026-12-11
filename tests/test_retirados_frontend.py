@@ -586,7 +586,7 @@ class FrontendRetirosTests(unittest.TestCase):
             "Baja: '" + NOMBRE + "' en " + SPEC,
             'Baja: ' + retiros.marca(item),
             "Baja: '" + HOJA + "' en " + SPEC + '.',   # punto final, no otra ruta
-            "Baja: '" + HOJA + "' en front-adr/" + SPEC,
+            "Baja: '" + HOJA + "' en front-portal/" + SPEC,
         ]
         rechaza = [
             'Evidencia revisada en ' + SPEC + ' (token renovado).',

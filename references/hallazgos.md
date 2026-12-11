@@ -119,7 +119,7 @@ No bajes la aserción que lo detectó.
 
 ## El caso que originó la regla
 
-ADR, 12 de noviembre de 2026. En cuatro horas y media el agente dio de alta 16
+Epsilon, 12 de noviembre de 2026. En cuatro horas y media el agente dio de alta 16
 fichas (#190 a #205). Salieron de hallazgos de specs y reviews: una constante
 repetida, un tipo sin un valor, un test lento, los cortes de una feature sin
 arrancar. El agente preguntó por formulario, pero cada pregunta ofrecía solo la

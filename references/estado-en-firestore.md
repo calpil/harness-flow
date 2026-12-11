@@ -27,7 +27,7 @@ Cada ficha guarda el JSON exacto de la feature (`datos_json`): así vuelve igual
 
 ```toml
 # harness-flow: el estado de este proyecto vive en Firestore, no en esta carpeta.
-proyecto = "ADR"
+proyecto = "MiProyecto"
 firebase = "calpil"
 ```
 
@@ -88,15 +88,15 @@ Antes, con un archivo, ganaba el último en escribir.
 
 ```bash
 # Proyecto nuevo: por defecto queda en Firestore (harness-flow/<proyecto> del Firebase por defecto)
-"$PY" "$H/init.py" --project ADR
-"$PY" "$H/init.py" --project ADR --firebase otro    # otro proyecto de Firebase
-"$PY" "$H/init.py" --project ADR --local            # solo si se quiere el estado en disco
+"$PY" "$H/init.py" --project MiProyecto
+"$PY" "$H/init.py" --project MiProyecto --firebase otro    # otro proyecto de Firebase
+"$PY" "$H/init.py" --project MiProyecto --local            # solo si se quiere el estado en disco
 
 # Llevar lo local de esta máquina a un proyecto que ya vive en Firestore
 "$PY" "$H/estado_remoto.py" subir --raiz <carpeta>
 
 # Migrar uno que ya existe (decisión del usuario: --yes --por)
-"$PY" "$H/estado_remoto.py" migrar --raiz ~/WebstormProjects/ADR --firebase calpil --yes --por <nombre>
+"$PY" "$H/estado_remoto.py" migrar --raiz ~/proyectos/Epsilon --firebase calpil --yes --por <nombre>
 
 # Consultar
 "$PY" "$H/estado_remoto.py" estado
@@ -134,22 +134,22 @@ Los dos usan el Firestore falso en archivo (`HARNESS_FIRESTORE_FALSO=<ruta>`), q
 
 ## Otra máquina con archivos locales
 
-Decisión del usuario (2026-12-10): si una máquina tiene archivos de `harness/` de un proyecto que ya vive en Firestore (por ejemplo, una VM Windows con un clon viejo de DEREC), el arnés los detecta y los sube. Hay dos caminos.
+Decisión del usuario (2026-12-10): si una máquina tiene archivos de `harness/` de un proyecto que ya vive en Firestore (por ejemplo, una VM Windows con un clon viejo de Alfa), el arnés los detecta y los sube. Hay dos caminos.
 
 | Cuándo | Qué lo detecta |
 | --- | --- |
 | El marcador llegó por git y en `harness/` quedaron archivos: un `git pull` que choca, o archivos que git no sigue | Cualquier comando, en `comun.paths()` (`_subir_restos_una_vez`) |
 | La carpeta no tiene marcador, pero Firestore tiene un proyecto con el **mismo nombre y el mismo remoto git** | `estado.py`, al abrir sesión (`almacen.buscar_por_nombre`) |
 
-- **El remoto como prueba:** el remoto git confirma que es el mismo proyecto. `migrar` guarda en Firestore la URL de `origin` en forma normalizada (`gitlab.com/calpil/.../derec`). Una carpeta sin remoto de red nunca se busca: los fixtures de los tests se llaman igual que proyectos reales (DEREC, Online-Invoice), pero su remoto es una carpeta local.
+- **El remoto como prueba:** el remoto git confirma que es el mismo proyecto. `migrar` guarda en Firestore la URL de `origin` en forma normalizada (`gitlab.com/equipo/.../alfa`). Una carpeta sin remoto de red nunca se busca: los fixtures de los tests se llaman igual que proyectos reales (Alfa, Beta), pero su remoto es una carpeta local.
 - **Desactivar la búsqueda:** `HARNESS_SIN_FIRESTORE=1`.
 - **Proyecto de Firebase donde se busca:** `HARNESS_FIREBASE`, o `[firestore] firebase` en `~/.harness-flow/config.toml`, o `calpil`.
 
-Para una carpeta sin remoto (Online-Invoice, dte y calpil-ingenieria no son repos), el mismo proceso se corre a mano: `estado_remoto.py subir --raiz <carpeta>`.
+Para una carpeta sin remoto (Beta, Zeta y Delta no son repos), el mismo proceso se corre a mano: `estado_remoto.py subir --raiz <carpeta>`.
 
 ### La fusión no pierde nada
 
-"Tener más campos" no es "ser más nueva": una copia vieja puede traer campos que alguien quitó después. En realestate pasó con `requiere: [0]`, una dependencia de la feature #0 que se había quitado. Por eso la misma feature se fusiona **en tres vías**, contra la versión de la que partieron las dos, que se saca de git:
+"Tener más campos" no es "ser más nueva": una copia vieja puede traer campos que alguien quitó después. En Gamma pasó con `requiere: [0]`, una dependencia de la feature #0 que se había quitado. Por eso la misma feature se fusiona **en tres vías**, contra la versión de la que partieron las dos, que se saca de git:
 
 - **Con un merge en curso:** `harness/feature_list.json` en la base común de `HEAD` y `MERGE_HEAD`.
 - **Sin merge:** la base común de `HEAD` y `git_commit`, el commit del que viene lo que hay en Firestore. Lo guardan `migrar` y cada fusión que viene de un merge. Si ese commit no está en la máquina, se hace un `git fetch` y se intenta otra vez.
@@ -181,7 +181,7 @@ El resumen dice la base que usó (`git <sha> (tres vías)`, o "sin base").
 2. `entorno.py --instalar-deps`, que instala `google-cloud-firestore`.
 3. `gcloud auth application-default login` con una cuenta que tenga `roles/datastore.user` en el proyecto `calpil`.
 
-### Primera vez: DEREC
+### Primera vez: Alfa
 
 La copia de esta máquina subió a Firestore. `origin/develop` traía 28 commits de otra máquina que cambiaban `harness/`. El merge chocó (modify/delete), git dejó en `harness/` la versión del remoto y la subida la fusionó:
 - 3 features nuevas;
@@ -189,7 +189,7 @@ La copia de esta máquina subió a Firestore. `origin/develop` traía 28 commits
 - la bitácora unida;
 - el feature-map de 92 entradas.
 
-### La VM de DEREC
+### La VM de Alfa
 
 La VM corrió `estado_remoto.py subir` a las 17:49Z. Las features se fusionaron bien, pero la configuración seguía la regla "manda Firestore y se agregan las claves que falten":
 - perdió la re-aprobación del PRD y del SDD de la VM (`documentos`);
@@ -198,7 +198,7 @@ La VM corrió `estado_remoto.py subir` a las 17:49Z. Las features se fusionaron 
 
 La sesión de la VM lo notó y restauró las dos claves desde su respaldo a las 17:54Z; lo restaurado contiene todo lo que había en Firestore. Desde entonces la configuración se fusiona en tres vías y la verificación la exige.
 
-### realestate
+### Gamma
 
 `origin/develop` traía un reclamo de la #271 del 3 de diciembre, de la sincronización vieja por git. La primera regla ("la versión que contiene a la otra gana") tomó la copia vieja en 26 features y les devolvió `requiere: [0]`.
 

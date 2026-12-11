@@ -128,7 +128,7 @@ def escribir_marcador(raiz: Path, proyecto: str, firebase: str, base: str = BASE
 
 # --- documentos: el puerto y sus dos adaptadores ---------------------------
 #
-# Una ruta de documento es un texto "harness-flow/ADR/features/12". El puerto
+# Una ruta de documento es un texto "harness-flow/MiProyecto/features/12". El puerto
 # tiene lo minimo que el estado necesita: leer, listar y una transaccion donde
 # primero se lee y despues se escribe.
 
@@ -849,7 +849,7 @@ class EstadoProyecto:
           `*_at`) y la otra version queda entera en `fusiones/<sello>-<origen>/`.
         - Sin base: lo local gana solo si su fecha es estrictamente mas reciente; si no, manda
           Firestore y lo local queda guardado. "Tener mas campos" no es "ser mas nueva": una copia
-          vieja puede tener campos que alguien quito despues (paso con realestate: `requiere`).
+          vieja puede tener campos que alguien quito despues (paso con Gamma: `requiere`).
         - Mismo id con otro nombre es otra feature: queda la de Firestore, la local se guarda en
           `fusiones/` y el resumen lo marca como colision.
         - La configuracion del backlog (todo lo que no es `features`): tres vias por dentro de los
@@ -858,7 +858,7 @@ class EstadoProyecto:
           gana el mas reciente. Otro valor que cambiaron los dos: manda Firestore. Sin base, lo
           que falta en Firestore se agrega y lo distinto se decide igual que un choque. Si algo
           local no quedo, la configuracion local entera queda en `fusiones/` (paso con la VM de
-          DEREC: la regla anterior, "manda Firestore", perdia la aprobacion del PRD de la VM).
+          Alfa: la regla anterior, "manda Firestore", perdia la aprobacion del PRD de la VM).
         - Bitacora y registros (`progress/history.md`, `*.jsonl`): se unen linea a linea.
         - Otro archivo distinto se sube aparte, como `<ruta>.local-<origen>-<sello>`.
         """
@@ -1474,7 +1474,7 @@ def es_remota(ruta) -> bool:
 # --- lo que quedo en local en otra maquina ---------------------------------------
 #
 # Decision del usuario (2026-12-10): si una maquina tiene archivos de harness/ de un
-# proyecto que ya vive en Firestore (una VM con un clon viejo de DEREC), el arnes los
+# proyecto que ya vive en Firestore (una VM con un clon viejo de Alfa), el arnes los
 # detecta y los sube. Por dos caminos: el marcador llego por git y quedaron archivos
 # en harness/ (`subir_restos`, en cada comando), o la carpeta no tiene marcador pero
 # Firestore tiene un proyecto con el mismo nombre Y el mismo remoto git
@@ -1636,7 +1636,7 @@ def buscar_por_nombre(raiz: Path) -> EstadoProyecto | None:
     """Sin marcador: el proyecto de Firestore con el mismo nombre Y el mismo remoto git, o None.
 
     El remoto es la prueba de que es el mismo proyecto: los fixtures de los tests se
-    llaman igual que proyectos reales (DEREC, Online-Invoice) pero su remoto es una
+    llaman igual que proyectos reales (Alfa, Beta) pero su remoto es una
     carpeta local, y una carpeta local nunca se busca. Sin remoto de red no se busca.
     """
     if os.environ.get("HARNESS_SIN_FIRESTORE"):

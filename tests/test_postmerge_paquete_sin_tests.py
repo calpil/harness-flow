@@ -1,6 +1,6 @@
 """Un paquete Go que en la base no tenia NINGUN test registrado puede desaparecer.
 
-Caso real (feature #153 de ADR, 2026-11-10): mover el composition root de la raiz
+Caso real (feature #153 de Epsilon, 2026-11-10): mover el composition root de la raiz
 de un micro a `cmd/server` hace desaparecer el paquete raiz. Si ese paquete no
 tenia tests, su desaparicion no pierde cobertura y no hay baja que declarar; el
 cierre no puede bloquear. Un paquete que SI registro tests (aunque todos fueran

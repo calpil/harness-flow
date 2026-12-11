@@ -367,11 +367,11 @@ class RaizYMarcadorTests(Base):
 class MigrarTests(Base):
     def setUp(self):
         super().setUp()
-        self.raiz = self.tmp / "Online-Invoice"
+        self.raiz = self.tmp / "Beta"
         h = self.raiz / "harness"
         (h / "progress" / "archive").mkdir(parents=True)
         (h / "outbox").mkdir()
-        (h / "feature_list.json").write_text(json.dumps(dict(BACKLOG, project="Online-Invoice"), ensure_ascii=False))
+        (h / "feature_list.json").write_text(json.dumps(dict(BACKLOG, project="Beta"), ensure_ascii=False))
         self.archivos = {"grafos.json": b'{"raices": []}\n', "progress/history.md": "# Bitácora\n".encode(),
                          "progress/harness-flow-consultas.jsonl": b'{"feature": "1"}\n',
                          "progress/archive/mediciones-1.json": os.urandom(5000),
@@ -399,7 +399,7 @@ class MigrarTests(Base):
 
     def test_sube_todo_verifica_deja_el_marcador_y_respalda_lo_local(self):
         res = self.migrar()
-        self.assertEqual("Online-Invoice", res["proyecto"])
+        self.assertEqual("Beta", res["proyecto"])
         self.assertEqual(["proyecto.toml"], sorted(p.name for p in (self.raiz / "harness").iterdir()))
         respaldo = Path(res["respaldo"]) / "harness"
         self.assertTrue((respaldo / "feature_list.json").is_file())
@@ -408,7 +408,7 @@ class MigrarTests(Base):
                 self.assertEqual(crudo, (respaldo / rel).read_bytes())
         almacen.olvidar_estados()
         backlog, archivos = almacen.estado_de(almacen.leer_marcador(self.raiz)).exportar()
-        self.assertEqual(dict(BACKLOG, project="Online-Invoice"), backlog)
+        self.assertEqual(dict(BACKLOG, project="Beta"), backlog)
         self.assertEqual(self.archivos, archivos, "la basura del sistema no sube")
         p = comun.paths(self.raiz)
         self.assertEqual("cobro idempotente", comun.load_backlog(p)["features"][0]["name"])
@@ -433,7 +433,7 @@ class MigrarTests(Base):
             self.migrar()
         otra = self.tmp / "otra"
         (otra / "harness").mkdir(parents=True)
-        (otra / "harness" / "feature_list.json").write_text('{"project": "Online-Invoice", "features": []}')
+        (otra / "harness" / "feature_list.json").write_text('{"project": "Beta", "features": []}')
         with self.assertRaises(almacen.ErrorAlmacen) as ctx:
             self.migrar(raiz=otra)
         self.assertIn("ya existe", str(ctx.exception))
@@ -474,7 +474,7 @@ class FusionTests(Base):
         self.assertEqual([], res["guardadas"], "lo local estaba contenido: no hay nada que guardar")
 
     def test_sin_base_tener_mas_campos_no_basta_manda_firestore_y_lo_local_queda_guardado(self):
-        """Una copia vieja puede tener campos que alguien quito despues (realestate: `requiere`)."""
+        """Una copia vieja puede tener campos que alguien quito despues (Gamma: `requiere`)."""
         mas = dict(self.base["features"][2], requiere=[0])
         res, fs = self.fusionar([mas])
         self.assertEqual(["3"], res["gana_firestore"])
@@ -506,7 +506,7 @@ class FusionTests(Base):
         return res, {k: v for k, v in self.estado().leer_backlog().items() if k != "features"}
 
     def test_con_base_la_configuracion_nueva_de_la_vm_llega_y_lo_que_quito_firestore_no_vuelve(self):
-        """DEREC: la VM re-aprobo el PRD y agrego features a la arquitectura; la regla vieja las perdia."""
+        """Alfa: la VM re-aprobo el PRD y agrego features a la arquitectura; la regla vieja las perdia."""
         base = {"project": "Demo", "rules": {"rama_base": "main", "viejo": 1},
                 "documentos": {"prd": {"aprobado_por": "alan", "aprobado_at": "2026-12-08T00:59:26Z"}},
                 "arquitectura": {"negocio": [33, 34]}}
@@ -560,7 +560,7 @@ class FusionTests(Base):
         self.assertEqual(["la configuracion del backlog"], faltas)
 
     def test_con_base_lo_que_agrego_solo_lo_local_gana_aunque_no_cambie_ninguna_fecha(self):
-        """DEREC: la VM sello la revision de la #121 sin tocar ningun *_at."""
+        """Alfa: la VM sello la revision de la #121 sin tocar ningun *_at."""
         base = dict(self.base["features"][0])
         local = dict(base, veredicto="approved", last_review_sig={"sha256": "x"})
         res, fs = self.fusionar_con_base([base], [local])
@@ -568,7 +568,7 @@ class FusionTests(Base):
         self.assertEqual("approved", fs["1"]["veredicto"])
 
     def test_con_base_un_campo_que_firestore_quito_no_vuelve(self):
-        """realestate: la copia vieja traia `requiere: [0]`, que despues se quito."""
+        """Gamma: la copia vieja traia `requiere: [0]`, que despues se quito."""
         base = dict(self.base["features"][2], requiere=[0])
         res, fs = self.fusionar_con_base([base], [dict(base)])
         self.assertEqual(["3"], res["gana_firestore"])
@@ -649,10 +649,10 @@ class SubirLocalTests(Base):
         env = mock.patch.dict(os.environ, {almacen.ENV_FALSO: str(self.falso)})
         env.start()
         self.addCleanup(env.stop)
-        self.e = self.crear({"project": "DEREC", "rules": {}, "features": [{"id": 1, "name": "uno", "status": "done"}]},
+        self.e = self.crear({"project": "Alfa", "rules": {}, "features": [{"id": 1, "name": "uno", "status": "done"}]},
                             {"progress/history.md": b"# Bitacora\n"})
         self.e = almacen.EstadoProyecto("Demo", "calpil")
-        self.raiz = self.tmp / "DEREC"
+        self.raiz = self.tmp / "Alfa"
         (self.raiz / "harness" / "progress").mkdir(parents=True)
         (self.raiz / "harness" / "feature_list.json").write_text(json.dumps(
             {"project": "Demo", "rules": {}, "features": [{"id": 1, "name": "uno", "status": "done"},
@@ -690,7 +690,7 @@ class SubirLocalTests(Base):
 
 
 class TresViasConGitTests(Base):
-    """Un merge de git real: el caso de realestate y el de DEREC juntos."""
+    """Un merge de git real: el caso de Gamma y el de Alfa juntos."""
 
     def test_el_merge_que_choca_en_harness_se_fusiona_contra_la_base_del_merge(self):
         raiz = self.tmp / "repo"
@@ -733,23 +733,23 @@ class BuscarPorNombreTests(Base):
         env = mock.patch.dict(os.environ, {almacen.ENV_FALSO: str(self.falso)})
         env.start()
         self.addCleanup(env.stop)
-        e = almacen.EstadoProyecto("DEREC", "calpil")
-        e.crear({"project": "DEREC", "rules": {}, "features": []}, {},
-                git_remoto="git@gitlab.com:calpil/derec.git")
+        e = almacen.EstadoProyecto("Alfa", "calpil")
+        e.crear({"project": "Alfa", "rules": {}, "features": []}, {},
+                git_remoto="git@gitlab.com:equipo/alfa.git")
         self.raiz = self.tmp / "clon"
         (self.raiz / "harness").mkdir(parents=True)
-        (self.raiz / "harness" / "feature_list.json").write_text('{"project": "DEREC", "features": []}')
+        (self.raiz / "harness" / "feature_list.json").write_text('{"project": "Alfa", "features": []}')
         subprocess.run(["git", "init", "-q"], cwd=str(self.raiz), check=True)
 
     def remoto(self, url):
         subprocess.run(["git", "remote", "add", "origin", url], cwd=str(self.raiz), check=True)
 
     def test_mismo_nombre_y_mismo_remoto_es_el_proyecto(self):
-        self.remoto("https://gitlab.com/calpil/derec")
-        self.assertEqual("DEREC", almacen.buscar_por_nombre(self.raiz).proyecto)
+        self.remoto("https://gitlab.com/equipo/alfa")
+        self.assertEqual("Alfa", almacen.buscar_por_nombre(self.raiz).proyecto)
 
     def test_mismo_nombre_con_otro_remoto_no_es(self):
-        self.remoto("git@gitlab.com:otra/derec.git")
+        self.remoto("git@gitlab.com:otra/alfa.git")
         self.assertIsNone(almacen.buscar_por_nombre(self.raiz))
 
     def test_un_remoto_en_una_carpeta_local_como_los_tests_nunca_se_busca(self):
@@ -759,27 +759,27 @@ class BuscarPorNombreTests(Base):
 
     def test_sin_remoto_o_apagado_no_se_busca(self):
         self.assertIsNone(almacen.buscar_por_nombre(self.raiz))
-        self.remoto("git@gitlab.com:calpil/derec.git")
+        self.remoto("git@gitlab.com:equipo/alfa.git")
         with mock.patch.dict(os.environ, {"HARNESS_SIN_FIRESTORE": "1"}):
             self.assertIsNone(almacen.buscar_por_nombre(self.raiz))
 
     def test_las_formas_de_un_remoto_se_comparan_iguales(self):
-        formas = ("git@gitlab.com:calpil/derec.git", "https://gitlab.com/calpil/derec",
-                  "ssh://git@gitlab.com/calpil/derec.git", "https://user@GitLab.com/calpil/derec.git/")
-        self.assertEqual({"gitlab.com/calpil/derec"}, {almacen.normalizar_remoto(f) for f in formas})
+        formas = ("git@gitlab.com:equipo/alfa.git", "https://gitlab.com/equipo/alfa",
+                  "ssh://git@gitlab.com/equipo/alfa.git", "https://user@GitLab.com/equipo/alfa.git/")
+        self.assertEqual({"gitlab.com/equipo/alfa"}, {almacen.normalizar_remoto(f) for f in formas})
 
     def test_la_vm_abre_sesion_y_lo_local_queda_en_firestore(self):
-        """El caso del usuario: una VM con un clon de DEREC anterior a la migracion."""
-        self.remoto("git@gitlab.com:calpil/derec.git")
+        """El caso del usuario: una VM con un clon de Alfa anterior a la migracion."""
+        self.remoto("git@gitlab.com:equipo/alfa.git")
         (self.raiz / "harness" / "feature_list.json").write_text(json.dumps(
-            {"project": "DEREC", "features": [{"id": 140, "name": "hecha en la VM", "status": "done"}]}))
+            {"project": "Alfa", "features": [{"id": 140, "name": "hecha en la VM", "status": "done"}]}))
         env = dict(os.environ, HARNESS_FIRESTORE_FALSO=str(self.falso), HARNESS_SIN_CONTEXTO="1",
                    HARNESS_SIN_HUB="1", HARNESS_SIN_CBM="1")
         r = correr("estado.py", cwd=self.raiz, env=env)
         self.assertEqual(0, r.returncode, r.stdout + r.stderr)
         self.assertIn("features nuevas: 140", r.stderr)
         self.assertEqual(["proyecto.toml"], [p.name for p in (self.raiz / "harness").iterdir()])
-        fs = almacen.EstadoProyecto("DEREC", "calpil").leer_backlog()["features"]
+        fs = almacen.EstadoProyecto("Alfa", "calpil").leer_backlog()["features"]
         self.assertEqual("hecha en la VM", fs[0]["name"])
 
 
@@ -978,7 +978,7 @@ class FlujoTests(Base):
         self.assertIn('"feature": "1"', self.estado().leer_archivo("progress/harness-flow-consultas.jsonl").decode())
 
     def test_feature_map_registrar_escribe_en_firestore_sin_dejar_temporales(self):
-        """Paso en Online-Invoice: os.replace con una RutaRemota fallaba y dejaba un .tmp en Firestore."""
+        """Paso en Beta: os.replace con una RutaRemota fallaba y dejaba un .tmp en Firestore."""
         self.ok("feature_map.py", "registrar", "--id", "cobro", "--nombre", "Cobro", "--endpoint", "POST /cobros",
                 "--como-verificar", "curl -X POST localhost/cobros")
         mapa = json.loads(self.estado().leer_archivo("feature-map.json"))

@@ -39,8 +39,8 @@ class RaizYDirectoriosCbmTests(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp, True)
 
     def test_resuelve_raiz_harness_desde_subrepo_y_worktree(self):
-        proy = self.tmp / "DEREC"
-        escribir(proy / "harness" / "feature_list.json", '{"project": "DEREC", "features": []}\n')
+        proy = self.tmp / "Alfa"
+        escribir(proy / "harness" / "feature_list.json", '{"project": "Alfa", "features": []}\n')
         sub = proy / "ms-orders"
         sub.mkdir(parents=True)
         git(sub, "init", "-b", "develop")
@@ -50,8 +50,8 @@ class RaizYDirectoriosCbmTests(unittest.TestCase):
         git(sub, "add", ".")
         git(sub, "commit", "-m", "init")
 
-        # Worktree hermano fuera de `proy` (ej. DEREC-wt/1-feat)
-        wt = self.tmp / "DEREC-wt" / "1-feat"
+        # Worktree hermano fuera de `proy` (ej. Alfa-wt/1-feat)
+        wt = self.tmp / "Alfa-wt" / "1-feat"
         wt.parent.mkdir(parents=True, exist_ok=True)
         git(sub, "worktree", "add", "-b", "feat/1", str(wt))
 
@@ -67,8 +67,8 @@ class RaizYDirectoriosCbmTests(unittest.TestCase):
         if base.exists():
             shutil.rmtree(base)
         self.addCleanup(shutil.rmtree, base, True)
-        p1 = self.tmp / "DEREC"
-        p2 = self.tmp / "Online-Invoice"
+        p1 = self.tmp / "Alfa"
+        p2 = self.tmp / "Beta"
         p1.mkdir(); p2.mkdir()
 
         i1 = cbp.preparar_directorios(cbp.rutas_proyecto(p1, base=base))
@@ -83,12 +83,12 @@ class RaizYDirectoriosCbmTests(unittest.TestCase):
         self.assertLessEqual(i1["sun_path_estimado"], 104)
 
         meta = json.loads(Path(i1["meta_file"]).read_text(encoding="utf-8"))
-        self.assertEqual("DEREC", meta["name"])
+        self.assertEqual("Alfa", meta["name"])
         self.assertEqual(str(p1), meta["root"])
 
         # proyecto_de_socket recupera el proyecto tanto en modo normal como con fallback_tmp
         sock = str(Path(i1["runtime_dir"]) / "cbm-daemon-501" / "cbm-abc.sock")
-        self.assertEqual("DEREC", cbp.proyecto_de_socket(sock)["name"])
+        self.assertEqual("Alfa", cbp.proyecto_de_socket(sock)["name"])
 
         base_larga = self.tmp / "una-carpeta-muy-larga-para-probar-el-limite-sun-path" / ".cbm"
         i_fb = cbp.preparar_directorios(cbp.rutas_proyecto(p1, base=base_larga))
@@ -96,7 +96,7 @@ class RaizYDirectoriosCbmTests(unittest.TestCase):
         self.assertTrue(i_fb["fallback_tmp"])
         self.assertLessEqual(i_fb["sun_path_estimado"], 104)
         sock_fb = str(Path(i_fb["runtime_dir"]) / "cbm-daemon-501" / "cbm-abc.sock")
-        self.assertEqual("DEREC", cbp.proyecto_de_socket(sock_fb)["name"])
+        self.assertEqual("Alfa", cbp.proyecto_de_socket(sock_fb)["name"])
 
     def test_modo_aislado_precedencia_y_activacion(self):
         base = self.tmp / ".cbm"

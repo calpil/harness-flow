@@ -1,6 +1,6 @@
 """Un hallazgo del codigo no abre una ficha.
 
-Caso medido (ADR, 2026-11-12): en cuatro horas y media el agente dio de alta 16
+Caso medido (Epsilon, 2026-11-12): en cuatro horas y media el agente dio de alta 16
 fichas desde hallazgos de specs y reviews: una constante repetida, un tipo sin
 un valor, un test lento, los "cortes" de una feature sin arrancar. Pregunto por
 formulario, pero cada pregunta ofrecia solo "ficha aparte" y la recomendaba.

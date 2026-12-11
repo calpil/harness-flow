@@ -32,7 +32,8 @@ import arquitectura  # noqa: E402
 import stack  # noqa: E402
 
 LAYERED, MVC, HEXAGONAL = "dotnet-layered", "dotnet-mvc", "dotnet-hexagonal"
-PLANTILLAS = Path("/Users/alan/Documents/Git/CALPIL")
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from plantillas_locales import plantilla  # noqa: E402
 NET10 = "<Project><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>"
 
 
@@ -589,12 +590,11 @@ class VersionMinimaTests(Base):
 class PlantillasOficialesTests(unittest.TestCase):
     """La plantilla ES la norma: se detecta como su stack y su arquitectura esta en verde."""
 
-    CASOS = ((LAYERED, "calpil-dotnet-layered-template"), (MVC, "calpil-dotnet-mvc-template"),
-             (HEXAGONAL, "calpil-dotnet-hexagonal-template"))
+    CASOS = (LAYERED, MVC, HEXAGONAL)
 
     def test_cada_plantilla_dotnet_se_detecta_como_su_stack(self):
-        for stack_id, carpeta in self.CASOS:
-            repo = PLANTILLAS / carpeta
+        for stack_id in self.CASOS:
+            repo = plantilla(stack_id)
             if not repo.is_dir():
                 continue  # la plantilla no esta en esta maquina
             with self.subTest(stack=stack_id):
@@ -603,8 +603,8 @@ class PlantillasOficialesTests(unittest.TestCase):
                 self.assertGreaterEqual(res["confidence"], 80)
 
     def test_cada_plantilla_cumple_su_propia_norma(self):
-        for stack_id, carpeta in self.CASOS:
-            repo = PLANTILLAS / carpeta
+        for stack_id in self.CASOS:
+            repo = plantilla(stack_id)
             if not repo.is_dir():
                 continue
             with self.subTest(stack=stack_id):
@@ -639,7 +639,7 @@ def raiz_multirepo(raiz: Path) -> Path:
 class StackDeclaradoTests(Base):
     """El contrato AGENTS.md que genera el arnes declara el stack del repo y manda sobre la heuristica.
 
-    Lo que se midio antes del cambio: la raiz de DEREC (una solucion local `.slnx`, ignorada por git,
+    Lo que se midio antes del cambio: la raiz de Alfa (una solucion local `.slnx`, ignorada por git,
     y el codigo solo en `api/`, `web/`, `sync/` y sus worktrees) se detectaba como `dotnet-hexagonal`
     en cada arranque. `estado.py` le volvia a instalar la norma hexagonal aunque el usuario le
     hubiera puesto la MVC con `normalizar --stack dotnet-mvc`.

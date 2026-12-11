@@ -28,7 +28,7 @@ class AtlassianSyncTests(unittest.TestCase):
         (self.root / "docs").mkdir()
         (self.root / "harness" / "atlassian.json").write_text(json.dumps({
             "site": "example.atlassian.net",
-            "jira_project": "ADR",
+            "jira_project": "EPS",
             "confluence_space": "ARQ",
             "issue_type": "Story",
         }), encoding="utf-8")

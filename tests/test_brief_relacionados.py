@@ -1,6 +1,6 @@
 """Brief: documentos de docs/ relacionados con la feature, solo rutas.
 
-Buscar en docs/ por nombre de servicio a secas no sirve: en realestate
+Buscar en docs/ por nombre de servicio a secas no sirve: en Gamma
 `ms-tenant-service` aparece en 539 archivos (~2,7M tokens). El brief da un
 puñado de rutas ordenadas y el leader abre las que toquen su diseno.
 """

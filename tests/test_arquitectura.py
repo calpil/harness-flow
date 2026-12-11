@@ -109,60 +109,49 @@ class LayoutTests(unittest.TestCase):
             stack.cargar_manifest = original
 
 
-PLANTILLAS = Path("/Users/alan/Documents/Git/CALPIL")
-# stack -> (plantilla, rutas heredadas, rutas dentro de la norma, rutas fuera del alcance)
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from plantillas_locales import plantilla  # noqa: E402
+# stack -> (rutas heredadas, rutas dentro de la norma, rutas fuera del alcance)
 STACKS = {
-    "golang-hexagonal": ("calpil-golang-hexagonal-template",
-                         ["handlers/pago.go", "main.go"],
+    "golang-hexagonal": (["handlers/pago.go", "main.go"],
                          ["internal/pagos/domain/pago.go", "cmd/server/main.go"],
                          ["handlers/pago_test.go"]),
-    "angular-product": ("calpil-angular-product-template",
-                        ["src/app/features/pagos/lista/lista.component.ts", "src/app/pages/home.ts"],
+    "angular-product": (["src/app/features/pagos/lista/lista.component.ts", "src/app/pages/home.ts"],
                         ["src/app/features/pagos/ui/lista.component.ts", "src/app/app.routes.ts"],
                         ["src/app/features/pagos/lista.spec.ts"]),
-    "dotnet-hexagonal": ("calpil-dotnet-hexagonal-template",
-                         ["src/Services/PagoService.cs", "Controllers/PagosController.cs"],
+    "dotnet-hexagonal": (["src/Services/PagoService.cs", "Controllers/PagosController.cs"],
                          ["src/Acme.Pagos.Domain/Pago.cs", "src/Acme.Pagos.WebApi/Program.cs"],
                          ["tests/Acme.Pagos.Tests/PagoTests.cs"]),
-    "dotnet-layered": ("calpil-dotnet-layered-template",
-                       ["src/Acme.Pagos.Api/PagoService.cs", "Controllers/PagosController.cs"],
+    "dotnet-layered": (["src/Acme.Pagos.Api/PagoService.cs", "Controllers/PagosController.cs"],
                        ["src/Acme.Pagos.Api/Pagos/PagoService.cs", "src/Acme.Pagos.Api/Program.cs",
                         "src/Acme.Pagos.Api/Platform/Database/SqlConnectionFactory.cs"],
                        ["tests/Acme.Pagos.Api.Tests/PagoServiceTests.cs"]),
-    "dotnet-mvc": ("calpil-dotnet-mvc-template",
-                   ["src/Acme.Portal.Web/Helpers/Fechas.cs", "Views/Home/Index.cshtml"],
+    "dotnet-mvc": (["src/Acme.Portal.Web/Helpers/Fechas.cs", "Views/Home/Index.cshtml"],
                    ["src/Acme.Portal.Web/Controllers/PagosController.cs", "src/Acme.Portal.Web/Program.cs",
                     "src/Acme.Portal.Web/Views/Pagos/Index.cshtml"],
                    ["tests/Acme.Portal.Web.Tests/PagosPagesTests.cs"]),
-    "rust-hexagonal": ("calpil-rust-hexagonal-template",
-                       ["src/handlers/pagos.rs", "crates/utils/src/lib.rs"],
+    "rust-hexagonal": (["src/handlers/pagos.rs", "crates/utils/src/lib.rs"],
                        ["crates/domain/src/pago.rs", "src/main.rs"],
                        ["tests/api.rs"]),
-    "nextjs-product": ("calpil-nextjs-product-template",
-                       ["src/features/pagos/PagoList.tsx", "src/utils/fechas.ts"],
+    "nextjs-product": (["src/features/pagos/PagoList.tsx", "src/utils/fechas.ts"],
                        ["src/features/pagos/ui/PagoList.tsx", "src/app/page.tsx"],
                        ["src/features/pagos/ui/PagoList.test.tsx"]),
-    "springboot-hexagonal": ("calpil-springboot-hexagonal-template",
-                             ["src/main/java/cl/acme/pagos/PagoService.java",
+    "springboot-hexagonal": (["src/main/java/cl/acme/pagos/PagoService.java",
                               "src/main/java/cl/acme/pagos/service/PagoService.java"],
                              ["src/main/java/cl/acme/pagos/domain/Pago.java",
                               "src/main/java/cl/acme/pagos/adapter/in/web/PagoController.java",
                               "src/main/java/cl/acme/AcmeApplication.java"],
                              ["src/test/java/cl/acme/pagos/PagoTest.java"]),
-    "nestjs-hexagonal": ("calpil-nestjs-hexagonal-template",
-                         ["src/pagos/pagos.service.ts", "src/pagos/pagos.controller.ts"],
+    "nestjs-hexagonal": (["src/pagos/pagos.service.ts", "src/pagos/pagos.controller.ts"],
                          ["src/pagos/domain/pago.ts", "src/pagos/pagos.module.ts", "src/main.ts"],
                          ["src/pagos/pagos.service.spec.ts"]),
-    "python-dataproduct": ("calpil-python-dataproduct-template",
-                           ["src/acme/utils.py", "src/acme/servicios/pagos.py"],
+    "python-dataproduct": (["src/acme/utils.py", "src/acme/servicios/pagos.py"],
                            ["src/acme/domain/pago.py", "src/acme/main.py"],
                            ["src/acme/tests/test_pago.py"]),
-    "ios-swiftui-clean": ("calpil-ios-swiftui-template",
-                          ["Sources/Helpers/Fechas.swift"],
+    "ios-swiftui-clean": (["Sources/Helpers/Fechas.swift"],
                           ["Sources/AcmeDomain/Pago.swift", "Sources/AcmeUI/PagoView.swift"],
                           ["Tests/AcmeTests/PagoTests.swift"]),
-    "android-compose-clean": ("calpil-android-compose-template",
-                              ["app/src/main/java/cl/acme/pagos/PagoActivity.kt"],
+    "android-compose-clean": (["app/src/main/java/cl/acme/pagos/PagoActivity.kt"],
                               ["app/src/main/java/cl/acme/features/pagos/domain/Pago.kt",
                                "app/src/main/java/cl/acme/MainActivity.kt"],
                               ["app/src/test/java/cl/acme/PagoTest.kt"]),
@@ -180,7 +169,7 @@ class CadaStackTests(unittest.TestCase):
                 self.assertIsNotNone(arquitectura.layout_de(sid), f"{sid} no declara layout")
 
     def test_el_codigo_fuera_de_la_norma_es_heredado_en_cada_stack(self):
-        for sid, (_, heredadas, normalizadas, fuera) in STACKS.items():
+        for sid, (heredadas, normalizadas, fuera) in STACKS.items():
             lay = arquitectura.layout_de(sid)
             for ruta in heredadas:
                 with self.subTest(stack=sid, heredada=ruta):
@@ -195,8 +184,8 @@ class CadaStackTests(unittest.TestCase):
 
     def test_la_plantilla_oficial_de_cada_stack_no_tiene_codigo_heredado(self):
         """La plantilla ES la norma: si el layout la marca como heredada, el layout esta mal."""
-        for sid, (plantilla, *_ ) in STACKS.items():
-            repo = PLANTILLAS / plantilla
+        for sid in STACKS:
+            repo = plantilla(sid)
             if not repo.is_dir():
                 continue  # la plantilla no esta en esta maquina
             with self.subTest(stack=sid):

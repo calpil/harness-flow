@@ -96,7 +96,7 @@ class BriefTests(Proyecto):
 
     def test_un_repo_con_worktree_registrado_no_aparece_tambien_con_su_checkout(self):
         """El checkout principal esta en la rama de integracion: nombrarlo junto al
-        worktree invitaba a editar ahi. En ADR #192 cada servicio salia dos veces."""
+        worktree invitaba a editar ahi. En Epsilon #192 cada servicio salia dos veces."""
         wt = self.tmp / "wt" / "ms-pagos-1-cobro"
         escribir(wt / "go.mod", "module example.com/ms-pagos\n")
         f = {"id": 1, "name": "cobro", "status": "in_progress", "microservicios": ["ms-pagos"],
@@ -138,7 +138,7 @@ class BriefTests(Proyecto):
         self.assertNotIn("modo pair", out)
 
     def test_si_la_raiz_no_tiene_stack_y_la_feature_aun_no_declara_microservicios_carga_todos_los_del_proyecto(self):
-        """En una raiz multi-repo generica (ej. calpil-ingenieria), una feature en spec draft sin
+        """En una raiz multi-repo generica (ej. Delta), una feature en spec draft sin
         microservicios todavia declarados recibe todos los stacks normativos del proyecto."""
         (self.root / "angular.json").unlink()
         (self.root / "package.json").unlink()

@@ -105,7 +105,7 @@ def grafos_config(p: dict) -> dict:
     Formato:
       {"max_horas": 12,
        "raices": [{"nombre": "front", "path": "."},
-                  {"nombre": "micros", "path": "~/GolandProjects/realestate"}],
+                  {"nombre": "micros", "path": "~/proyectos/Gamma"}],
        "combinado": "graphify-out/merged-graph.json"}
     Se DECLARA a proposito: autodetectar graphify-out por el disco mete repos
     ajenos al proyecto en el grafo y en el hub sin que nadie lo pida.
@@ -303,7 +303,7 @@ def escribir_atomico(destino, texto: str) -> None:
 
     En disco: temporal al lado y `os.replace`. En Firestore la escritura ya es una
     transaccion; un temporal ahi quedaba como basura si el `os.replace` fallaba con
-    una RutaRemota (paso en Online-Invoice con `feature_map.py registrar`).
+    una RutaRemota (paso en Beta con `feature_map.py registrar`).
     """
     import almacen
     if almacen.es_remota(destino):
@@ -1095,7 +1095,7 @@ def ac_negativos(text: str) -> list[str]:
 #
 # last_spec_sig dice SI el spec cambio, no DONDE. Sellar una enmienda exige
 # saber que AC toco, y sin la version aprobada eso se reconstruia a mano: en
-# ADR #13 (AC-29) hubo que restituir el AC viejo en memoria hasta cuadrar la
+# Epsilon #13 (AC-29) hubo que restituir el AC viejo en memoria hasta cuadrar la
 # firma del backlog. La huella guarda un hash por AC -- su linea, el comando y
 # las notas que cuelgan debajo -- y uno para el resto, sin los sellos ni la
 # seccion de enmiendas, que escribe el propio gate.

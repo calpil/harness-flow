@@ -60,7 +60,7 @@ class SpecAcsTests(unittest.TestCase):
 class ComandoNoSeHeredaTests(unittest.TestCase):
     """El comando de un AC es el que declara EL, no lo ultimo que se le parezca.
 
-    Caso real (ADR #44, 2026-10-07): el AC-4 declaraba su `verificar:` en la
+    Caso real (Epsilon #44, 2026-10-07): el AC-4 declaraba su `verificar:` en la
     misma linea, pero el parser no soltaba el AC y el titulo de la enmienda E-1
     que el propio gate escribe al final del spec ("... con `verify:dist`")
     reemplazo el comando: verify corrio `dist` y dio exit 127.

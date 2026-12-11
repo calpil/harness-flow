@@ -92,7 +92,7 @@ class ProgressArchiveTests(unittest.TestCase):
     def test_fallo_publicando_atlassian_no_archiva_current(self):
         (self.root / "harness" / "atlassian.json").write_text(json.dumps({
             "site": "example.atlassian.net",
-            "jira_project": "ADR",
+            "jira_project": "EPS",
             "confluence_space": "ARQ",
         }), encoding="utf-8")
         def falla_push(args):

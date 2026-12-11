@@ -407,6 +407,7 @@ El arnés se valida con una suite `unittest` en `tests/`. Lo que cubre, por arch
 - Hosts: `test_entorno.py`, `test_leccion_multihost.py`, `test_plugin_claude.py`, `test_indice_hermes.py`, `test_modelo.py`, `test_grok_sesion.py`.
 - Contexto, hub, sync multi-dev y procesos: `test_contexto.py`, `test_brief_stacks.py`, `test_hub.py`, `test_sync_remoto.py`, `test_cbm_procesos.py`.
 - Estado en Firestore: `test_almacen.py` y `test_cierre_firestore.py` (el cierre histórico de Go con el proyecto migrado).
+- Plantillas oficiales de cada stack: `test_stack.py`, `test_arquitectura.py` y `test_stacks_dotnet.py` las miden si están en la máquina. Sus repos son privados, así que el repo no las nombra: el mapa `{stack: ruta}` se lee de `~/.harness-flow/plantillas.json` (o de la ruta en `HARNESS_PLANTILLAS`). Sin él, esos casos no corren.
 - Stacks y arquitectura: `test_stack.py`, `test_stack_adopcion.py`, `test_stack_normalizar.py`, `test_arquitectura.py`.
 
 ```bash

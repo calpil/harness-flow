@@ -5,7 +5,7 @@ simulado entero. Lo que cubren estos, cada uno un defecto visto contra un hub
 real:
 
 1. Los servicios salian de una convencion de nombres (`ms-*-service`, `*-ui`):
-   `front-adr` o `billing-api` nunca tenian dependencias derivadas.
+   `front-portal` o `billing-api` nunca tenian dependencias derivadas.
 2. `descubrir` solo miraba la raiz del arnes: no veia los servicios de las otras
    raices de harness/grafos.json, y registraba worktrees como microservicios.
 3. Una dependencia que desaparecia del codigo seguia en el hub para siempre.
@@ -96,7 +96,7 @@ class Proyecto(unittest.TestCase):
         self.root = repo(self.tmp / "tienda")
         self.micros = self.tmp / "servicios"
         repo(self.micros / "billing-api")
-        repo(self.micros / "front-adr")
+        repo(self.micros / "front-portal")
         repo(self.micros / "docs")                       # del proceso, no un servicio
         wt = self.micros / "billing-api-137"             # worktree: trabajo en curso
         wt.mkdir()
@@ -131,7 +131,7 @@ class Proyecto(unittest.TestCase):
 class ServiciosTests(Proyecto):
     def test_salen_de_los_repos_de_todas_las_raices_con_cualquier_nombre(self):
         s = comun.servicios_del_proyecto(self.p)
-        self.assertEqual(["billing-api", "catalogo", "front-adr", "web"], sorted(s))
+        self.assertEqual(["billing-api", "catalogo", "front-portal", "web"], sorted(s))
         self.assertTrue(s["web"]["es_raiz"], "la raiz que es un repo lleva su nombre declarado")
         self.assertEqual(self.micros / "billing-api", s["billing-api"]["path"])
 
@@ -161,7 +161,7 @@ class DescubrirTests(Proyecto):
     def test_aplicar_registra_cada_servicio_con_su_ruta(self):
         conn = Conexion()
         self.correr(hub.cmd_descubrir, conn, aplicar=True)
-        self.assertEqual(["demo", "demo/billing-api", "demo/catalogo", "demo/front-adr", "demo/web"],
+        self.assertEqual(["demo", "demo/billing-api", "demo/catalogo", "demo/front-portal", "demo/web"],
                          sorted(conn.nodos()))
         rutas = {p[0]: p[2]["path"] for s, p in conn.sql
                  if s.startswith("INSERT INTO graph_nodes") and p[1] == "Microservicio"}
@@ -178,16 +178,16 @@ class DerivarTests(Proyecto):
     def test_la_convencion_de_nombres_no_reconocia_estos_servicios(self):
         """El control: con la regla de antes, ninguno de los dos existe."""
         self.assertIsNone(hub.SERVICE_RE.search("billing-api/pkg/factura.go"))
-        self.assertIsNone(hub.SERVICE_RE.search("front-adr/src/cliente.ts"))
+        self.assertIsNone(hub.SERVICE_RE.search("front-portal/src/cliente.ts"))
 
     def test_deriva_la_dependencia_entre_servicios_de_cualquier_nombre(self):
-        self.grafo(*self.nodos_y_arista(("front-adr/src/cliente.ts", "tmp_servicios"),
+        self.grafo(*self.nodos_y_arista(("front-portal/src/cliente.ts", "tmp_servicios"),
                                         ("billing-api/pkg/factura.go", "tmp_servicios")))
         conn = Conexion()
         salida = self.correr(hub.cmd_derivar_graphify, conn)
         aristas = conn.aristas()
         self.assertEqual(1, len(aristas), salida)
-        self.assertEqual(("demo/front-adr", "demo/billing-api", "DEPENDE_DE"), aristas[0][:3])
+        self.assertEqual(("demo/front-portal", "demo/billing-api", "DEPENDE_DE"), aristas[0][:3])
         self.assertEqual("graphify", aristas[0][3]["origen"])
 
     def test_el_codigo_de_la_raiz_cuenta_como_el_servicio_de_la_raiz(self):
@@ -214,7 +214,7 @@ class DerivarTests(Proyecto):
         self.assertEqual([], conn.aristas())
 
     def test_una_relacion_que_no_es_de_dependencia_no_cuenta(self):
-        self.grafo(*self.nodos_y_arista(("front-adr/a.ts", "x"), ("billing-api/b.go", "x"), "contains"))
+        self.grafo(*self.nodos_y_arista(("front-portal/a.ts", "x"), ("billing-api/b.go", "x"), "contains"))
         conn = Conexion()
         self.correr(hub.cmd_derivar_graphify, conn)
         self.assertEqual([], conn.aristas())
@@ -223,9 +223,9 @@ class DerivarTests(Proyecto):
 class PurgaTests(Proyecto):
     def setUp(self):
         super().setUp()
-        # El grafo conoce front-adr, billing-api y catalogo; solo front-adr -> billing-api depende.
+        # El grafo conoce front-portal, billing-api y catalogo; solo front-portal -> billing-api depende.
         self.grafo(
-            [{"id": "a", "label": "A", "source_file": "front-adr/a.ts", "repo": "x"},
+            [{"id": "a", "label": "A", "source_file": "front-portal/a.ts", "repo": "x"},
              {"id": "b", "label": "B", "source_file": "billing-api/b.go", "repo": "x"},
              {"id": "c", "label": "C", "source_file": "catalogo/c.go", "repo": "x"}],
             [{"source": "a", "target": "b", "relation": "references"}])
@@ -236,7 +236,7 @@ class PurgaTests(Proyecto):
         return [p[:2] for p in conn.aristas("DELETE FROM graph_edges")], conn, salida
 
     def test_retira_la_dependencia_que_ya_no_esta_en_el_grafo(self):
-        borradas, _, salida = self.borradas([("demo/front-adr", "demo/billing-api"),
+        borradas, _, salida = self.borradas([("demo/front-portal", "demo/billing-api"),
                                               ("demo/catalogo", "demo/billing-api")])
         self.assertEqual([("demo/catalogo", "demo/billing-api")], borradas)
         self.assertIn("retiradas del hub", salida)
@@ -257,7 +257,7 @@ class PurgaTests(Proyecto):
         self.assertIn("props->>'origen'='graphify'", borrado)
 
     def test_lo_vigente_no_se_borra(self):
-        borradas, _, _ = self.borradas([("demo/front-adr", "demo/billing-api")])
+        borradas, _, _ = self.borradas([("demo/front-portal", "demo/billing-api")])
         self.assertEqual([], borradas)
 
 

@@ -19,7 +19,7 @@ Antes de iniciar la preparación del release, inspecciona:
 1. **Ejecutar Linters y Verificación Estática:** Ejecutar `go vet ./...` y asegurar que no existan advertencias ni código muerto.
 2. **Ejecutar Suite Completa de Tests:** Ejecutar `go test -v -race ./...` asegurando 100% de éxito en tests unitarios y de integración.
 3. **Compilar Binario de Producción:** Ejecutar `CGO_ENABLED=0 go build -ldflags="-s -w" -o bin/server ./cmd/server` y verificar que el binario se genere correctamente.
-4. **Validar Contenedor Docker:** Ejecutar `docker build -t calpil-golang-hexagonal-template:release .` comprobando que el multi-stage build finalice sin errores y el binario corra como `appuser`.
+4. **Validar Contenedor Docker:** Ejecutar `docker build -t mi-servicio:release .` comprobando que el multi-stage build finalice sin errores y el binario corra como `appuser`.
 5. **Validar Habilidades del Agente:** Ejecutar `node scripts/validate-agent-skills.mjs` para verificar la integridad de los runbooks y enlaces de skills.
 6. **Actualizar Documentación de Release:** Incrementar versión en `api/openapi.yaml`, agregar notas en `CHANGELOG.md` con las nuevas features, correcciones y breaking changes.
 

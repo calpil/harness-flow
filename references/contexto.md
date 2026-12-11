@@ -22,7 +22,7 @@ en tu grafo y en el hub):
   "max_horas": 12,
   "raices": [
     {"nombre": "front",  "path": "."},
-    {"nombre": "micros", "path": "~/GolandProjects/miproyecto"}
+    {"nombre": "micros", "path": "~/proyectos/miproyecto"}
   ],
   "combinado": "graphify-out/merged-graph.json"
 }
@@ -41,7 +41,7 @@ $PY "$H/contexto.py" brief --feature <id>  # indice compacto para trabajar
 ```
 
 **Raiz multi-repo sin `harness/grafos.json`:** cuando la raiz tiene sub-repos git
-propios (p. ej. `front-admin-dashboard/`, `calpilingenieria/`, `ms-*-service/`) y
+propios (p. ej. `front-panel/`, `Eta/`, `ms-*-service/`) y
 no existe `harness/grafos.json`, `estado.py` y `contexto.py estado` avisan y
 sugieren `contexto.py init-grafos` (admite `--dry-run`, `--incluir-raiz`,
 `--incluir-enlaces`, `--raiz NOMBRE=RUTA`). Sin ese archivo ocurren dos fallos
@@ -303,7 +303,7 @@ variable para relanzarlo, y el reintento automatico es solo para servidores remo
 (HTTP/SSE). El Agent SDK tiene `reconnectMcpServer()`, pero solo sirve si el codigo
 controla la sesion. En `claude -p` los servidores stdio se relanzan solos en la siguiente
 llamada. Lo unico que `limpiar-cbm` puede hacer es decir **que terminal es cada sesion**:
-cada fila de sesion EN USO trae la carpeta de su agente (`en ~/WebstormProjects/ADR`), y
+cada fila de sesion EN USO trae la carpeta de su agente (`en ~/proyectos/Epsilon`), y
 `--reiniciar-daemon` la muestra tambien en la lista de sesiones que perderan cbm antes de
 actuar. Un servidor intermedio que relance el hijo al cortarse seria la unica forma de que
 no se repita, pero exige cambiar la configuracion MCP de cada agente y no es un patron
@@ -441,7 +441,7 @@ backoff), `HARNESS_CBM_ENFRIAMIENTO_S` (600).
 
 **Una carpeta de repos no es un proyecto.** cbm exige probar la rama, y una
 carpeta no tiene: antes una raiz como `{"nombre": "micros", "path":
-"~/GolandProjects/miproyecto"}` se omitia entera con "no es un repo git" y el
+"~/proyectos/miproyecto"}` se omitia entera con "no es un repo git" y el
 backend no se reindexaba nunca (en un proyecto real el indice tenia dos meses y
 cientos de commits de atraso). Ahora cada repo hijo es su unidad; los worktrees
 (`*-wt`) y `docs/`, `harness/` no cuentan. Una carpeta sin repos sigue omitida,

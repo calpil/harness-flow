@@ -1,6 +1,6 @@
 """El verificador Angular mide tambien las features ANIDADAS.
 
-Bug (realestate, 2026-11-10, review de la #248): `check-architecture.py`
+Bug (Gamma, 2026-11-10, review de la #248): `check-architecture.py`
 tomaba `feature = parts[0]` y `layer = parts[1]` bajo `src/app/features`.
 Una feature nueva anidada en una heredada (`condominios/camaras/ui/...`)
 tenia `layer = "camaras"`, que no es una capa: el archivo se saltaba y el

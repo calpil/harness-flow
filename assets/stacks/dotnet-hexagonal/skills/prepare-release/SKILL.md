@@ -18,7 +18,7 @@ Antes de iniciar la preparación del release, inspecciona:
 ## Procedimiento ejecutable
 1. **Ejecutar Suite Completa de Tests:** Ejecutar `dotnet test --configuration Release` asegurando 100% de éxito en todos los proyectos de prueba.
 2. **Compilar en Modo Release:** Ejecutar `dotnet publish src/Calpil.Template.WebApi/Calpil.Template.WebApi.csproj -c Release -o bin/publish` verificando 0 errores y 0 warnings.
-3. **Validar Imagen Docker:** Ejecutar `docker build -t calpil-dotnet-hexagonal-template:release .` comprobando que el multi-stage build finalice correctamente y el contenedor corra bajo `appuser`.
+3. **Validar Imagen Docker:** Ejecutar `docker build -t mi-servicio:release .` comprobando que el multi-stage build finalice correctamente y el contenedor corra bajo `appuser`.
 4. **Validar Habilidades del Agente:** Ejecutar `node scripts/validate-agent-skills.mjs` para verificar la integridad de todos los runbooks y enlaces de skills.
 5. **Actualizar Documentación de Release:** Incrementar versión en `api/openapi.yaml` y documentar cambios en `CHANGELOG.md` siguiendo Keep a Changelog.
 

@@ -1,4 +1,4 @@
-"""archivo_mediciones: las mediciones postmerge de las features cerradas salen del backlog (ADR, 2026-11-29: 102 MiB)."""
+"""archivo_mediciones: las mediciones postmerge de las features cerradas salen del backlog (Epsilon, 2026-11-29: 102 MiB)."""
 import hashlib
 import json
 import sys

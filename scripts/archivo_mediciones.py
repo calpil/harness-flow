@@ -2,7 +2,7 @@
 
 `gate.py close --integrated` guarda en la feature la medicion completa del destino (`mediciones_destino`: cada test medido
 de cada repo). Son ~1,5 MB por feature y el gate no las vuelve a leer despues del cierre. Con cientos de features cerradas
-el backlog pasa los 100 MiB que GitLab acepta por archivo (ADR, 2026-11-29: 102 MiB y push rechazado).
+el backlog pasa los 100 MiB que GitLab acepta por archivo (Epsilon, 2026-11-29: 102 MiB y push rechazado).
 
 `archivar` mueve la medicion de cada feature cerrada a `harness/progress/archive/mediciones-<id>.json` y deja en el
 backlog un puntero con la ruta relativa a la raiz, el sha256 y el tamano del archivo. La feature que se esta cerrando

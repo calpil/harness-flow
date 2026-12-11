@@ -1,10 +1,14 @@
 import json
 import shutil
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-import stack
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import stack  # noqa: E402
+from plantillas_locales import plantilla  # noqa: E402
 
 
 # El estado de las copias instaladas en una plantilla externa (viejas, ausentes en algun
@@ -16,17 +20,16 @@ DE_INSTALACION = ("Copias desactualizadas", "Copias que faltan en algun host", "
 class TestStackManager(unittest.TestCase):
     def setUp(self):
         self.tmpdir = Path(tempfile.mkdtemp())
-        self.calpil_root = Path("/Users/alan/Documents/Git/CALPIL")
-        self.go_template = self.calpil_root / "calpil-golang-hexagonal-template"
-        self.ng_template = self.calpil_root / "calpil-angular-product-template"
-        self.dotnet_template = self.calpil_root / "calpil-dotnet-hexagonal-template"
-        self.rust_template = self.calpil_root / "calpil-rust-hexagonal-template"
-        self.next_template = self.calpil_root / "calpil-nextjs-product-template"
-        self.sb_template = self.calpil_root / "calpil-springboot-hexagonal-template"
-        self.nest_template = self.calpil_root / "calpil-nestjs-hexagonal-template"
-        self.py_template = self.calpil_root / "calpil-python-dataproduct-template"
-        self.ios_template = self.calpil_root / "calpil-ios-swiftui-template"
-        self.android_template = self.calpil_root / "calpil-android-compose-template"
+        self.go_template = plantilla("golang-hexagonal")
+        self.ng_template = plantilla("angular-product")
+        self.dotnet_template = plantilla("dotnet-hexagonal")
+        self.rust_template = plantilla("rust-hexagonal")
+        self.next_template = plantilla("nextjs-product")
+        self.sb_template = plantilla("springboot-hexagonal")
+        self.nest_template = plantilla("nestjs-hexagonal")
+        self.py_template = plantilla("python-dataproduct")
+        self.ios_template = plantilla("ios-swiftui-clean")
+        self.android_template = plantilla("android-compose-clean")
 
     def tearDown(self):
         shutil.rmtree(self.tmpdir, ignore_errors=True)
@@ -76,28 +79,28 @@ class TestStackManager(unittest.TestCase):
             self.assertIn("angular.json", res["indicators"])
 
     def test_detectar_nextjs_product(self):
-        next_template = self.calpil_root / "calpil-nextjs-product-template"
+        next_template = plantilla("nextjs-product")
         if next_template.exists():
             res = stack.detectar_stack_directorio(next_template)
             self.assertEqual(res["stack"], "nextjs-product")
             self.assertGreaterEqual(res["confidence"], 80)
 
     def test_detectar_springboot_hexagonal(self):
-        sb_template = self.calpil_root / "calpil-springboot-hexagonal-template"
+        sb_template = plantilla("springboot-hexagonal")
         if sb_template.exists():
             res = stack.detectar_stack_directorio(sb_template)
             self.assertEqual(res["stack"], "springboot-hexagonal")
             self.assertGreaterEqual(res["confidence"], 80)
 
     def test_detectar_nestjs_hexagonal(self):
-        nest_template = self.calpil_root / "calpil-nestjs-hexagonal-template"
+        nest_template = plantilla("nestjs-hexagonal")
         if nest_template.exists():
             res = stack.detectar_stack_directorio(nest_template)
             self.assertEqual(res["stack"], "nestjs-hexagonal")
             self.assertGreaterEqual(res["confidence"], 80)
 
     def test_detectar_python_dataproduct(self):
-        py_template = self.calpil_root / "calpil-python-dataproduct-template"
+        py_template = plantilla("python-dataproduct")
         if py_template.exists():
             res = stack.detectar_stack_directorio(py_template)
             self.assertEqual(res["stack"], "python-dataproduct")

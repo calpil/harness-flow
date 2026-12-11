@@ -178,7 +178,7 @@ Tras una auditoría exhaustiva de los scripts, manifiestos de plugins y configur
 ### ✅ Hallazgo 6 (Corregido): La normalización dejaba código sin la norma del stack
 
 * **Ubicación:** [`scripts/stack.py`](../scripts/stack.py), [`scripts/copias.py`](../scripts/copias.py), [`scripts/arquitectura.py`](../scripts/arquitectura.py) y [`tests/test_copias.py`](../tests/test_copias.py).
-* **Estado:** **Corregido (Hito 33).** Medido en ADR e Innova Real Estate el 2026-11-12:
+* **Estado:** **Corregido (Hito 33).** Medido en Epsilon y Gamma el 2026-11-12:
   * `normalizar` solo agregaba lo que faltaba: una copia instalada no se actualizaba nunca. Una regla apuntaba a `src/app/features/**` y el código vivía en `projects/*/src/app/`.
   * `stack.py verificar` decía "Arquitectura: OK" en 12 de 13 repos de un proyecto con 1.361 archivos fuera del layout del stack.
   * La raíz del proyecto, un back dentro de un front y un monorepo `apps/*` podían quedar sin normalizar.

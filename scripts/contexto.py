@@ -1286,8 +1286,8 @@ def _raiz_tiene_codigo_propio(raiz: Path, subrepos: list[Path]) -> bool:
     """True si la raiz tiene codigo fuente propio fuera de sus sub-repos git.
 
     Evita incluir como raiz de grafo un meta-repo que solo tiene una solucion
-    agregadora (`DEREC.local.slnx`), `deploy/` y `docs/`, mientras si incluye
-    raices reales como `WebstormProjects/ADR` (`projects/`, `angular.json`).
+    agregadora (`Alfa.local.slnx`), `deploy/` y `docs/`, mientras si incluye
+    raices reales como `proyectos/Epsilon` (`projects/`, `angular.json`).
     """
     nombres_sub = {s.name for s in subrepos}
     ignorar = nombres_sub | {"docs", "harness", "graphify-out", "deploy", "node_modules", "dist", "build", "bin", "obj"}

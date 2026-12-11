@@ -332,7 +332,7 @@ def detectar_todos_los_destinos(root: Path) -> list[dict[str, Any]]:
 def repos_sin_declarar(root: Path) -> list[dict[str, Any]]:
     """Clones con stack normativo dentro de un repo del proyecto que nadie declaro.
 
-    Un servicio enlazado o clonado dentro de la raiz (`adr-zitadel` dentro del
+    Un servicio enlazado o clonado dentro de la raiz (`auth-zitadel` dentro del
     front) es codigo del proyecto, pero es otro repo: el arnes no escribe en el
     ni lo mide sin que el usuario lo declare en harness/grafos.json. Lo que si
     hace es decirlo, para que no quede sin norma en silencio.

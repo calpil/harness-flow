@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Inicializa harness-flow en una raiz multi-repo. Idempotente.
 
-  init.py --project ADR [--root .] [--atlassian-site x --jira-project K --confluence-space S]
-  init.py --project ADR --firebase otro        # otro proyecto de Firebase
-  init.py --project ADR --local                # el estado queda en harness/ de la carpeta
+  init.py --project MiProyecto [--root .] [--atlassian-site x --jira-project K --confluence-space S]
+  init.py --project MiProyecto --firebase otro        # otro proyecto de Firebase
+  init.py --project MiProyecto --local                # el estado queda en harness/ de la carpeta
 
 Por defecto el proyecto se crea en Firestore (decision del usuario, 2026-12-10: nada
 de harness/ en la carpeta): el backlog, la configuracion y la bitacora quedan en

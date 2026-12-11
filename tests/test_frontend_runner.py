@@ -377,7 +377,7 @@ class FrontendFixture(unittest.TestCase):
         self.expect(self.cli('base'), 2, 'no pude medir')
         self.assertFalse(self.base.exists())
 
-    # --- test:dist con N archivos y Node declarado por el repo (ADR 2026-10) ---
+    # --- test:dist con N archivos y Node declarado por el repo (Epsilon 2026-10) ---
 
     def package(self):
         return json.loads((self.repo / 'package.json').read_text())

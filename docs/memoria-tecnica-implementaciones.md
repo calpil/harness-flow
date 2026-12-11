@@ -145,7 +145,7 @@ Se diseñó e integró formalmente el stack backend Rust (edición 2021/2024) co
   * Detección y auditoría de edición mínima (`edition = "2021"`).
   * Plan de refactorización vertical guiado para proyectos Rust desalineados.
 * **Pruebas de Integración y Regresión**:
-  * Casos añadidos en [`tests/test_stack.py`](file:///Users/alan/.hermes/skills/software-development/harness-flow/tests/test_stack.py) para detección de stack, verificación sobre plantilla real de CALPIL (`calpil-rust-hexagonal-template`), captura de violaciones arquitectónicas y scaffolding.
+  * Casos añadidos en [`tests/test_stack.py`](file:///Users/alan/.hermes/skills/software-development/harness-flow/tests/test_stack.py) para detección de stack, verificación sobre plantilla real de CALPIL (`rust-hexagonal`), captura de violaciones arquitectónicas y scaffolding.
 
 ---
 
@@ -234,16 +234,16 @@ Se realizó una auditoría rigurosa y exhaustiva sobre la totalidad de los 8 sta
      * [`assets/stacks/python-dataproduct/scripts/check-architecture.py`](file:///Users/alan/.hermes/skills/software-development/harness-flow/assets/stacks/python-dataproduct/scripts/check-architecture.py)
    * Se distribuyó el script [`validate-agent-skills.mjs`](file:///Users/alan/.hermes/skills/software-development/harness-flow/scripts/validate-agent-skills.mjs) a todos los directorios `assets/stacks/*/scripts/`.
 4. **Normalización y Validación de Plantillas CALPIL**:
-   * Ejecutado `stack.py normalizar` sobre `calpil-nestjs-hexagonal-template` y `calpil-python-dataproduct-template` para desplegar las reglas en `.claude/rules/`.
-   * Verificación en vivo de las 8 plantillas oficiales en `/Users/alan/Documents/Git/CALPIL`:
-     * `calpil-golang-hexagonal-template`: **COMPLIANT** (100% confianza)
-     * `calpil-angular-product-template`: **COMPLIANT** (100% confianza)
-     * `calpil-dotnet-hexagonal-template`: **COMPLIANT** (100% confianza)
-     * `calpil-rust-hexagonal-template`: **COMPLIANT** (100% confianza)
-     * `calpil-nextjs-product-template`: **COMPLIANT** (100% confianza)
-     * `calpil-springboot-hexagonal-template`: **COMPLIANT** (100% confianza)
-     * `calpil-nestjs-hexagonal-template`: **COMPLIANT** (85% confianza)
-     * `calpil-python-dataproduct-template`: **COMPLIANT** (100% confianza)
+   * Ejecutado `stack.py normalizar` sobre `nestjs-hexagonal` y `python-dataproduct` para desplegar las reglas en `.claude/rules/`.
+   * Verificación en vivo de las 8 plantillas oficiales en la carpeta local de plantillas:
+     * `golang-hexagonal`: **COMPLIANT** (100% confianza)
+     * `angular-product`: **COMPLIANT** (100% confianza)
+     * `dotnet-hexagonal`: **COMPLIANT** (100% confianza)
+     * `rust-hexagonal`: **COMPLIANT** (100% confianza)
+     * `nextjs-product`: **COMPLIANT** (100% confianza)
+     * `springboot-hexagonal`: **COMPLIANT** (100% confianza)
+     * `nestjs-hexagonal`: **COMPLIANT** (85% confianza)
+     * `python-dataproduct`: **COMPLIANT** (100% confianza)
 
 ---
 
@@ -562,9 +562,9 @@ Se incorporó soporte oficial, gobernanza y validación automática para desarro
 3. **Scaffolding y Planes de Refactorización Vertical**:
    - `stack.py refactorizar --scaffold` genera la estructura modular completa y los puntos de entrada canónicos (`CalpilApp.swift` y `CalpilApplication.kt`).
 4. **Validación de Cumplimiento sobre Plantillas CALPIL**:
-   - Ambas plantillas reales en `/Users/alan/Documents/Git/CALPIL` evaluadas con 100% de cumplimiento:
-     - `calpil-ios-swiftui-template`: `compliant=True`, `architecture_ok=True`, `rules_ok=True`, `skills_ok=True`.
-     - `calpil-android-compose-template`: `compliant=True`, `architecture_ok=True`, `rules_ok=True`, `skills_ok=True`.
+   - Ambas plantillas reales en la carpeta local de plantillas evaluadas con 100% de cumplimiento:
+     - `ios-swiftui`: `compliant=True`, `architecture_ok=True`, `rules_ok=True`, `skills_ok=True`.
+     - `android-compose`: `compliant=True`, `architecture_ok=True`, `rules_ok=True`, `skills_ok=True`.
 
 ---
 
@@ -856,10 +856,10 @@ Comandos: `inventario`, `base`, `adoptar`, `check [--feature]`, `siguiente` (lo 
 
 ## 35. Hito 33: La Norma del Stack Sigue al Código y no se Queda Vieja
 
-**Problema.** Medido en dos proyectos reales (ADR e Innova Real Estate) el 2026-11-12, en solo lectura:
+**Problema.** Medido en dos proyectos reales (Epsilon y Gamma) el 2026-11-12, en solo lectura:
 
-- **Copias viejas.** `normalizar` solo agregaba lo que faltaba. En el front de Real Estate, `architecture.md` apuntaba a `src/app/features/**` y el código vivía en `projects/*/src/app/`; la plantilla ya estaba corregida y la copia no se actualizó. El verificador copiado en sus servicios Go tenía 146 líneas contra 285 de la plantilla. El brief entregaba el texto de la copia del repo, o sea el viejo.
-- **Un OK sin medir.** `stack.py verificar` decía "Arquitectura: OK / COMPLIANT" en 12 de 13 repos de Real Estate, con 1.361 archivos en 256 carpetas fuera del layout del stack. El verificador de Go avisa "límites NO medidos" cuando no hay `internal/` y sale con 0; ese aviso se perdía.
+- **Copias viejas.** `normalizar` solo agregaba lo que faltaba. En el front de Gamma, `architecture.md` apuntaba a `src/app/features/**` y el código vivía en `projects/*/src/app/`; la plantilla ya estaba corregida y la copia no se actualizó. El verificador copiado en sus servicios Go tenía 146 líneas contra 285 de la plantilla. El brief entregaba el texto de la copia del repo, o sea el viejo.
+- **Un OK sin medir.** `stack.py verificar` decía "Arquitectura: OK / COMPLIANT" en 12 de 13 repos de Gamma, con 1.361 archivos en 256 carpetas fuera del layout del stack. El verificador de Go avisa "límites NO medidos" cuando no hay `internal/` y sale con 0; ese aviso se perdía.
 - **Repos sin norma.** La raíz se perdía si no estaba declarada en `grafos.json` o si una subcarpeta traía un `package.json`. Un back dentro de un front, y un monorepo `apps/web` + `apps/api`, no se veían. Un proyecto Gradle cualquiera se detectaba como Android.
 - **Worktrees sin norma.** Un repo que no versiona `.claude/` daba worktrees con 0 rules y 0 skills.
 - **Errores tragados.** `estado.py` envolvía la normalización en `except Exception: pass`.
@@ -892,7 +892,7 @@ Comandos: `inventario`, `base`, `adoptar`, `check [--feature]`, `siguiente` (lo 
 
 ## 36. Hito 34: El Medidor de Frontend Mide el Layout que el Repo Declara
 
-**Problema.** Reportado por el usuario el 2026-11-12 con dos repos de un proyecto real (`calpilingenieria` y `front-admin-dashboard`): el proyecto Angular había quedado dentro de `projects/<nombre>`, repetido bajo la raíz del repo. No lo hizo `stack.py normalizar`. Lo causó el contrato de `postmerge_frontend.py`, el medidor de tests de frontend que corre `gate.py close`:
+**Problema.** Reportado por el usuario el 2026-11-12 con dos repos de un proyecto real (`Eta` y `front-panel`): el proyecto Angular había quedado dentro de `projects/<nombre>`, repetido bajo la raíz del repo. No lo hizo `stack.py normalizar`. Lo causó el contrato de `postmerge_frontend.py`, el medidor de tests de frontend que corre `gate.py close`:
 
 ```python
 root = 'projects/' + name
@@ -1030,7 +1030,7 @@ El usuario había pedido "pair automatic", y aun así una corrección chica cost
 
 ## 40. Hito 38: Stacks .NET en Capas y .NET MVC
 
-**Problema.** CALPIL tiene tres plantillas .NET y el arnés conocía una. Medido antes del cambio: la plantilla de la API en capas (`calpil-dotnet-layered-template`) y la del portal MVC (`calpil-dotnet-mvc-template`) se detectaban como `dotnet-hexagonal` con 55% de confianza. Recibían la norma hexagonal, que no es la suya. Con tres stacks del mismo lenguaje el puntaje no decide: el stack general suma puntos en cualquier repo con un `.csproj`, y un empate lo resolvía el orden del disco.
+**Problema.** CALPIL tiene tres plantillas .NET y el arnés conocía una. Medido antes del cambio: la plantilla de la API en capas (`dotnet-layered`) y la del portal MVC (`dotnet-mvc`) se detectaban como `dotnet-hexagonal` con 55% de confianza. Recibían la norma hexagonal, que no es la suya. Con tres stacks del mismo lenguaje el puntaje no decide: el stack general suma puntos en cualquier repo con un `.csproj`, y un empate lo resolvía el orden del disco.
 
 **Qué se implementó.**
 
@@ -1249,7 +1249,7 @@ El usuario había pedido "pair automatic", y aun así una corrección chica cost
 
 ## 40. Hito 38: Stacks .NET en Capas y .NET MVC
 
-**Problema.** CALPIL tiene tres plantillas .NET y el arnés conocía una. Medido antes del cambio: la plantilla de la API en capas (`calpil-dotnet-layered-template`) y la del portal MVC (`calpil-dotnet-mvc-template`) se detectaban como `dotnet-hexagonal` con 55% de confianza. Recibían la norma hexagonal, que no es la suya. Con tres stacks del mismo lenguaje el puntaje no decide: el stack general suma puntos en cualquier repo con un `.csproj`, y un empate lo resolvía el orden del disco.
+**Problema.** CALPIL tiene tres plantillas .NET y el arnés conocía una. Medido antes del cambio: la plantilla de la API en capas (`dotnet-layered`) y la del portal MVC (`dotnet-mvc`) se detectaban como `dotnet-hexagonal` con 55% de confianza. Recibían la norma hexagonal, que no es la suya. Con tres stacks del mismo lenguaje el puntaje no decide: el stack general suma puntos en cualquier repo con un `.csproj`, y un empate lo resolvía el orden del disco.
 
 **Qué se implementó.**
 
@@ -1398,7 +1398,7 @@ El usuario había pedido "pair automatic", y aun así una corrección chica cost
 ## 44. Hito 42: El Estado del Arnés en Firestore
 
 **Problema.** Todo el estado del arnés vivía en `harness/` de la carpeta de desarrollo:
-- En ADR, cada uno de sus ~40 worktrees tenía su propia copia de `feature_list.json`.
+- En Epsilon, cada uno de sus ~40 worktrees tenía su propia copia de `feature_list.json`.
 - La coordinación entre desarrolladores dependía de hacer push del backlog a `origin`.
 - Si dos procesos escribían a la vez, ganaba el último.
 - El backlog llegaba a 2,3 MB y las mediciones archivadas a 77 MB en un solo proyecto.
@@ -1453,16 +1453,16 @@ Los dos usan el Firestore falso en archivo. La verificación contra el Firestore
 
 | Proyecto | Features | Archivos | Tamaño |
 | --- | --- | --- | --- |
-| dte | 0 | 1 | piloto |
-| DEREC | 139 | 4 | 1,1 MB |
-| realestate | 268 | 25 | 1,3 MB |
-| calpilingenieria | 38 | 37 | 2,9 MB |
-| calpil-ingenieria | 26 | 29 | 9,9 MB |
-| Online-Invoice | 95 | 118 | 59,5 MB |
-| ADR | 270 | 193 | 79 MB, en 25 segundos |
+| Zeta | 0 | 1 | piloto |
+| Alfa | 139 | 4 | 1,1 MB |
+| Gamma | 268 | 25 | 1,3 MB |
+| Eta | 38 | 37 | 2,9 MB |
+| Delta | 26 | 29 | 9,9 MB |
+| Beta | 95 | 118 | 59,5 MB |
+| Epsilon | 270 | 193 | 79 MB, en 25 segundos |
 
 - **Verificación:** cada uno se verificó byte a byte. Antes de borrar los respaldos, por decisión del usuario, se compararon otra vez contra Firestore.
-- **Git:** en los cuatro repos se commiteó solo `harness/`, sin coautor. Se subieron ADR y DEREC.
+- **Git:** en los cuatro repos se commiteó solo `harness/`, sin coautor. Se subieron Epsilon y Alfa.
 - **Accesos:** una segunda cuenta del equipo recibió `roles/datastore.user` en el proyecto `calpil`: lee y escribe datos, sin administrar la base.
 
 **Otra máquina con archivos locales** (decisión del usuario, 2026-12-10). El arnés los detecta y los fusiona en Firestore sin perder nada:
@@ -1476,11 +1476,17 @@ Después verifica y borra lo local. Detalle en `references/estado-en-firestore.m
 - Con `--en-firestore` la copia va a otra colección de la misma base. Se creó `harness-flow-copia-20261210` y se comparó documento a documento.
 - La base `(default)` de `calpil` tiene backups diarios de Google con retención de 14 semanas.
 
-**La fusión es de tres vías.** La primera regla ("la versión que contiene a la otra gana") devolvió en realestate una dependencia `requiere: [0]` que se había quitado, porque la copia vieja tenía más campos.
+**La fusión es de tres vías.** La primera regla ("la versión que contiene a la otra gana") devolvió en Gamma una dependencia `requiere: [0]` que se había quitado, porque la copia vieja tenía más campos.
 - **Reparación:** se restauraron las 26 features desde la copia previa; el historial confirmaba que nada más había escrito.
 - **Regla nueva:** la fusión es campo a campo contra la versión de la que partieron las dos, sacada de git (base del merge en curso, o base común con `git_commit`). Sin base, manda Firestore salvo que lo local tenga fecha estrictamente más reciente.
 - **Tests:** `TresViasConGitTests` reproduce un merge real donde un lado quitó un campo y el otro agregó un sello.
-- **Commit de base por proyecto:** ADR, DEREC, realestate y calpilingenieria tienen `git_commit` anotado en Firestore.
+- **Commit de base por proyecto:** Epsilon, Alfa, Gamma y Eta tienen `git_commit` anotado en Firestore.
+
+**Sin nombres de proyectos privados en el repo.** El repo es público y los proyectos de la empresa son privados (decisión del usuario, 2026-12-10).
+- **Nombres:** los proyectos y repos se reemplazaron por nombres genéricos (Alfa, Beta, Gamma, Delta, Epsilon, Eta, Zeta) en código, tests y documentos, igual que el nombre de un cliente que aparecía en el diagnóstico de stacks. Los ejemplos de uso dicen `MiProyecto`.
+- **Plantillas:** los tests de plantillas leen el mapa `{stack: ruta}` de `~/.harness-flow/plantillas.json`, fuera del repo.
+- **Lo que no cambia:** el ADR como tipo de documento, y el nombre de la empresa, que ya está en el nombre del repo.
+- **Historial:** los nombres siguen en los commits anteriores y en 12 mensajes de commit.
 
 **Un proyecto nuevo nace en Firestore.** `init.py --project X` crea el proyecto en Firestore por defecto; `--local` lo deja en disco.
 - **Nombre repetido:** con el mismo remoto git, solo escribe el marcador; con otro, se niega.
@@ -1489,12 +1495,12 @@ Después verifica y borra lo local. Detalle en `references/estado-en-firestore.m
 - **Carpeta temporal:** sin `--firebase` explícito ni Firestore falso, se niega. Así un test que olvide `--local` no crea nada en la base real. Al cambiar el default, la suite en curso tenía cargados tests viejos sin `--local`; se detuvo y se comprobó que en Firestore solo estaban los 7 proyectos reales.
 - **Tests:** `InitTests` (8). Tres tests de disco pasan `--local` explícito.
 
-**La configuración del backlog también se fusiona en tres vías.** Al fusionar desde la VM de DEREC, la regla "manda Firestore y se agregan las claves que falten" perdió `documentos` (PRD y SDD re-aprobados en la VM) y las features nuevas de `arquitectura`. La verificación no miraba la configuración, así que la copia local se borró igual; la sesión de la VM restauró las dos claves desde su respaldo.
+**La configuración del backlog también se fusiona en tres vías.** Al fusionar desde la VM de Alfa, la regla "manda Firestore y se agregan las claves que falten" perdió `documentos` (PRD y SDD re-aprobados en la VM) y las features nuevas de `arquitectura`. La verificación no miraba la configuración, así que la copia local se borró igual; la sesión de la VM restauró las dos claves desde su respaldo.
 - **Regla nueva:** tres vías por dentro de los mapas. Un registro con fecha va entero y gana el más reciente; otro valor que cambiaron los dos se resuelve a favor de Firestore. Lo que no quede se guarda entero en `fusiones/`.
 - **Verificación:** antes de borrar lo local exige que su configuración esté contenida, fusionada con base o guardada.
 - **Tests:** 6 nuevos en `FusionTests`; 5 de ellos fallan con la regla anterior.
 
-La primera vez fue con DEREC: `origin/develop` traía 28 commits de otra máquina que cambiaban `harness/`. Se fusionaron 3 features nuevas, 4 donde ganó el remoto, la bitácora y el feature-map. Se agregaron 22 tests.
+La primera vez fue con Alfa: `origin/develop` traía 28 commits de otra máquina que cambiaban `harness/`. Se fusionaron 3 features nuevas, 4 donde ganó el remoto, la bitácora y el feature-map. Se agregaron 22 tests.
 
 **Lo que este hito no hace.**
 - Editar una feature a mano en la consola de Firebase se salta las revisiones del arnés.
@@ -1510,7 +1516,7 @@ La primera vez fue con DEREC: `origin/develop` traía 28 commits de otra máquin
   * Medición del primer commit: 1.814 tests, 1.814 pasaron, en 31 minutos, con la fusión de tres vías.
   * Corrida anterior: 1.807 tests, 1.807 pasaron, en 34 minutos.
   * La corrida anterior dio 3 errores en `test_archivo_mediciones`: el archivo de mediciones exigía `root` en un `paths` armado a mano. Ahora deriva la raíz del backlog.
-  * Después de esa corrida se agregaron la copia dentro de Firestore y el arreglo de `os.replace` con `RutaRemota`, que avisó la sesión de Online-Invoice. Se verificaron con `test_almacen` (62) y con los tests de feature map, guardrails y evals (110).
+  * Después de esa corrida se agregaron la copia dentro de Firestore y el arreglo de `os.replace` con `RutaRemota`, que avisó la sesión de Beta. Se verificaron con `test_almacen` (62) y con los tests de feature map, guardrails y evals (110).
 * **Batería de Pruebas Automatizadas**: 79 archivos de test en `tests/`. Medición del Hito 41 (2026-12-09), en una sola corrida con el toolchain de frontend:
   * Sobre `3ee8ae8` (las 19 skills de libro): 1.714 tests, 1.714 pasaron. Duración: 40 minutos. Antes de ese commit, una corrida dio 2 fallos que el propio hito causaba: una fixture de aprobación "sin avisos" que no registraba la lectura de las skills del leader, y el test del índice de Hermes, que exigía solo la skill raíz. Se ajustaron las dos.
   * Con la edición declarada de las copias de stack: 1.727 tests, 1.724 pasaron. Los 3 fallos eran un solo test con tres subtests (`test_stacks_dotnet`, plantillas .NET de la máquina): filtraba los hallazgos de instalación y no conocía el nuevo. Se agregó al filtro y el archivo pasa entero (72 tests). Ese test mostró que 14 de las 15 plantillas CALPIL locales tenían copias que harness-flow nunca instaló; por decisión del usuario se les aplicó `stack.py normalizar --reemplazar`.
@@ -1532,4 +1538,4 @@ La primera vez fue con DEREC: `origin/develop` traía 28 commits de otra máquin
 * **Validación de Habilidades de Agentes**: 100% de las habilidades validadas en los 12 stacks con `validate-agent-skills.mjs`.
 * **Verificación de Arquitectura en las 10 Plantillas Reales de CALPIL**:
   * Medidas el 2026-11-12 con el `verificar` del Hito 33: 10/10 plantillas sin violaciones del verificador y con 0 archivos fuera de la norma (Golang Hexagonal, Angular Product, .NET Hexagonal, Rust Hexagonal, Next.js Product, Spring Boot Hexagonal, NestJS Hexagonal, Python Data Product, iOS SwiftUI Clean Architecture y Android Jetpack Compose Clean Architecture). Ya no salen todas como `COMPLIANT`: 8 de las 10 traen alguna rule más vieja que la de la skill, y `verificar` lo reporta como hallazgo (`Copias desactualizadas`). Las plantillas `nestjs-bff` y `nestjs-layered` tienen además rules y skills sin instalar.
-  * Medidas el 2026-11-17 (Hito 38): las plantillas `calpil-dotnet-layered-template` y `calpil-dotnet-mvc-template` se detectan como su stack con 100%, pasan su verificador sin violaciones ni avisos y tienen 0 archivos fuera de la norma. Sus 4 rules salen como `Copias desactualizadas`: no traen `trigger: always_on`.
+  * Medidas el 2026-11-17 (Hito 38): las plantillas `dotnet-layered` y `dotnet-mvc` se detectan como su stack con 100%, pasan su verificador sin violaciones ni avisos y tienen 0 archivos fuera de la norma. Sus 4 rules salen como `Copias desactualizadas`: no traen `trigger: always_on`.

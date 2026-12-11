@@ -212,7 +212,7 @@ class GoHuecosDelVerificadorTests(Base):
 
         Antes solo se median con internal/: el mismo repo, en el mismo commit, pasaba
         de conforme a no conforme cuando una feature creaba su primer modulo, por
-        time.Sleep heredados que esa feature no toco (realestate, 2026-11-12: client
+        time.Sleep heredados que esa feature no toco (Gamma, 2026-11-12: client
         2, tenant 4, condominium 11). Con el trinquete, lo heredado entra a la base
         y solo lo nuevo falla; sin el, el verificador lo muestra igual en todos.
         """

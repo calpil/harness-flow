@@ -195,7 +195,7 @@ class FlujoPrdSddTests(unittest.TestCase):
 
     # --- anexos del usuario bajo docs/prd/ sin git -----------------------------
     #
-    # Online-Invoice tiene 16 anexos suyos (prd-00..13, SDD-master, README, la guia)
+    # Beta tiene 16 anexos suyos (prd-00..13, SDD-master, README, la guia)
     # sin tocar desde hace meses: sin git, `check` los bloqueaba todos aunque el
     # registro multi-repo ya hubiera fijado sus bytes.
 

@@ -1,6 +1,6 @@
 """verify escribe solo su propia medicion: no pisa lo que otro gate sello mientras corria.
 
-Bug (realestate, 2026-11-10/11): `gate.py verify` cargaba el backlog al empezar
+Bug (Gamma, 2026-11-10/11): `gate.py verify` cargaba el backlog al empezar
 y lo reescribia ENTERO al terminar. Una cadena de verify de seis features (horas
 de suites Go) borro en silencio el sello de la enmienda E-5 de la #227 y el
 review r1 de la #227, puestos con `gate.py enmienda`/`revision` mientras corria.

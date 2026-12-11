@@ -9,7 +9,7 @@ import retiros  # noqa: E402
 
 class ProyectoDeRaiz(unittest.TestCase):
     def test_un_proyecto_de_raiz_declara_sus_tests_en_src(self):
-        item = ["angular:front-admin-dashboard", "src/app/layouts/admin-shell/menu-por-rol.spec.ts",
+        item = ["angular:front-panel", "src/app/layouts/admin-shell/menu-por-rol.spec.ts",
                 "el menu de admin agrega Facturas y SII al de staff"]
         self.assertIsNone(retiros._motivo_frontend(item))
 

@@ -257,7 +257,7 @@ class DocumentacionTests(unittest.TestCase):
     def test_fallo_publicando_atlassian_no_deja_historia_falsa_de_archivo(self):
         (self.root / "harness" / "atlassian.json").write_text(json.dumps({
             "site": "example.atlassian.net",
-            "jira_project": "ADR",
+            "jira_project": "EPS",
             "confluence_space": "ARQ",
         }), encoding="utf-8")
         data = json.loads((self.root / "harness" / "feature_list.json").read_text(encoding="utf-8"))
@@ -287,7 +287,7 @@ class DocumentacionTests(unittest.TestCase):
         (self.root / "harness" / "feature_list.json").write_text(json.dumps(data), encoding="utf-8")
         (self.root / "harness" / "atlassian.json").write_text(json.dumps({
             "site": "example.atlassian.net",
-            "jira_project": "ADR",
+            "jira_project": "EPS",
             "confluence_space": "ARQ",
         }), encoding="utf-8")
         # Preestado explicito: el rollback nuevo conserva bytes, no genera

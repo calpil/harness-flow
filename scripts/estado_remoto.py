@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Migrar y consultar el estado de un proyecto en Firestore (almacen.py).
 
-  estado_remoto.py migrar --raiz <carpeta> --firebase calpil [--proyecto ADR] --yes --por <nombre>
-  estado_remoto.py subir     [--raiz <carpeta>] [--proyecto DEREC] [--firebase calpil]
+  estado_remoto.py migrar --raiz <carpeta> --firebase calpil [--proyecto MiProyecto] --yes --por <nombre>
+  estado_remoto.py subir     [--raiz <carpeta>] [--proyecto MiProyecto] [--firebase calpil]
   estado_remoto.py estado    [--raiz <carpeta>]
   estado_remoto.py historial [--raiz <carpeta>] [-n 20] [--feature <id>]
   estado_remoto.py exportar  [--raiz <carpeta>] --a <carpeta destino>
   estado_remoto.py proyectos --firebase calpil
-  estado_remoto.py copia     --firebase calpil [--a <carpeta>] [--proyecto ADR]
+  estado_remoto.py copia     --firebase calpil [--a <carpeta>] [--proyecto MiProyecto]
   estado_remoto.py copia     --firebase calpil --en-firestore [--coleccion harness-flow-copia-<fecha>]
 
 `migrar` sube TODO lo que hay en `harness/` (backlog, configuracion, registros,

@@ -1,6 +1,6 @@
 """Bajas de SUBTESTS Go en --retirados. FIXTURE: Git y Go reales, sin red.
 
-Contrato: docs/diseno-arnes-bajas-subtests.md del proyecto ADR (decidido por
+Contrato: docs/diseno-arnes-bajas-subtests.md del proyecto Epsilon (decidido por
 Alan el 2026-09-28). Un subtest renombrado o borrado cuyo test padre SIGUE vivo
 se declara `<paquete>::<TestX>/<seg>[/<seg>...]`, con el nombre exacto que
 reporto `go test -json` en la base. La baja se verifica igual que la de primer

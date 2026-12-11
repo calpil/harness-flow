@@ -508,7 +508,7 @@ YA integrada cuya base preintegracion no se puede medir con el contrato vigente
 Angular22/Vitest4 actual, o el tiempo transcurrido hizo que otras features
 renombraran/movieran/borraran tests que el gate contaria como desaparecidos sin
 poder declararlos bajas de ESTA feature). Diseno completo en
-`docs/diseno-arnes-cierre-historico.md` (proyecto ADR, decidido por Alan el
+`docs/diseno-arnes-cierre-historico.md` (proyecto Epsilon, decidido por Alan el
 2026-09-26). NO es un atajo general para saltarse la comparacion contra bases:
 el camino normal (`--postmerge`) sigue siendo el UNICO para features nuevas.
 `--historico` y `--postmerge` son mutuamente excluyentes (todo el mapa se
@@ -641,7 +641,7 @@ proyecto, ni cambia el protocolo Go. El runner frontend no instala dependencias.
   un `ng test` por TODOS los proyectos de angular.json, sin filtros, duplicados
   ni hooks npm de test. En ADR: storefront/admin/cafeterias/ui/api-client.
 - `test:dist` es `node --test <archivo> <archivo> ...` con N archivos EXPLICITOS
-  (ADR: 13 en develop `0f9b945`, 14 en `integracion/1007-b`). Cada uno es una
+  (Epsilon: 13 en develop `0f9b945`, 14 en `integracion/1007-b`). Cada uno es una
   ruta relativa `*.test.mjs` cuyos segmentos empiezan con alfanumerico o `_`.
   Se rechazan, antes de ejecutar nada: globs (`*`, `?`, `[]`, `{}`; `node --test`
   los expande solo y la identidad del archivo seria ambigua), flags

@@ -36,7 +36,7 @@ El arnés NO se copia a cada repo. Una instalación por PROYECTO (raíz multi-re
   docs/vault/                    <- notas generadas; el vault Obsidian es docs/
   graphify-out/                  <- grafo local (gitignored)
   ms-orders-service/             <- repo git propio = "microservicio"
-  front-adr/
+  front-portal/
 ```
 
 Credenciales del hub: `~/.harness-hub/.env` (fuera del repo, por máquina).

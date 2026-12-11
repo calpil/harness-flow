@@ -170,7 +170,7 @@ class ModoTests(Proyecto):
         self.assertEqual("delegado", self.feature()["modo"])
 
     def test_delegar_sin_el_si_del_usuario_se_niega_y_no_arranca(self):
-        """En calpil-ingenieria 9 features pasaron de pair a delegado 1 a 13 s despues
+        """En Delta 9 features pasaron de pair a delegado 1 a 13 s despues
         de aprobarse: el script aceptaba --delegado sin que nadie lo confirmara."""
         r = self.start("--delegado")
         self.assertNotEqual(0, r.returncode, r.stdout + r.stderr)

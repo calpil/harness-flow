@@ -305,7 +305,7 @@ def resolver_servicios(p: dict, nodes: dict) -> dict:
     """id de nodo -> nombre de servicio, usando los repos reales del proyecto.
 
     Antes solo contaban los nombres `ms-*-service` y `*-ui`: un servicio llamado
-    de otra forma (`front-adr`, `billing-api`) nunca tenia dependencias. Ahora:
+    de otra forma (`front-portal`, `billing-api`) nunca tenia dependencias. Ahora:
     1. el primer segmento de `source_file` que sea un repo del proyecto;
     2. si el nodo pertenece a una raiz que ES un repo (el front en la raiz), esa raiz;
     3. por ultimo, la convencion de nombres de antes, para grafos sin repos conocidos.

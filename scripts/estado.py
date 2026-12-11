@@ -22,7 +22,7 @@ def _subir_si_ya_vive_en_firestore() -> None:
     """Al abrir sesion: si esta carpeta tiene el estado en local pero el proyecto ya vive en
     Firestore (mismo nombre y mismo remoto git), lo local se fusiona alla y se borra de aca.
 
-    Es el caso de otra maquina con un clon anterior a la migracion (la VM con DEREC).
+    Es el caso de otra maquina con un clon anterior a la migracion (la VM con Alfa).
     """
     import almacen
     from comun import find_root

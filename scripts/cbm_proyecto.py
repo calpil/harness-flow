@@ -2,7 +2,7 @@
 """Wrapper y resolutor de aislamiento por proyecto para codebase-memory-mcp (CBM).
 
 Resuelve dos problemas de usar un unico daemon global en `/tmp/cbm-daemon-<uid>`:
-  1. Multiples proyectos en paralelo (DEREC, Online-Invoice, calpil-ingenieria...)
+  1. Multiples proyectos en paralelo (Alfa, Beta, Delta...)
      comparten lock, cola de indexado y caidas: reiniciar uno corta a todos.
   2. En macOS, archivos regulares sin actividad en `/tmp` (como `.sock.identity`)
      pueden borrarse tras varios dias, dejando al daemon vivo pero "unverified".

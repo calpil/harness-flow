@@ -1761,7 +1761,7 @@ def cmd_close(args) -> None:
                 import arquitectura
                 arquitectura.al_cerrar(p, data, f)
             # Las mediciones postmerge de las OTRAS features cerradas salen del backlog a harness/progress/archive/:
-            # ~1,5 MB cada una, y con cientos el backlog pasa los 100 MiB que acepta GitLab (ADR, 2026-11-29).
+            # ~1,5 MB cada una, y con cientos el backlog pasa los 100 MiB que acepta GitLab (Epsilon, 2026-11-29).
             import archivo_mediciones
             archivo_mediciones.archivar(p, data, excepto=f.get("id"))
             save_backlog(p, data)

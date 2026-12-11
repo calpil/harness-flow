@@ -1,6 +1,6 @@
 """El verificador Angular mide que `shared/**` y `core/**` no importen `features/**`.
 
-Hueco (ADR, 2026-11-13, ficha #200): la regla de la #156 dice que `core/` y
+Hueco (Epsilon, 2026-11-13, ficha #200): la regla de la #156 dice que `core/` y
 `shared/` no importan nunca de `features/`; lo que otra feature o `shared`
 necesita se promueve a `shared/<area>/`. `check-architecture.py` recorria solo
 `src/app/features/**`, asi que decia `[ARCH-OK]` con `shared/cuenta/olvido-cuenta.ts`

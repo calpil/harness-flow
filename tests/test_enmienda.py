@@ -2,7 +2,7 @@
 
 Antes se re-sellaba con approve-spec y pasaban tres cosas:
   1. el backlog quedaba solo con la firma nueva: probar que AC habia cambiado
-     exigia reconstruir el spec anterior a mano (ADR #13, AC-29);
+     exigia reconstruir el spec anterior a mano (Epsilon #13, AC-29);
   2. nada ataba el cambio a lo que el usuario aprobo: un AC podia cambiar de
      paso y quedar sellado junto con el que si se habia pedido;
   3. el review y el verify del spec viejo seguian valiendo para close mientras

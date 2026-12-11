@@ -276,11 +276,11 @@ class LimpiarTests(unittest.TestCase):
         pedidos = []
         rc, muertos, out = self._correr(
             [proc(900, 200), proc(902, 300), proc(930, 1, "--cbm-daemon-internal")],
-            cwds=lambda pids: pedidos.append(sorted(pids)) or {200: "~/WebstormProjects/ADR",
-                                                               300: "~/GolandProjects/Online-Invoice"})
+            cwds=lambda pids: pedidos.append(sorted(pids)) or {200: "~/proyectos/Epsilon",
+                                                               300: "~/proyectos/Beta"})
         filas = {re.search(r"pid=\d+", l).group(): l for l in out.splitlines() if "pid=" in l}
-        self.assertIn("en ~/WebstormProjects/ADR", filas["pid=900"])
-        self.assertIn("en ~/GolandProjects/Online-Invoice", filas["pid=902"])
+        self.assertIn("en ~/proyectos/Epsilon", filas["pid=900"])
+        self.assertIn("en ~/proyectos/Beta", filas["pid=902"])
         self.assertNotIn(" en ~", filas["pid=930"])           # el daemon no es una sesion
         self.assertEqual(pedidos, [[200, 300]])               # una sola consulta, solo agentes
 
@@ -395,12 +395,12 @@ class CwdsDeTests(unittest.TestCase):
 
     def test_parsea_la_salida_de_lsof_y_acorta_el_home(self):
         home = str(Path.home())
-        salida = (f"p200\nfcwd\nn{home}/WebstormProjects/ADR\n"
+        salida = (f"p200\nfcwd\nn{home}/proyectos/Epsilon\n"
                   "p300\nfcwd\nn/private/tmp/otra carpeta\n"
                   f"p400\nfcwd\nn{home}\n")
         with self._lsof(salida) as m:
             r = cp.cwds_de([200, 300, 400])
-        self.assertEqual(r, {200: "~/WebstormProjects/ADR", 300: "/private/tmp/otra carpeta",
+        self.assertEqual(r, {200: "~/proyectos/Epsilon", 300: "/private/tmp/otra carpeta",
                              400: "~"})
         self.assertEqual(m.call_args[0][0][-2:], ["-p", "200,300,400"])
 
@@ -500,8 +500,8 @@ class ReiniciarDaemonTests(unittest.TestCase):
     def test_las_sesiones_afectadas_se_listan_con_su_carpeta(self):
         rc, muertos, out = self._correr(
             [self.D, self.S_CONECTADA], solo_avisar=True,
-            cwds=lambda pids: {200: "~/WebstormProjects/ADR"} if 200 in pids else {})
-        self.assertIn("pid=900  padre: claude (pid 200) en ~/WebstormProjects/ADR", out)
+            cwds=lambda pids: {200: "~/proyectos/Epsilon"} if 200 in pids else {})
+        self.assertIn("pid=900  padre: claude (pid 200) en ~/proyectos/Epsilon", out)
 
     def test_solo_avisar_no_mata_nada_ni_verifica(self):
         rc, muertos, out = self._correr([self.D, self.W, self.S_CONECTADA], solo_avisar=True,

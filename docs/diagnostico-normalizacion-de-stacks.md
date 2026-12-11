@@ -1,6 +1,6 @@
 # Diagnóstico de la normalización de stacks en dos proyectos reales
 
-Fecha: 2026-11-12. Proyectos medidos: ADR e Innova Real Estate.
+Fecha: 2026-11-12. Proyectos medidos: Epsilon y Gamma.
 
 Este documento registra qué se preguntó, qué se midió, qué estaba mal en el
 arnés, qué se corrigió y qué queda por hacer en cada proyecto. La descripción
@@ -13,7 +13,7 @@ y el detalle de la implementación en el Hito 33 de la
 
 1. ¿Funciona bien la normalización de front y backend?
 2. El usuario observó que queda código sin la norma de arquitectura, sin skills
-   y sin rules, y pidió revisar ADR e Innova Real Estate.
+   y sin rules, y pidió revisar Epsilon y Gamma.
 3. Pidió una solución para que no vuelva a pasar que `architecture.md` apunte a
    `src/app/features/**` cuando el código vive en `projects/*/src/app/`: el
    arnés debe mirar primero la ruta real, porque mañana el código puede estar
@@ -30,16 +30,16 @@ y el detalle de la implementación en el Hito 33 de la
 
 ## 3. Qué se encontró en cada proyecto
 
-| | ADR | Innova Real Estate |
+| | Epsilon | Gamma |
 | --- | --- | --- |
 | Repos que la normalización veía | 5: el front y 4 microservicios | 14: el front y 13 servicios |
 | Rules, skills y `AGENTS.md` en esos repos | Completos, iguales a la plantilla | Completos, con copias viejas |
 | Archivos fuera de la arquitectura del stack | 0 (eran 508 en 118 carpetas el 2026-11-10) | 1.361 en 256 carpetas |
 | Trinquete de arquitectura | Adoptado; 10 features de normalización cerradas | Sin adoptar; 0 features de normalización |
 | Feature #0 | No existe | Cerrada (`done`) |
-| Repos del proyecto que nadie normalizaba | `adr-zitadel` (53 archivos Go) y `ms-invoice-service`, enlazados dentro de la raíz y sin declarar en `harness/grafos.json` | Ninguno |
+| Repos del proyecto que nadie normalizaba | `auth-zitadel` (53 archivos Go) y `ms-servicio-beta`, enlazados dentro de la raíz y sin declarar en `harness/grafos.json` | Ninguno |
 
-Detalle de Real Estate:
+Detalle de Gamma:
 
 - El front tenía `.claude/rules/architecture.md` del 2026-11-07. Sus `globs`
   eran `src/app/features/**` y `src/app/core/**`. El código vive en
@@ -55,7 +55,7 @@ Detalle de Real Estate:
   agente del proyecto versionó esas carpetas (commit `4cf2af88`).
 
 Diferencia entre los dos proyectos: ADR adoptó el trinquete y bajó de 508
-archivos heredados a 0. Real Estate cerró su Feature #0 y desde entonces nada
+archivos heredados a 0. Gamma cerró su Feature #0 y desde entonces nada
 exige bajar los 1.361.
 
 ## 4. Qué estaba mal en el arnés
@@ -86,7 +86,7 @@ exige bajar los 1.361.
 ### Una decisión que salió de probar contra los proyectos
 
 La primera versión reescribía las copias viejas en el arranque de sesión. En
-Real Estate eso dejaba 13 checkouts con cambios sin commit, y `gate.py close`
+Gamma eso dejaba 13 checkouts con cambios sin commit, y `gate.py close`
 no integra sobre un árbol con cambios: habría bloqueado todos los cierres.
 
 Regla que quedó: el arranque de sesión actualiza solo las copias que el repo no
@@ -107,7 +107,7 @@ el comando. El arnés no hace commits en los repos del usuario.
 
 Nada de esto lo hace el arnés solo. Son cambios en repos del usuario.
 
-### Innova Real Estate
+### Gamma
 
 1. **Actualizar las copias viejas.** 14 repos (el front y 13 servicios Go)
    tienen 6 o 7 copias viejas que versionan: `architecture.md` y `security.md`
@@ -134,18 +134,18 @@ Nada de esto lo hace el arnés solo. Son cambios en repos del usuario.
 
 1. **Actualizar las copias viejas del front.** 6 copias: `architecture.md` y
    `security.md` con el alcance ampliado a `**/*.ts`. Mismo comando.
-2. **Decidir qué hacer con `adr-zitadel` y `ms-invoice-service`.** Para que el
+2. **Decidir qué hacer con `auth-zitadel` y `ms-servicio-beta`.** Para que el
    arnés los normalice y los mida, se declaran en `harness/grafos.json`. Hoy:
-   `adr-zitadel` no tiene rules, skills ni `AGENTS.md`, y tiene 17 archivos Go
-   fuera de la norma; `ms-invoice-service` pertenece a otro proyecto
-   (Online-Invoice) y tiene 342.
+   `auth-zitadel` no tiene rules, skills ni `AGENTS.md`, y tiene 17 archivos Go
+   fuera de la norma; `ms-servicio-beta` pertenece a otro proyecto
+   (Beta) y tiene 342.
 
 ## 7. Qué verá el usuario en el próximo arranque de sesión
 
 | Proyecto | Líneas nuevas de `estado.py` |
 | --- | --- |
-| Real Estate | `[!] 14 repo(s) con copias viejas de rules, skills o validadores que versionan...` y `arquitectura: [!] 1361 archivos en 256 carpetas viven fuera de la norma del stack y nada los frena` |
-| ADR | `[!] 1 repo(s) con copias viejas...` y dos líneas `[!] ... es un repo dentro del proyecto que no esta declarado en harness/grafos.json` |
+| Gamma | `[!] 14 repo(s) con copias viejas de rules, skills o validadores que versionan...` y `arquitectura: [!] 1361 archivos en 256 carpetas viven fuera de la norma del stack y nada los frena` |
+| Epsilon | `[!] 1 repo(s) con copias viejas...` y dos líneas `[!] ... es un repo dentro del proyecto que no esta declarado en harness/grafos.json` |
 
 El arnés se usa por un enlace (`~/.claude/skills/harness-flow`), así que el
 cambio está activo para los agentes de ambos proyectos desde que se escribió.

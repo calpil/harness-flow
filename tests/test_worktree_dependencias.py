@@ -1,6 +1,6 @@
 """El worktree de una feature nace con las dependencias de la raiz enlazadas.
 
-Bug (realestate, 2026-11-10): `worktree.py start` creaba el worktree del front
+Bug (Gamma, 2026-11-10): `worktree.py start` creaba el worktree del front
 sin `node_modules` (no esta versionado). El `gate.py verify` corrio los 6 AC de
 la #242 -dos suites completas de integracion Go incluidas- y los dos AC del
 front cayeron con exit 1 solo porque `npx ng test` no encontro Angular. Hubo

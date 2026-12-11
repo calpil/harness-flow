@@ -159,7 +159,7 @@ class ContextoTests(unittest.TestCase):
     # --- update sin cambios ------------------------------------------------
     # `graphify update` sin cambios sale 0 y NO reescribe graph.json. Medir la
     # frescura solo por su mtime dejaba la raiz "vencida" para siempre aunque
-    # el contenido estuviera al dia (micros de realestate, 2026-10-02: ningun
+    # el contenido estuviera al dia (micros de Gamma, 2026-10-02: ningun
     # .go cambiado y el arnes seguia pidiendo refrescar).
 
     def _grafos_viejos(self, horas=20):
@@ -436,7 +436,7 @@ class ContextoTests(unittest.TestCase):
         (self.root / "docs" / "copias" / "gates-que-no-mienten.md").write_text("x\n")
 
     def test_el_vault_no_deja_enlaces_sin_nota(self):
-        """En realestate, 281 de 506 wikilinks no llevaban a ninguna nota.
+        """En Gamma, 281 de 506 wikilinks no llevaban a ninguna nota.
 
         Microservicios con prefijo del hub o texto libre, `[[ninguna]]`, micros
         de otra raiz sin nota, y spec/evidencia/review enlazados FUERA del
@@ -1418,15 +1418,15 @@ class GraphifyMultiRepoYCbmPermanenteTests(unittest.TestCase):
         self.assertIn("contexto.py init-grafos", out)
 
     def test_superficie_resuelve_repo_en_grafos_combinados_alias_y_filtra_vault(self):
-        """Caso real ADR/DEREC: merge-graphs guarda rutas relativas a cada servicio
+        """Caso real Epsilon/Alfa: merge-graphs guarda rutas relativas a cada servicio
         (`internal/...`) y el nombre en `node['repo']`. Antes superficie() devolvia
         solo docs/vault/servicios/*.md y 0 archivos de codigo."""
         nodes = [
             {"id": "a", "repo": "ms-order-service", "source_file": "internal/order/domain/order.go"},
             {"id": "b", "repo": "ms-order-service", "source_file": "internal/order/app/service.go"},
-            {"id": "c", "repo": "ADR", "source_file": "projects/admin/src/app/orders.ts"},
-            {"id": "v1", "repo": "ADR", "source_file": "docs/vault/servicios/ms-order-service.md"},
-            {"id": "v2", "repo": "ADR", "source_file": "docs/vault/features/Feature-1.md"},
+            {"id": "c", "repo": "Epsilon", "source_file": "projects/admin/src/app/orders.ts"},
+            {"id": "v1", "repo": "Epsilon", "source_file": "docs/vault/servicios/ms-order-service.md"},
+            {"id": "v2", "repo": "Epsilon", "source_file": "docs/vault/features/Feature-1.md"},
         ]
         links = [
             {"source": "b", "target": "a", "relation": "calls"},
@@ -1434,25 +1434,25 @@ class GraphifyMultiRepoYCbmPermanenteTests(unittest.TestCase):
             {"source": "v1", "target": "v2", "relation": "references"},
         ]
         s = contexto.superficie(_grafo(nodes, links), ["ms-order-service"],
-                                alias_repos={"ADR": "front-adr"})
+                                alias_repos={"Epsilon": "front-portal"})
         archivos = dict(s["archivos"])
         self.assertEqual(archivos.get("ms-order-service/internal/order/app/service.go"), 2)
         self.assertNotIn("ADR/docs/vault/servicios/ms-order-service.md", archivos)
-        self.assertNotIn("front-adr/docs/vault/servicios/ms-order-service.md", archivos)
+        self.assertNotIn("front-portal/docs/vault/servicios/ms-order-service.md", archivos)
         self.assertEqual(s["sin_match"], [])
 
-        s_front = contexto.superficie(_grafo(nodes, links), ["front-adr"],
-                                      alias_repos={"ADR": "front-adr"})
-        self.assertIn("front-adr/projects/admin/src/app/orders.ts", dict(s_front["archivos"]))
+        s_front = contexto.superficie(_grafo(nodes, links), ["front-portal"],
+                                      alias_repos={"Epsilon": "front-portal"})
+        self.assertIn("front-portal/projects/admin/src/app/orders.ts", dict(s_front["archivos"]))
         cruces = {(fs, ft, rel): n for (fs, ft, rel), n in s_front["cruces"]}
-        self.assertIn(("front-adr/projects/admin/src/app/orders.ts",
+        self.assertIn(("front-portal/projects/admin/src/app/orders.ts",
                        "ms-order-service/internal/order/app/service.go", "calls"), cruces)
 
     def test_init_grafos_excluye_meta_repo_rider_con_slnx_sin_codigo_propio(self):
-        """Caso real Rider/DEREC: la raiz tiene DEREC.local.slnx y sub-repos api/sync/web,
+        """Caso real Rider/Alfa: la raiz tiene Alfa.local.slnx y sub-repos api/sync/web,
         sin codigo propio fuera de ellos."""
         (self.root / ".git").mkdir()
-        (self.root / "DEREC.local.slnx").write_text("<Solution/>\n", encoding="utf-8")
+        (self.root / "Alfa.local.slnx").write_text("<Solution/>\n", encoding="utf-8")
         for sub in ("api", "sync", "web"):
             self._clon(sub)
         p = comun.paths(self.root)
