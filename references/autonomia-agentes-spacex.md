@@ -71,7 +71,7 @@ Siguiendo el mismo patrón aislado de `revision.py --briefing` + `gate.py revisi
 
 1. **Definir el examen (`evals.py init <skill>`)**: crea `harness/evals/<skill>.json` (o `<skill-dir>/evals.json` con `--global`) con tareas realistas, rúbrica ponderada (`C-1`, `peso`, `obligatorio: true|false`), señales prohibidas, umbral (`0.85`), número de corridas paralelas por caso (`3`) y tope de rondas de mejora (`3`).
 2. **Lanzar N ejecutores en paralelo (`evals.py briefing <skill> --fase ejecutar`)**: el coordinador lanza `K` subagentes independientes por caso con la skill cargada y **sin revelar la rúbrica**:
-   - **AGY / Gemini:** `invoke_subagent(TypeName="self", Model="inherit")` o `swarm(action="add", n=K)` (en Gemini CLI: sesiones nuevas `gemini -m gemini-4-argon -p ...`).
+   - **AGY / Gemini:** `run_workflow` (fan-out paralelo + juez) o `invoke_subagent(TypeName="self", Model="inherit")` / `agy -p` (en Gemini CLI: sesiones nuevas `gemini -m gemini-4-neon -p ...`).
    - **Claude Code:** tool `Agent` en paralelo.
    - **Hermes:** `delegate_task` en paralelo.
    - **Grok:** `spawn_subagent` en paralelo.
@@ -112,7 +112,10 @@ Por muy bien escrita y evaluada que esté una skill, sigue siendo lenguaje natur
    - `no-debugger` (`debugger`, `pdb.set_trace()`, `breakpoint()`)
    - `no-jwt-alg-none` (`alg: "none"`)
    - `py-no-bare-except` (`except:` desnudo en Python)
-   - `go-no-sleep-en-tests` (`time.Sleep` en `*_test.go` en `golang-hexagonal`)
+   - `go-no-sleep-en-tests` (`time.Sleep` en `*_test.go` en `golang-hexagonal`, `fn-golang`, `golang-serverless-core`, `architecture-serverless`)
+   - `serverless-no-sql-drivers` (prohíbe drivers SQL/ORM en `fn-golang`, `golang-serverless-core` y `architecture-serverless`)
+   - `firestore-no-client-write-open` (prohíbe `allow write: if true` en `firestore.rules` para `golang-serverless-core` y `architecture-serverless`)
+   - `nestjs-layered-no-synchronize-true` (prohíbe `synchronize: true` en `nestjs-layered`)
    - `angular-no-ngif-ngfor-legacy` (aviso `*ngIf`/`*ngFor` en `angular-product`)
 2. **Política de comentarios de código (3 perfiles):**
    - **`anti-ruido` (por defecto, compatible con Ousterhout/McConnell):** bloquea comentarios de narración/diario generados por IA (`// Changed ...`, `// Updated ...`, `// Step 1:`, `// Aquí creamos...`, `// ... rest of code`) en código de producción, permitiendo comentarios legítimos de invariantes y contratos.

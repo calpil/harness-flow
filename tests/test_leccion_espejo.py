@@ -139,6 +139,45 @@ class EspejoTests(Base):
         self.assertEqual(len(fila), 1, lineas)
         self.assertIn("espejo", fila[0])
 
+    def test_gemini_mueve_a_hermes_y_deja_symlink_y_enlazado_bidireccional(self):
+        gemini_root = self.home / ".gemini" / "config" / "skills"
+        md_g = self.skill(gemini_root, "leccion-agy", "cuerpo agy")
+        os.environ["HARNESS_HOST"] = "gemini"
+
+        msg = leccion.espejar("leccion-agy")
+        destino = self.hermes / "software-development" / "leccion-agy"
+        self.assertIn("espejada", msg)
+        self.assertTrue((destino / "SKILL.md").is_file())
+        self.assertTrue((gemini_root / "leccion-agy").is_symlink())
+        self.assertEqual((gemini_root / "leccion-agy").resolve(), destino.resolve())
+        self.assertIn("cuerpo agy", md_g.read_text(encoding="utf-8"))
+
+        # Bidireccional: leccion que ya existe en Hermes se enlaza hacia Gemini
+        self.skill(self.hermes / "software-development", "desde-hermes", "cuerpo hermes")
+        msg2 = leccion.espejar("desde-hermes", origen_host="gemini")
+        self.assertIn("enlazada desde Hermes", msg2)
+        self.assertTrue((gemini_root / "desde-hermes").is_symlink())
+        self.assertEqual((gemini_root / "desde-hermes").resolve(),
+                         (self.hermes / "software-development" / "desde-hermes").resolve())
+
+        # En cierre automatico desde Gemini tambien espeja hacia Hermes
+        self.skill(gemini_root, "cierre-agy", "cuerpo cierre")
+        res_close = leccion.espejo_al_cerrar("cierre-agy")
+        self.assertIsNotNone(res_close)
+        self.assertIn("espejada", res_close)
+        self.assertTrue((gemini_root / "cierre-agy").is_symlink())
+
+        # `donde` en Gemini marca Hermes como espejo
+        os.chdir(self.home)
+        salida = io.StringIO()
+        with contextlib.redirect_stdout(salida):
+            leccion.cmd_donde(None)
+        lineas = salida.getvalue().splitlines()
+        self.assertEqual(Path(lineas[0]).resolve(), gemini_root.resolve())
+        fila = [x for x in lineas if Path(x.split("   #")[0]).resolve() == self.hermes.resolve()]
+        self.assertEqual(len(fila), 1, lineas)
+        self.assertIn("espejo", fila[0])
+
 
 class GateEspejaAlCerrar(unittest.TestCase):
     """Cableado real: gate.py close mueve la leccion de Claude a Hermes."""

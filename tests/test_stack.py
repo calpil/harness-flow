@@ -38,6 +38,9 @@ class TestStackManager(unittest.TestCase):
         stacks = stack.listar_stacks_disponibles()
         ids = [s["id"] for s in stacks]
         self.assertIn("golang-hexagonal", ids)
+        self.assertIn("fn-golang", ids)
+        self.assertIn("golang-serverless-core", ids)
+        self.assertIn("architecture-serverless", ids)
         self.assertIn("angular-product", ids)
         self.assertIn("dotnet-hexagonal", ids)
         self.assertIn("dotnet-layered", ids)
@@ -46,6 +49,8 @@ class TestStackManager(unittest.TestCase):
         self.assertIn("nextjs-product", ids)
         self.assertIn("springboot-hexagonal", ids)
         self.assertIn("nestjs-hexagonal", ids)
+        self.assertIn("nestjs-bff", ids)
+        self.assertIn("nestjs-layered", ids)
         self.assertIn("python-dataproduct", ids)
         self.assertIn("ios-swiftui-clean", ids)
         self.assertIn("android-compose-clean", ids)

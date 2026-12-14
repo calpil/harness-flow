@@ -663,6 +663,17 @@ def verificar_cumplimiento(repo: Path, stack_id: str | None = None,
         warnings.append(f"{nombre}: el codigo del repo no cabe en los globs de la plantilla "
                         f"({alcance['sin_cubrir']} archivos, p. ej. {alcance['ejemplo']}); "
                         f"alcance de este repo: + {', '.join(alcance['agregados'])}")
+    try:
+        import arquitectura_proyecto
+        reglas_ef = rules_del_proyecto(repo) if rules is None else rules
+        perfil_arq = arquitectura_proyecto.perfil_activo(reglas_ef)
+        if perfil_arq and arquitectura_proyecto.stack_incompatible_con_perfil(stack_id, perfil_arq):
+            warnings.append(
+                f"el stack `{stack_id}` esta fuera del perfil de arquitectura `{perfil_arq}` del proyecto "
+                "(si es intencional, cambia el perfil a `hibrida` con stack.py perfil --tipo hibrida --yes)"
+            )
+    except Exception:
+        pass
 
     # D. Multi-LLM Readiness y Paridad
     has_claude_rules = all((rules_claude / r).exists() for r in expected_rules) if expected_rules else True
@@ -1281,7 +1292,7 @@ def _generar_gemini_md(stack_id: str, manifest: dict[str, Any]) -> str:
         "## Convenciones Específicas para Gemini (AGY y Gemini CLI)",
         "",
         "- **Rules y Skills del stack:** AGY carga `.agents/rules/` (`trigger: always_on`) y `.agents/skills/`; Gemini CLI carga `.gemini/rules/` y `.gemini/skills/`. En proyectos multi-repo con repos hermanos, `contexto.py brief`, `revision.py --briefing` y `producto.py borrador --doc sdd` publican además las reglas y skills de los otros stacks en la sesión (`<stack>--<nombre>`, excluidas de git).",
-        "- **Política de modelos Gemini 4 por rol:** Producto (PRD/SDD) y Leader (Spec) → `Gemini 4 Carbon (High)` (`gemini-4-carbon`); Implementer y Revisor aislado → `Gemini 4 Argon (High)` (`gemini-4-argon`); Cierre y Estado/rutinas → `Gemini 4 Hydrogen` (`gemini-4-hydrogen`).",
+        "- **Política de modelos Gemini 4 por rol:** Producto (PRD/SDD) y Leader (Spec) → `Gemini 4 Carbon (High)` (`gemini-4-carbon-high`); Implementer → `Gemini 4 Neon (High)` (`gemini-4-neon-high`); Revisor aislado → `Gemini 4 Neon (XHigh ronda 1 / High seguimiento)` (`gemini-4-neon-xhigh` / `gemini-4-neon-high`); Cierre → `Gemini 4 Hydrogen (Medium)` (`gemini-4-hydrogen-medium`); Estado/rutinas → `Gemini 4 Hydrogen (Low)` (`gemini-4-hydrogen-low`).",
         ("- **Context7 MCP:** "
          + (f"library `{c7_id}` " if c7_id else "resuelve el id con `resolve-library-id` ")
          + "— en AGY es lazy-loaded (`call_mcp_tool` con `ServerName=\"context7\"`); en Gemini CLI se configura en `~/.gemini/settings.json` (`httpUrl`)."),
@@ -1385,30 +1396,66 @@ def auditar_seguridad_y_versiones(
             findings.append(f"Escáner de dependencias no disponible ({faltan}): la auditoría no se pudo medir")
         else:
             audit_cmd = elegido
-            code, out = _run_cmd(elegido.split(), cwd=repo)
-            audit_output = out
-            # Hay escáneres que listan vulnerabilidades y salen con 0 (`dotnet list package
-            # --vulnerable`): el manifest declara entonces el texto que delata el hallazgo.
             patron = sec_cfg.get("findings_pattern")
-            delatado = bool(patron and re.search(patron, out or "", re.IGNORECASE))
-            if code == 0 and not delatado:
-                estado = AUDITORIA_LIMPIA
+            mod_globs = sec_cfg.get("module_globs") or []
+            if mod_globs and not (repo / "go.mod").exists():
+                mod_dirs = sorted({p.parent for g in mod_globs for p in repo.glob(g) if p.is_file()})
+                if not mod_dirs:
+                    findings.append(
+                        f"El stack {stack_id} no encontró módulos para auditar ({', '.join(mod_globs)}): "
+                        "la auditoría no se pudo medir"
+                    )
+                else:
+                    salidas = []
+                    fallidos = []
+                    for mdir in mod_dirs:
+                        code_m, out_m = _run_cmd(elegido.split(), cwd=mdir)
+                        rel_m = mdir.relative_to(repo).as_posix()
+                        salidas.append(f"=== {rel_m} (exit {code_m}) ===\n{out_m}")
+                        delatado_m = bool(patron and re.search(patron, out_m or "", re.IGNORECASE))
+                        if code_m != 0 or delatado_m:
+                            fallidos.append(f"{rel_m} (exit {code_m})")
+                    audit_output = "\n".join(salidas)
+                    if not fallidos:
+                        estado = AUDITORIA_LIMPIA
+                    else:
+                        estado = AUDITORIA_CON_HALLAZGOS
+                        findings.append(
+                            f"El escáner de dependencias reportó hallazgos en {', '.join(fallidos)} ({elegido}): "
+                            "revisa su salida; vulnerabilidades altas o críticas bloquean"
+                        )
             else:
-                estado = AUDITORIA_CON_HALLAZGOS
-                motivo = f"salió con código {code}" if code != 0 else "reportó paquetes vulnerables"
-                findings.append(f"El escáner de dependencias {motivo} ({elegido}): "
-                                "revisa su salida; vulnerabilidades altas o críticas bloquean")
+                code, out = _run_cmd(elegido.split(), cwd=repo)
+                audit_output = out
+                # Hay escáneres que listan vulnerabilidades y salen con 0 (`dotnet list package
+                # --vulnerable`): el manifest declara entonces el texto que delata el hallazgo.
+                delatado = bool(patron and re.search(patron, out or "", re.IGNORECASE))
+                if code == 0 and not delatado:
+                    estado = AUDITORIA_LIMPIA
+                else:
+                    estado = AUDITORIA_CON_HALLAZGOS
+                    motivo = f"salió con código {code}" if code != 0 else "reportó paquetes vulnerables"
+                    findings.append(f"El escáner de dependencias {motivo} ({elegido}): "
+                                    "revisa su salida; vulnerabilidades altas o críticas bloquean")
 
     # 2. Comprobar versión mínima declarada (comparación semántica por tuplas, nunca lexicográfica)
     import seguridad
     if min_version:
-        if stack_id == "golang-hexagonal" and (repo / "go.mod").exists():
-            mod_text = (repo / "go.mod").read_text(encoding="utf-8", errors="ignore")
-            m = re.search(r"^go\s+([0-9.]+)", mod_text, re.MULTILINE)
-            if m:
-                detected_ver = m.group(1)
-                if seguridad.version_menor(detected_ver, min_version):
-                    warnings.append(f"Versión de Go en go.mod ({detected_ver}) es inferior a la mínima recomendada ({min_version})")
+        if manifest.get("language") == "golang":
+            mod_globs = sec_cfg.get("module_globs") or []
+            go_mods = [repo / "go.mod"] if (repo / "go.mod").exists() else sorted(
+                p for g in mod_globs for p in repo.glob(g) if p.is_file()
+            )
+            for gomod in go_mods:
+                mod_text = gomod.read_text(encoding="utf-8", errors="ignore")
+                m = re.search(r"^go\s+([0-9.]+)", mod_text, re.MULTILINE)
+                if m:
+                    detected_ver = m.group(1)
+                    if seguridad.version_menor(detected_ver, min_version):
+                        rel_mod = gomod.relative_to(repo).as_posix()
+                        warnings.append(
+                            f"Versión de Go en {rel_mod} ({detected_ver}) es inferior a la mínima recomendada ({min_version})"
+                        )
         elif manifest.get("framework") == "dotnet":
             # El TargetFramework vive en cada .csproj o, centralizado, en Directory.Build.props.
             for csproj in [*repo.glob("**/*.csproj"), *repo.glob("**/Directory.Build.props")]:
@@ -1447,13 +1494,15 @@ def auditar_seguridad_y_versiones(
                     det_ver = m.group(1)
                     if seguridad.version_menor(det_ver, min_version):
                         warnings.append(f"Versión de Kotlin en libs.versions.toml ({det_ver}) es inferior a la mínima recomendada ({min_version})")
-        elif stack_id in ("angular-product", "nestjs-hexagonal", "nextjs-product"):
+        elif stack_id in ("angular-product", "nextjs-product") or manifest.get("framework") == "nestjs":
             pkg_json = repo / "package.json"
             if pkg_json.exists():
-                dep_key = {"angular-product": "@angular/core", "nestjs-hexagonal": "@nestjs/core",
-                           "nextjs-product": "next"}[stack_id]
-                etiqueta = {"angular-product": "Angular", "nestjs-hexagonal": "NestJS",
-                            "nextjs-product": "Next.js"}[stack_id]
+                dep_key = "@nestjs/core" if manifest.get("framework") == "nestjs" else {
+                    "angular-product": "@angular/core", "nextjs-product": "next",
+                }[stack_id]
+                etiqueta = "NestJS" if manifest.get("framework") == "nestjs" else {
+                    "angular-product": "Angular", "nextjs-product": "Next.js",
+                }[stack_id]
                 try:
                     pkg_data = json.loads(pkg_json.read_text(encoding="utf-8", errors="ignore"))
                     all_deps = {**pkg_data.get("dependencies", {}), **pkg_data.get("devDependencies", {})}
@@ -1916,6 +1965,154 @@ def generar_plan_refactor(repo: Path, stack_id: str | None = None) -> dict[str, 
                     "description": f"Presentation debe consumir casos de uso y modelos de Domain, sin acceder a DTOs ni DAOs directamente: {err}"
                 })
 
+    elif stack_id == "fn-golang":
+        if not (repo / "function.go").exists():
+            steps.append({
+                "step": 1,
+                "title": "Crear Composition Root Gen 2 (function.go)",
+                "action": "scaffold",
+                "target": "function.go",
+                "description": "Registrar functions.HTTP o functions.CloudEvent e inicializar adaptadores en sync.Once dentro de function.go."
+            })
+        if not (repo / "internal" / "domain").exists() or not (repo / "internal" / "application").exists():
+            steps.append({
+                "step": len(steps) + 1,
+                "title": "Separar capas Hexagonal Ligero (internal/domain, application, adapter)",
+                "action": "reorganize",
+                "target": "internal/(domain|application|adapter)",
+                "description": "Aislar entidades en internal/domain (Go puro + contracts), puertos/servicios en internal/application y transporte/Firestore en internal/adapter."
+            })
+        for err in diag.get("architecture_errors", []):
+            if "driver SQL/ORM" in err:
+                steps.append({
+                    "step": len(steps) + 1,
+                    "title": "Retirar drivers SQL/ORM y usar Firestore + paridad inmemory",
+                    "action": "remove_sql",
+                    "target": err.split(":")[0],
+                    "description": f"La arquitectura serverless es 100% Firestore Native: {err}"
+                })
+            elif "import prohibido" in err or "dependencia transitiva prohibida" in err or "platform/adapters del core" in err:
+                steps.append({
+                    "step": len(steps) + 1,
+                    "title": "Desacoplar dependencias impuras en domain/application",
+                    "action": "refactor_domain",
+                    "target": err.split(":")[0],
+                    "description": f"Extraer transporte HTTP/CloudEvent y SDKs GCP a internal/adapter: {err}"
+                })
+            elif "no puede importar adapter" in err or "depende transitivamente de adapter" in err:
+                steps.append({
+                    "step": len(steps) + 1,
+                    "title": "Invertir dependencia mediante puertos en internal/application/ports.go",
+                    "action": "invert_dependency",
+                    "target": err.split(":")[0],
+                    "description": f"Inyectar adaptadores desde function.go contra interfaces de application: {err}"
+                })
+            elif "time.Sleep" in err or "time.After" in err:
+                steps.append({
+                    "step": len(steps) + 1,
+                    "title": "Eliminar esperas fijas en tests Go",
+                    "action": "fix_test_determinism",
+                    "target": err.split(":")[0],
+                    "description": "Reemplazar time.Sleep/<-time.After por reloj inyectable o sincronización determinista."
+                })
+
+    elif stack_id == "golang-serverless-core":
+        if not (repo / "contracts").exists():
+            steps.append({
+                "step": 1,
+                "title": "Crear capa contracts/ en Go puro",
+                "action": "scaffold",
+                "target": "contracts/",
+                "description": "Alojar sobres de eventos versionados, modelos de observabilidad y reglas RBAC sin SDKs GCP ni HTTP."
+            })
+        for err in diag.get("architecture_errors", []):
+            if "núcleo compartido" in err or "no monolítico" in err:
+                steps.append({
+                    "step": len(steps) + 1,
+                    "title": "Extraer lógica de función fuera del núcleo compartido",
+                    "action": "split_monolith",
+                    "target": err.split(":")[0],
+                    "description": f"Mover lógica de negocio y function.go a una Cloud Run Function dedicada (fn-*): {err}"
+                })
+            elif "escritura cliente abierta" in err:
+                steps.append({
+                    "step": len(steps) + 1,
+                    "title": "Endurecer firestore.rules a modo server-authoritative",
+                    "action": "harden_firestore_rules",
+                    "target": "firestore.rules",
+                    "description": "Bloquear escrituras directas de cliente (allow write: if false) con el especialista firestore-rules-author."
+                })
+            elif "contracts" in err or "driver SQL/ORM" in err:
+                steps.append({
+                    "step": len(steps) + 1,
+                    "title": "Restaurar pureza de contracts/ y política cero SQL",
+                    "action": "refactor_contracts",
+                    "target": err.split(":")[0],
+                    "description": err
+                })
+
+    elif stack_id == "architecture-serverless":
+        if not list((repo / "services").glob("pkg-*-core")) if (repo / "services").is_dir() else True:
+            steps.append({
+                "step": 1,
+                "title": "Crear núcleo compartido services/pkg-<producto>-core",
+                "action": "scaffold",
+                "target": "services/pkg-<producto>-core",
+                "description": "Centralizar contracts/, platform/, adapters/ reutilizables y firestore.rules."
+            })
+        if not (repo / "infra" / "stacks" / "workload").exists():
+            steps.append({
+                "step": len(steps) + 1,
+                "title": "Crear stacks Terraform (infra/stacks/workload y shared-edge)",
+                "action": "scaffold",
+                "target": "infra/stacks/",
+                "description": "Declarar Cloud Run Functions, IAM mínimo privilegio, observabilidad y tests .tftest.hcl."
+            })
+        for err in diag.get("architecture_errors", []):
+            steps.append({
+                "step": len(steps) + 1,
+                "title": "Corregir frontera en workspace serverless",
+                "action": "fix_violation",
+                "target": err.split(":")[0],
+                "description": err
+            })
+
+    elif stack_id == "nestjs-bff":
+        if not ((repo / "src" / "main.ts").exists() or (repo / "src" / "app.module.ts").exists()):
+            steps.append({
+                "step": 1,
+                "title": "Crear Composition Root NestJS BFF (src/main.ts y src/app.module.ts)",
+                "action": "scaffold",
+                "target": "src/main.ts",
+                "description": "Centralizar bootstrap HTTP, CORS allowlist, Problem Details y cableado de módulos."
+            })
+        for err in diag.get("architecture_errors", []):
+            steps.append({
+                "step": len(steps) + 1,
+                "title": "Restaurar frontera hexagonal del BFF",
+                "action": "fix_violation",
+                "target": err.split(":")[0],
+                "description": err
+            })
+
+    elif stack_id == "nestjs-layered":
+        if not ((repo / "src" / "main.ts").exists() or (repo / "src" / "app.module.ts").exists()):
+            steps.append({
+                "step": 1,
+                "title": "Crear Composition Root NestJS Layered (src/main.ts y src/app.module.ts)",
+                "action": "scaffold",
+                "target": "src/main.ts",
+                "description": "Centralizar ValidationPipe global, filtro RFC 7807 y configuración TypeORM con synchronize: false."
+            })
+        for err in diag.get("architecture_errors", []):
+            steps.append({
+                "step": len(steps) + 1,
+                "title": "Corregir límite de capas o política TypeORM",
+                "action": "fix_violation",
+                "target": err.split(":")[0],
+                "description": err
+            })
+
     if not steps:
         # Un stack sin plan propio (o un incumplimiento que su plan no cubre) devolvia
         # "hace falta refactorizar" con cero pasos. El plan generico sale de lo que el
@@ -2210,6 +2407,127 @@ class CalpilApplication {
 """, encoding="utf-8")
             creados.append(str(app_kt.relative_to(repo)))
 
+    elif stack_id == "fn-golang":
+        carpetas = [
+            repo / "cmd" / "local",
+            repo / "internal" / "domain",
+            repo / "internal" / "application",
+            repo / "internal" / "adapter" / "in" / "http",
+            repo / "internal" / "adapter" / "out" / "persistence",
+        ]
+        for c in carpetas:
+            if not c.exists():
+                c.mkdir(parents=True, exist_ok=True)
+                creados.append(str(c.relative_to(repo)))
+
+        fn_go = repo / "function.go"
+        if not fn_go.exists():
+            fn_go.write_text("""package function
+
+import (
+\t"net/http"
+\t"sync"
+
+\t"github.com/GoogleCloudPlatform/functions-framework-go/functions"
+)
+
+var (
+\tinitOnce sync.Once
+\thandler  http.Handler
+)
+
+func init() {
+\tfunctions.HTTP("ServiceAPI", ServiceAPI)
+}
+
+func ServiceAPI(w http.ResponseWriter, r *http.Request) {
+\tinitOnce.Do(func() {
+\t\tmux := http.NewServeMux()
+\t\tmux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
+\t\t\tw.Header().Set("Content-Type", "application/json")
+\t\t\tw.WriteHeader(http.StatusOK)
+\t\t\t_, _ = w.Write([]byte(`{"status":"ok"}`))
+\t\t})
+\t\thandler = mux
+\t})
+\thandler.ServeHTTP(w, r)
+}
+""", encoding="utf-8")
+            creados.append(str(fn_go.relative_to(repo)))
+
+    elif stack_id == "golang-serverless-core":
+        carpetas = [
+            repo / "contracts",
+            repo / "platform",
+            repo / "adapters" / "firestore",
+            repo / "adapters" / "inmemory",
+            repo / "adapters" / "pubsub",
+            repo / "adapters" / "cloudtasks",
+            repo / "adapters" / "logging",
+        ]
+        for c in carpetas:
+            if not c.exists():
+                c.mkdir(parents=True, exist_ok=True)
+                creados.append(str(c.relative_to(repo)))
+
+        fs_rules = repo / "firestore.rules"
+        if not fs_rules.exists():
+            fs_rules.write_text("""rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
+""", encoding="utf-8")
+            creados.append(str(fs_rules.relative_to(repo)))
+
+    elif stack_id == "architecture-serverless":
+        carpetas = [
+            repo / "services" / "pkg-app-core" / "contracts",
+            repo / "services" / "pkg-app-core" / "platform",
+            repo / "services" / "pkg-app-core" / "adapters" / "inmemory",
+            repo / "infra" / "modules" / "cloud-run-function",
+            repo / "infra" / "modules" / "observability",
+            repo / "infra" / "stacks" / "workload" / "tests",
+            repo / "infra" / "stacks" / "shared-edge" / "tests",
+            repo / "frontend" / "scripts",
+            repo / "frontend" / "src",
+        ]
+        for c in carpetas:
+            if not c.exists():
+                c.mkdir(parents=True, exist_ok=True)
+                creados.append(str(c.relative_to(repo)))
+
+    elif stack_id == "nestjs-bff":
+        carpetas = [
+            repo / "src" / "bff-proxy" / "domain",
+            repo / "src" / "bff-proxy" / "application" / "ports" / "in",
+            repo / "src" / "bff-proxy" / "application" / "ports" / "out",
+            repo / "src" / "bff-proxy" / "application" / "services",
+            repo / "src" / "bff-proxy" / "adapter" / "in" / "http",
+            repo / "src" / "bff-proxy" / "adapter" / "out" / "http",
+            repo / "src" / "bff-proxy" / "adapter" / "out" / "service-registry",
+            repo / "src" / "bootstrap",
+            repo / "src" / "platform",
+            repo / "test",
+        ]
+        for c in carpetas:
+            if not c.exists():
+                c.mkdir(parents=True, exist_ok=True)
+                creados.append(str(c.relative_to(repo)))
+
+    elif stack_id == "nestjs-layered":
+        carpetas = [
+            repo / "src" / "platform" / "database" / "migrations",
+            repo / "test",
+        ]
+        for c in carpetas:
+            if not c.exists():
+                c.mkdir(parents=True, exist_ok=True)
+                creados.append(str(c.relative_to(repo)))
+
     return creados
 
 
@@ -2250,6 +2568,18 @@ def auto_normalizar_y_asegurar_cumplimiento(
 
     # Las reglas del proyecto valen para todos sus repos, tambien los que viven fuera de la raiz.
     rules_proj = (data.get("rules") or {}) if isinstance(data, dict) else None
+    try:
+        import arquitectura_proyecto
+        perfil_arq = arquitectura_proyecto.perfil_activo(rules_proj)
+        if perfil_arq:
+            proyecto_nom = str(data.get("project") or repo_root.name) if isinstance(data, dict) else repo_root.name
+            reglas_perf = arquitectura_proyecto.sincronizar_regla_multi_llm(repo_root, perfil_arq, proyecto_nom)
+            if reglas_perf:
+                resultado["nivel_1_acciones"].append(
+                    f"Regla de arquitectura `{perfil_arq}` sincronizada en {repo_root.name}: {', '.join(reglas_perf)}."
+                )
+    except Exception:
+        pass
 
     violadores: list[dict[str, Any]] = []
     pendientes_por_repo: list[tuple[Path, int]] = []
@@ -2583,7 +2913,103 @@ def main() -> None:
                       help="imprime un anexo de la skill en vez del SKILL.md, con la ruta que usa su enlace "
                            "(references/PLAYBOOK.md)")
 
+    # perfil (microservices | serverless | hibrida)
+    p_perf = sub.add_parser("perfil",
+                            help="Consulta o fija el perfil arquitectonico del proyecto (microservices | serverless | hibrida)")
+    p_perf.add_argument("--tipo", choices=("microservices", "serverless", "hibrida"), default=None,
+                        help="perfil a fijar (exige --yes tras confirmar con el usuario)")
+    p_perf.add_argument("--yes", action="store_true", help="confirma la decision explicita del usuario")
+    p_perf.add_argument("--por", default="", help="persona usuaria que aprueba el perfil")
+    p_perf.add_argument("--dry-run", action="store_true", help="simula sin escribir cambios")
+    p_perf.add_argument("--json", action="store_true", help="salida en formato JSON")
+
+    # crear-servicio
+    p_cs = sub.add_parser("crear-servicio",
+                          help="Crea un servicio/repo nuevo alineado al perfil arquitectonico del proyecto")
+    p_cs.add_argument("--nombre", required=True, help="nombre del directorio/servicio nuevo (ej. fn-facturacion)")
+    p_cs.add_argument("--lenguaje", default=None,
+                      help="lenguaje/rol para resolver el stack segun el perfil (go, fn, go-core, infra, ts, bff, dotnet, java, rust, python, angular, nextjs, ios, android)")
+    p_cs.add_argument("--stack", default=None, help="stack explicito (si se omite, se deduce del perfil y --lenguaje)")
+    p_cs.add_argument("--destino", default=None, help="carpeta padre donde crear el servicio (por defecto la raiz)")
+    p_cs.add_argument("--registrar-grafo", action="store_true", help="agrega el nuevo servicio a harness/grafos.json")
+    p_cs.add_argument("--forzar-perfil", action="store_true",
+                      help="permite crear un stack fuera del perfil activo (exige --yes)")
+    p_cs.add_argument("--yes", action="store_true", help="confirma excepcion al perfil")
+    p_cs.add_argument("--dry-run", action="store_true", help="simula sin crear archivos")
+    p_cs.add_argument("--json", action="store_true", help="salida en formato JSON")
+
     args = ap.parse_args()
+
+    if args.cmd == "perfil":
+        import arquitectura_proyecto
+        from comun import load_backlog, paths as get_paths
+        p_proj = get_paths()
+        data_proj = load_backlog(p_proj)
+        if not args.tipo:
+            actual = arquitectura_proyecto.perfil_activo(data_proj.get("rules"))
+            sug, encontrados = arquitectura_proyecto.sugerir_perfil(p_proj["root"])
+            incompat = arquitectura_proyecto.validar_stacks_contra_perfil(p_proj["root"], actual)
+            res = {
+                "perfil": actual,
+                "sugerido": sug,
+                "stacks_detectados": encontrados,
+                "incompatibles": incompat,
+            }
+            if args.json:
+                print(json.dumps(res, ensure_ascii=False, indent=2))
+            else:
+                for ln in arquitectura_proyecto.lineas_estado(p_proj["root"], data_proj):
+                    print(ln)
+            sys.exit(0)
+        try:
+            res = arquitectura_proyecto.fijar_perfil(
+                p_proj, data_proj, args.tipo, por=args.por, yes=args.yes, dry_run=args.dry_run
+            )
+        except (ValueError, PermissionError) as exc:
+            sys.exit(f"[!!] {exc}")
+        if args.json:
+            print(json.dumps(res, ensure_ascii=False, indent=2))
+        else:
+            print(f"[ok] perfil arquitectonico del proyecto fijado: {res['perfil']}")
+            if res["reglas_escritas"]:
+                print("     reglas multi-LLM sincronizadas: " + ", ".join(res["reglas_escritas"]))
+            for h in res["incompatibles"]:
+                print(f"  [!] {h['motivo']}")
+        sys.exit(0)
+
+    if args.cmd == "crear-servicio":
+        import arquitectura_proyecto
+        from comun import load_backlog, paths as get_paths
+        p_proj = get_paths()
+        data_proj = load_backlog(p_proj)
+        try:
+            res = arquitectura_proyecto.crear_servicio(
+                p_proj, data_proj, args.nombre,
+                stack_id=args.stack,
+                lenguaje=args.lenguaje,
+                destino_base=Path(args.destino) if args.destino else None,
+                forzar_perfil=args.forzar_perfil,
+                yes=args.yes,
+                registrar_grafo=args.registrar_grafo,
+                dry_run=args.dry_run,
+            )
+        except (ValueError, PermissionError, FileExistsError) as exc:
+            sys.exit(f"[!!] {exc}")
+        if args.json:
+            print(json.dumps(res, ensure_ascii=False, indent=2))
+        else:
+            modo = " (dry-run)" if res["dry_run"] else ""
+            print(f"[ok] servicio '{res['nombre']}' listo{modo}: {res['destino']}")
+            print(f"     stack:  {res['stack']} (perfil: {res['perfil'] or 'sin definir'})")
+            print(f"     origen: {res['origen']}"
+                  + (f" ({res['archivos_copiados']} archivos)" if res["origen"] == "plantilla_local" else ""))
+            if res["acciones_normalizacion"]:
+                print(f"     normalizacion multi-LLM: {len(res['acciones_normalizacion'])} elementos instalados")
+            if res["reglas_perfil"]:
+                print(f"     regla de perfil: {', '.join(res['reglas_perfil'])}")
+            if res["grafo_registrado"]:
+                print("     registrado en harness/grafos.json")
+        sys.exit(0)
 
     if args.cmd == "skill":
         ruta, origen = ruta_skill(args.nombre, args.stack, Path(args.repo) if args.repo else None)

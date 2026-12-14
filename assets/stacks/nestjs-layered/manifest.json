@@ -1,0 +1,159 @@
+{
+  "id": "nestjs-layered",
+  "name": "CALPIL NestJS Layered API Stack",
+  "version": "1.0.0",
+  "language": "typescript",
+  "framework": "nestjs",
+  "architecture": "layered",
+  "description": "Stack backend NestJS 11 / TypeScript con arquitectura en capas por módulo de negocio (controller -> service -> repository TypeORM) sobre PostgreSQL, migraciones explícitas con synchronize desactivado y Problem Details RFC 7807.",
+  "detection": {
+    "files_any": [
+      "nest-cli.json"
+    ],
+    "requires_any": [
+      "src/*/*.controller.ts",
+      "src/*/*.service.ts",
+      "src/*/*.entity.ts"
+    ],
+    "package_deps": [
+      "@nestjs/core",
+      "@nestjs/common",
+      "@nestjs/typeorm",
+      "typeorm"
+    ],
+    "content_matches": {
+      "package.json": [
+        "@nestjs/core",
+        "typeorm"
+      ]
+    },
+    "strong_indicators": [
+      "src/*/*.controller.ts",
+      "src/*/*.service.ts",
+      "src/*/*.entity.ts",
+      "src/platform/database/data-source.ts",
+      "src/platform/database/migrations"
+    ],
+    "anti_indicators": [
+      "angular.json",
+      "next.config.js",
+      "next.config.mjs",
+      "src/*/domain",
+      "src/*/application",
+      "src/*/adapter",
+      "src/domain",
+      "src/application",
+      "src/adapter",
+      "src/bff-proxy",
+      "prisma/schema.prisma"
+    ],
+    "supersedes": [
+      "nestjs-hexagonal"
+    ]
+  },
+  "normative": {
+    "rules": [
+      "architecture.md",
+      "dependencies.md",
+      "security.md",
+      "testing.md"
+    ],
+    "skills": [
+      "add-api-endpoint",
+      "add-auth-authorization",
+      "add-feature",
+      "add-persistence",
+      "architecture-review",
+      "debug-targeted",
+      "delivery-change",
+      "dependency-review",
+      "observability-change",
+      "prepare-release",
+      "security-review",
+      "swagger-contract",
+      "write-tests"
+    ],
+    "architecture_constraints": {
+      "layer_direction": {
+        "flow": "Controller -> Service -> Repository (TypeORM)",
+        "controller_forbidden": [
+          "typeorm",
+          "@nestjs/typeorm",
+          "*.entity",
+          "*.repository",
+          "@InjectRepository"
+        ],
+        "entity_forbidden": [
+          "*.controller",
+          "*.service"
+        ],
+        "rationale": "Los controllers solo invocan services y DTOs; los services encapsulan negocio y acceso a repositorios TypeORM; las entidades no conocen capas superiores."
+      },
+      "feature_folders": {
+        "path_pattern": "src/<feature>/*",
+        "forbidden_folders": [
+          "src/controllers",
+          "src/services",
+          "src/repositories",
+          "src/entities"
+        ],
+        "rationale": "Organización por módulo de negocio (feature) y plataforma transversal en src/platform/; prohibido agrupar por capa técnica en la raíz de src/."
+      },
+      "migrations_policy": {
+        "synchronize_allowed": false,
+        "migrations_dir": "src/platform/database/migrations/",
+        "rationale": "Las migraciones de TypeORM son el único dueño del esquema; synchronize debe permanecer siempre en false."
+      },
+      "composition_root": "src/main.ts y src/app.module.ts registran configuración global y módulos de feature.",
+      "security_headers_and_errors": {
+        "problem_details_rfc": "RFC 7807 (application/problem+json)",
+        "security_headers": [
+          "X-Content-Type-Options",
+          "X-Frame-Options",
+          "Referrer-Policy",
+          "Content-Security-Policy"
+        ],
+        "correlation_id": "x-correlation-id"
+      }
+    }
+  },
+  "documentation": {
+    "official_docs": "https://docs.nestjs.com/",
+    "security_advisories": "https://github.com/nestjs/nest/security/advisories",
+    "context7": {
+      "library_id": "/nestjs/docs.nestjs.com",
+      "ecosystem": "npm",
+      "suggested_queries": [
+        "NestJS TypeORM Repository dependency injection transactions",
+        "NestJS ValidationPipe class-validator DTO whitelist",
+        "TypeORM migrations PostgreSQL DataSource synchronize false"
+      ]
+    }
+  },
+  "security_audit": {
+    "command": "npm audit --audit-level=high",
+    "minimum_version": "11.0.0"
+  },
+  "runners": {
+    "test_command": "npm test",
+    "skills_validator": "node scripts/validate-agent-skills.mjs"
+  },
+  "layout": {
+    "codigo": [
+      "src/**/*.ts"
+    ],
+    "excluir": [
+      "**/*.spec.ts",
+      "**/*.e2e-spec.ts",
+      "**/*.d.ts",
+      "**/node_modules/**"
+    ],
+    "normalizado": [
+      "src/*/*.ts",
+      "src/platform/**",
+      "src/bootstrap/**",
+      "src/app.module.ts",
+      "src/main.ts"
+    ]
+  }
+}

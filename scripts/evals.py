@@ -748,11 +748,11 @@ def cmd_briefing(args) -> None:
     if args.fase == "ejecutar":
         print("INSTRUCCIONES PARA EL COORDINADOR (host-neutral):")
         print(f"- Lanza {corridas} subagentes independientes EN PARALELO por cada caso usando la herramienta de tu host:")
-        print("    * AGY:         invoke_subagent(TypeName='self', Model='inherit') o swarm(action='add', n=K)")
+        print("    * AGY:         run_workflow (fan-out paralelo + juez) o invoke_subagent(TypeName='self', Model='inherit') / agy -p")
         print("    * Claude Code: tool Agent (en paralelo)")
         print("    * Hermes:      delegate_task (en paralelo)")
         print("    * Grok:        spawn_subagent (en paralelo)")
-        print("    * Codex / CLI: codex exec / gemini -p en sesiones limpias")
+        print("    * Codex / CLI: codex exec / agy -p / gemini -p en sesiones limpias")
         print("- Entrega a cada subagente SOLO el texto de la skill y la tarea del caso.")
         print("- PROHIBIDO mostrar la rubrica del juez ni las senales prohibidas a los ejecutores.")
         print("- Guarda cada salida en un archivo (ej. /tmp/eval-<skill>-r<ronda>-<caso>-c<n>.md).")

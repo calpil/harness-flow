@@ -1,0 +1,153 @@
+{
+  "id": "golang-serverless-core",
+  "name": "CALPIL Go Serverless Shared Core Stack",
+  "version": "1.0.0",
+  "language": "golang",
+  "framework": "gcp-serverless-core",
+  "architecture": "shared-core",
+  "description": "Stack Go 1.27 para el núcleo compartido transversal no monolítico (pkg-*-core) en arquitectura 100% Serverless GCP: contracts puros, platform Zero-Trust/observabilidad, adapters reutilizables con paridad inmemory y contrato server-authoritative firestore.rules.",
+  "detection": {
+    "files_any": [
+      "go.mod"
+    ],
+    "files_all": [
+      "contracts",
+      "platform"
+    ],
+    "extensions": [
+      ".go"
+    ],
+    "requires_any": [
+      "adapters",
+      "firestore.rules",
+      "firestore.indexes.json"
+    ],
+    "content_matches": {
+      "go.mod": [
+        "cloud.google.com/go/firestore",
+        "firebase.google.com/go",
+        "cloud.google.com/go/pubsub",
+        "cloudevents/sdk-go"
+      ]
+    },
+    "strong_indicators": [
+      "contracts",
+      "platform",
+      "adapters",
+      "firestore.rules",
+      "firestore.indexes.json"
+    ],
+    "anti_indicators": [
+      "function.go",
+      "cmd/server/main.go",
+      "services/pkg-*-core"
+    ],
+    "supersedes": [
+      "golang-hexagonal"
+    ]
+  },
+  "normative": {
+    "rules": [
+      "architecture.md",
+      "dependencies.md",
+      "security.md",
+      "testing.md"
+    ],
+    "skills": [
+      "add-adapter",
+      "add-contract",
+      "add-platform-middleware",
+      "architecture-review",
+      "dependency-review",
+      "prepare-release",
+      "security-review",
+      "write-tests"
+    ],
+    "architecture_constraints": {
+      "contracts_purity": {
+        "path_pattern": "contracts/**",
+        "forbidden_imports": [
+          "net/http",
+          "github.com/go-chi/chi",
+          "cloud.google.com/go",
+          "firebase.google.com/go",
+          "github.com/GoogleCloudPlatform/functions-framework-go",
+          "github.com/cloudevents/sdk-go",
+          "google.golang.org/api",
+          "google.golang.org/grpc",
+          "database/sql",
+          "github.com/jackc/pgx"
+        ],
+        "rationale": "contracts/ debe ser Go puro sin transporte, SDKs GCP/Firebase ni acoplamiento a platform/ o adapters/."
+      },
+      "non_monolithic_core": {
+        "forbidden_folders": [
+          "internal/domain",
+          "internal/application"
+        ],
+        "rationale": "El núcleo compartido aloja únicamente contratos, plataforma transversal y adaptadores reutilizables; nunca casos de uso ni lógica de negocio de una función."
+      },
+      "firestore_server_authoritative": {
+        "rules_file": "firestore.rules",
+        "rationale": "Toda escritura directa desde clientes se deniega (allow write: if false); solo las funciones server-side escriben mediante Admin SDK."
+      },
+      "security_headers_and_errors": {
+        "problem_details_rfc": "RFC 7807 (application/problem+json)",
+        "security_headers": [
+          "X-Content-Type-Options",
+          "X-Frame-Options",
+          "Referrer-Policy",
+          "Content-Security-Policy"
+        ],
+        "correlation_id": "X-Correlation-ID"
+      },
+      "testing_standards": {
+        "forbidden_calls": [
+          "time.Sleep"
+        ],
+        "required_flags": [
+          "-race"
+        ],
+        "inmemory_repository_pattern": true
+      }
+    }
+  },
+  "runners": {
+    "test_command": "go test -race -count=1 -json ./...",
+    "race_command": "go test -race -count=1 ./...",
+    "skills_validator": "node scripts/validate-agent-skills.mjs"
+  },
+  "layout": {
+    "codigo": [
+      "**/*.go"
+    ],
+    "excluir": [
+      "**/*_test.go",
+      "vendor/**",
+      "**/testdata/**",
+      "**/node_modules/**"
+    ],
+    "normalizado": [
+      "contracts/**",
+      "platform/**",
+      "adapters/**"
+    ]
+  },
+  "documentation": {
+    "official_docs": "https://pkg.go.dev/cloud.google.com/go",
+    "security_advisories": "https://pkg.go.dev/vuln/",
+    "context7": {
+      "library_id": "/golang/go",
+      "ecosystem": "go",
+      "suggested_queries": [
+        "Go net/http middleware context cancellation and W3C traceparent",
+        "Cloud Firestore Go SDK client and transactions",
+        "Google Cloud Pub/Sub and Cloud Tasks Go SDK"
+      ]
+    }
+  },
+  "security_audit": {
+    "command": "govulncheck ./...",
+    "minimum_version": "1.27.0"
+  }
+}

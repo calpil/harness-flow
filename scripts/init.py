@@ -41,6 +41,9 @@ def main() -> None:
     ap.add_argument("--atlassian-site"); ap.add_argument("--jira-project")
     ap.add_argument("--confluence-space")
     ap.add_argument("--jira-issue-type", default="Story")
+    ap.add_argument("--arquitectura", choices=("microservices", "serverless", "hibrida"),
+                    help="perfil arquitectonico del proyecto (microservices | serverless | hibrida); "
+                         "si se omite, el arnes pide preguntarlo al usuario la primera vez")
     donde = ap.add_mutually_exclusive_group()
     donde.add_argument("--firebase", help="proyecto de Firebase donde vive el estado; por defecto el de "
                                           "HARNESS_FIREBASE, ~/.harness-flow/config.toml o calpil")
@@ -65,13 +68,20 @@ def main() -> None:
         d.mkdir(parents=True, exist_ok=True)
 
     backlog = h / "feature_list.json"
+    rules_init = dict(DEFAULT_RULES)
+    if a.arquitectura:
+        rules_init["arquitectura_proyecto"] = a.arquitectura
     if backlog.exists():
         print(f"[i]  {backlog} ya existe, no se toca")
     else:
         backlog.write_text(json.dumps(
-            {"project": a.project, "rules": DEFAULT_RULES, "features": []},
+            {"project": a.project, "rules": rules_init, "features": []},
             ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         print(f"[ok] {backlog}")
+    if a.arquitectura:
+        import arquitectura_proyecto
+        reglas_arq = arquitectura_proyecto.sincronizar_regla_multi_llm(root, a.arquitectura, a.project)
+        print(f"[ok] perfil de arquitectura '{a.arquitectura}' fijado ({', '.join(reglas_arq) or 'reglas al dia'})")
 
     fmap = h / "feature-map.json"
     if not fmap.exists():
@@ -112,6 +122,9 @@ def main() -> None:
         print(f"[ok] .gitignore actualizado")
 
     print(f"\n[ok] harness-flow listo en {root}")
+    if not a.arquitectura:
+        print("     Perfil de arquitectura sin definir: pregunta al usuario en formulario")
+        print("     (microservices | serverless | hibrida) y corre: stack.py perfil --tipo <elegido> --yes")
     print("     Siguiente: rol producto, PRD inicial y SDD de arquitectura:")
     print("       producto.py borrador --doc prd   (y despues --doc sdd)")
     print("     Cada F-n aprobada entra al backlog con  add.py --name '<nombre>' --candidata F-n")
@@ -179,13 +192,19 @@ def _init_firestore(a, root: Path) -> None:
             "confluence_space": a.confluence_space, "issue_type": a.jira_issue_type,
         }, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
     archivos.update(locales)
+    rules_init = dict(DEFAULT_RULES)
+    if a.arquitectura:
+        rules_init["arquitectura_proyecto"] = a.arquitectura
     try:
-        estado.crear({"project": a.project, "rules": DEFAULT_RULES, "features": []}, archivos, git_remoto=remoto)
+        estado.crear({"project": a.project, "rules": rules_init, "features": []}, archivos, git_remoto=remoto)
         code, head = almacen._git(root, "rev-parse", "HEAD")
         if code == 0 and head:
             estado.anotar_git_commit(head)
     except almacen.ErrorAlmacen as exc:
         sys.exit(f"{exc}")
+    if a.arquitectura:
+        import arquitectura_proyecto
+        arquitectura_proyecto.sincronizar_regla_multi_llm(root, a.arquitectura, a.project)
     if locales:
         fresco = almacen.EstadoProyecto(a.project, a.firebase, a.base)
         distintos = [r for r, c in locales.items() if fresco.leer_archivo(r) != c]

@@ -158,6 +158,12 @@ def main(argv: list[str] | None = None) -> None:
         # Un fallo aqui dejaba los repos sin normalizar y sin una linea que lo dijera.
         print(f"   [!] no se pudo normalizar los stacks del proyecto: {exc}")
     try:
+        import arquitectura_proyecto
+        for linea in arquitectura_proyecto.lineas_estado(p["root"], data):
+            print(f"   {linea}")
+    except Exception as exc:
+        print(f"   perfil arquitectura: [!] no se pudo evaluar: {exc}")
+    try:
         import arquitectura
         linea_arq = arquitectura.resumen(p, data)
         if linea_arq:

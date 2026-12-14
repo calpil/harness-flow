@@ -20,7 +20,8 @@ Implementer delegado en Sonnet 5.5; en pair implementa la sesion, en Opus 5.5
 
 En Gemini 4 (AGY / Gemini CLI / Hermes), la asignacion es fija por rol y la
 consulta `modelo.py gemini --rol <rol>`: Carbon High para Producto y Leader,
-Argon High para Implementer y Revisor, y Hydrogen para Cierre y Estado/rutinas.
+Neon High (XHigh en Revisor ronda 1) para Implementer y Revisor, y Hydrogen
+(Medium/Low) para Cierre y Estado/rutinas.
 """
 from __future__ import annotations
 
@@ -45,55 +46,59 @@ DOCS = ("prd", "sdd")
 GEMINI_4_ROLES = {
     "producto": {
         "nombre": "Gemini 4 Carbon (High)",
-        "id": "gemini-4-carbon",
+        "id": "gemini-4-carbon-high",
         "effort": "high",
-        "agy": "sesion principal en Gemini 4 Carbon (High)",
+        "agy": "sesion principal en Gemini 4 Carbon (High) (o agy -p --model gemini-4-carbon-high --effort high)",
         "cli": "gemini -m gemini-4-carbon",
-        "siguiente": "al pasar a Implementer/Revisor cambia a Gemini 4 Argon (High)",
+        "siguiente": "al pasar a Implementer/Revisor cambia a Gemini 4 Neon (High / XHigh ronda 1)",
     },
     "leader": {
         "nombre": "Gemini 4 Carbon (High)",
-        "id": "gemini-4-carbon",
+        "id": "gemini-4-carbon-high",
         "effort": "high",
-        "agy": "sesion principal en Gemini 4 Carbon (High)",
+        "agy": "sesion principal en Gemini 4 Carbon (High) (o agy -p --model gemini-4-carbon-high --effort high)",
         "cli": "gemini -m gemini-4-carbon",
-        "siguiente": "antes de implementar (Rol 2) o delegar Revisor (Rol 3), cambia la sesion a Gemini 4 Argon (High)",
+        "siguiente": "antes de implementar (Rol 2) o delegar Revisor (Rol 3), cambia a Gemini 4 Neon (High / XHigh ronda 1)",
     },
     "implementer": {
-        "nombre": "Gemini 4 Argon (High)",
-        "id": "gemini-4-argon",
+        "nombre": "Gemini 4 Neon (High)",
+        "id": "gemini-4-neon-high",
         "effort": "high",
-        "agy": ("sesion principal en Gemini 4 Argon (High) (pair); si delegas con invoke_subagent "
-                "(TypeName='self', Model='inherit') hereda el modelo de la sesion — verifica estar en "
-                "Argon High, o usa swarm(action='add', model='Gemini 4 Argon (High)')"),
-        "cli": "gemini -m gemini-4-argon",
-        "siguiente": "al pasar a Cierre/Estado cambia a Gemini 4 Hydrogen",
+        "agy": ("sesion principal en Gemini 4 Neon (High) (pair); si delegas: invoke_subagent("
+                "TypeName='self', Model='inherit', Workspace='inherit') desde sesion en Neon High, o "
+                "sesion aislada con agy -p --model gemini-4-neon-high --effort high --add-dir <worktree> "
+                "(NO inicies swarm sin /swarm explicito del usuario)"),
+        "cli": "gemini -m gemini-4-neon",
+        "siguiente": "al pasar a Revisor usa Neon (XHigh ronda 1 / High seguimiento); en Cierre/Estado cambia a Hydrogen",
     },
     "revisor": {
-        "nombre": "Gemini 4 Argon (High)",
-        "id": "gemini-4-argon",
-        "effort": "high",
+        "nombre": "Gemini 4 Neon (XHigh ronda 1 / High seguimiento)",
+        "id": "gemini-4-neon-xhigh",
+        "id_seguimiento": "gemini-4-neon-high",
+        "effort": "xhigh (ronda 1) / high (seguimiento)",
         "agy": ("invoke_subagent(TypeName='self', Model='inherit', Workspace='inherit') desde sesion en "
-                "Gemini 4 Argon (High) — NO uses 'research' ni fork; si tu sesion esta en otro modelo, "
-                "cambiala antes o usa swarm(action='add', model='Gemini 4 Argon (High)')"),
-        "cli": "gemini -m gemini-4-argon -p '<briefing + agents/revisor.md>' (contexto aislado, sin historial)",
-        "siguiente": "al cerrar (Rol 4) cambia a Gemini 4 Hydrogen",
+                "Gemini 4 Neon (XHigh ronda 1 / High seguimiento), o instancia limpia con "
+                "agy -p --model gemini-4-neon-xhigh --effort xhigh --add-dir <worktree> "
+                "(NO uses 'research', ni fork, ni swarm sin /swarm explicito; guarda briefings >40 KB en scratch/)"),
+        "cli": "gemini -m gemini-4-neon -p '<briefing + agents/revisor.md>' (contexto aislado, sin historial)",
+        "siguiente": "al cerrar (Rol 4) cambia a Gemini 4 Hydrogen (Medium)",
     },
     "cierre": {
-        "nombre": "Gemini 4 Hydrogen",
-        "id": "gemini-4-hydrogen",
-        "effort": "medium/high",
-        "agy": "gates Python + sesion en Gemini 4 Hydrogen",
+        "nombre": "Gemini 4 Hydrogen (Medium)",
+        "id": "gemini-4-hydrogen-medium",
+        "effort": "medium",
+        "agy": "gates Python + sesion en Gemini 4 Hydrogen (Medium) (o agy -p --model gemini-4-hydrogen-medium --effort medium)",
         "cli": "gemini -m gemini-4-hydrogen",
         "siguiente": None,
     },
     "estado": {
-        "nombre": "Gemini 4 Hydrogen",
-        "id": "gemini-4-hydrogen",
-        "effort": "low/medium",
-        "agy": "gates Python + sesion en Gemini 4 Hydrogen",
+        "nombre": "Gemini 4 Hydrogen (Low)",
+        "id": "gemini-4-hydrogen-low",
+        "effort": "low",
+        "agy": "gates Python + sesion en Gemini 4 Hydrogen (Low)",
         "cli": "gemini -m gemini-4-hydrogen",
-        "siguiente": "Producto/Leader: Carbon High · Implementer/Revisor: Argon High · Cierre/Estado: Hydrogen",
+        "siguiente": ("Producto/Leader: Carbon (High) · Implementer: Neon (High) · "
+                      "Revisor: Neon (XHigh ronda 1 / High seguimiento) · Cierre/Estado: Hydrogen (Medium/Low)"),
     },
 }
 
@@ -212,7 +217,7 @@ def main() -> None:
         if nombre == "elegir":
             s.add_argument("--modelo", required=True, choices=sorted(MODELOS))
         s.set_defaults(fn=fn)
-    g = sub.add_parser("gemini", help="Modelo Gemini 4 por rol (Carbon High / Argon High / Hydrogen)")
+    g = sub.add_parser("gemini", help="Modelo Gemini 4 por rol (Carbon High / Neon High-XHigh / Hydrogen Medium-Low)")
     g.add_argument("--rol", choices=list(GEMINI_4_ROLES))
     g.add_argument("--todos", action="store_true", help="Muestra la tabla completa de roles")
     g.set_defaults(fn=cmd_gemini)

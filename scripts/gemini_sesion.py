@@ -10,7 +10,7 @@ en el front (ej. `angular-product`) no descubre en disco las rules/skills del ba
 Este modulo sincroniza en `.agents/` y `.gemini/` de la raiz, cada repo del conjunto y
 cada worktree:
   - `harness-flow-sesion.md` (con `trigger: always_on`), el rol activo, los stacks y el
-    modelo Gemini 4 esperado (`Carbon High`, `Argon High` o `Hydrogen`).
+    modelo Gemini 4 esperado (`Carbon High`, `Neon High/XHigh` o `Hydrogen Medium/Low`).
   - `<stack>--<regla>.md` (con `trigger: always_on`) y `<stack>--<skill>/SKILL.md`.
 
 Para cuidar el `defaultRulesBudget` de AGY (20.000 tokens / 24 KB por archivo), si un
@@ -81,7 +81,7 @@ def publicar(raiz: Path, por_stack: dict, rules: dict | None, rol: str,
                     # apuntan al checkout principal: no se escribe a traves del enlace.
                     continue
                 piezas = _piezas_para_destino(destino, carpeta, piezas_por_stack)
-                _escribir(destino, carpeta, piezas, rol, por_stack)
+                _escribir(destino, carpeta, piezas, rol, por_stack, rules=rules)
                 _retirar(destino, carpeta, piezas)
                 toco_algo = True
             if toco_algo:
@@ -210,10 +210,10 @@ def _carpeta_es_enlace(destino: Path, carpeta: str) -> bool:
 
 
 def _escribir(destino: Path, carpeta: str, piezas: dict[str, tuple[str, bytes | Path]],
-              rol: str, por_stack: dict) -> None:
+              rol: str, por_stack: dict, rules: dict | None = None) -> None:
     reglas = destino / carpeta / "rules"
     reglas.mkdir(parents=True, exist_ok=True)
-    sesion = _texto_sesion(rol, por_stack, carpeta).encode("utf-8")
+    sesion = _texto_sesion(rol, por_stack, carpeta, rules=rules).encode("utf-8")
     _poner(reglas / SESION, sesion)
     pref_rules = f"{carpeta}/rules/"
     for rel, (huella, carga) in piezas.items():
@@ -261,7 +261,7 @@ def _retirar(destino: Path, carpeta: str, piezas: dict[str, tuple[str, bytes | P
             shutil.rmtree(ruta)
 
 
-def _texto_sesion(rol: str, por_stack: dict, carpeta: str) -> str:
+def _texto_sesion(rol: str, por_stack: dict, carpeta: str, rules: dict | None = None) -> str:
     cliente = "AGY (Antigravity)" if carpeta == ".agents" else "Gemini CLI"
     lineas = [
         "---",
@@ -273,6 +273,13 @@ def _texto_sesion(rol: str, por_stack: dict, carpeta: str) -> str:
         "",
         f"Rol: {rol}.",
     ]
+    try:
+        import arquitectura_proyecto
+        perfil = arquitectura_proyecto.perfil_activo(rules)
+        if perfil:
+            lineas.append(f"Perfil arquitectonico del proyecto: `{perfil}` ({arquitectura_proyecto.PERFILES[perfil]['titulo']}).")
+    except Exception:
+        pass
     try:
         import modelo
         rol_modelo = "producto" if rol == "sdd" else ("implementer" if rol == "feature" else rol)

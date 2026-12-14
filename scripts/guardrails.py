@@ -149,9 +149,39 @@ REGLAS_DEFAULT: tuple[dict[str, Any], ...] = (
         "severidad": "block",
         "globs": ["**/*_test.go"],
         "excluir_no_prod": False,
-        "stacks": ["golang-hexagonal"],
+        "stacks": ["golang-hexagonal", "fn-golang", "golang-serverless-core", "architecture-serverless"],
         "patron": r"\btime\.Sleep\s*\(",
         "mensaje": "time.Sleep prohibido en tests Go; usa canales, contextos o relojes inyectables",
+    },
+    {
+        "id": "serverless-no-sql-drivers",
+        "descripcion": "Prohibido importar drivers SQL/ORM en stacks Go 100% Serverless (Firestore Native)",
+        "severidad": "block",
+        "globs": ["**/*.go"],
+        "excluir_no_prod": True,
+        "stacks": ["fn-golang", "golang-serverless-core", "architecture-serverless"],
+        "patron": r'"(?:database/sql|github\.com/jackc/pgx(?:/v\d+)?|github\.com/jmoiron/sqlx|gorm\.io/gorm)"',
+        "mensaje": "arquitectura 100% serverless (Firestore Native): prohibido importar drivers SQL/ORM",
+    },
+    {
+        "id": "firestore-no-client-write-open",
+        "descripcion": "Prohibido permitir escrituras cliente abiertas en firestore.rules",
+        "severidad": "block",
+        "globs": ["**/firestore.rules"],
+        "excluir_no_prod": True,
+        "stacks": ["golang-serverless-core", "architecture-serverless"],
+        "patron": r"\ballow\s+(?:read\s*,\s*)?write\s*:\s*if\s+true\b",
+        "mensaje": "firestore.rules server-authoritative: prohibido 'allow write: if true' (OWASP A01:2025)",
+    },
+    {
+        "id": "nestjs-layered-no-synchronize-true",
+        "descripcion": "Prohibido TypeORM synchronize: true en NestJS Layered",
+        "severidad": "block",
+        "globs": ["src/**/*.ts"],
+        "excluir_no_prod": True,
+        "stacks": ["nestjs-layered"],
+        "patron": r"\bsynchronize\s*:\s*true\b",
+        "mensaje": "TypeORM synchronize: true prohibido; usa migraciones explícitas en src/platform/database/migrations/",
     },
     {
         "id": "angular-no-ngif-ngfor-legacy",
@@ -278,9 +308,15 @@ def _exencion_valida(linea: str, rule_id: str) -> bool:
     return rid == rule_id.lower() and len(motivo) >= 10
 
 
-def _reglas_activas(cfg: dict[str, Any], stack_id: str | None) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+def _reglas_activas(
+    cfg: dict[str, Any],
+    stack_id: str | None,
+    *,
+    reglas_perfil_ids: tuple[str, ...] | set[str] = (),
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Combina defaults seguros + reglas/fronteras del proyecto, filtrando desactivadas y stack."""
     desact = {str(k).lower() for k in (cfg.get("reglas_desactivadas") or {}).keys()}
+    forzadas_perfil = {str(x).lower() for x in reglas_perfil_ids}
     reglas_raw: list[dict[str, Any]] = []
     if cfg.get("usar_defaults_stack", True):
         reglas_raw.extend(dict(r) for r in REGLAS_DEFAULT)
@@ -293,7 +329,7 @@ def _reglas_activas(cfg: dict[str, Any], stack_id: str | None) -> tuple[list[dic
         if not rid or rid.lower() in desact:
             continue
         stacks_req = r.get("stacks")
-        if stacks_req and stack_id not in stacks_req:
+        if stacks_req and stack_id not in stacks_req and rid.lower() not in forzadas_perfil:
             continue
         por_id[rid] = r
 
@@ -345,6 +381,16 @@ def _es_comentario_standalone(archivo: str, linea: str) -> tuple[bool, str]:
     return False, ""
 
 
+def _ids_guardrails_perfil(data: dict | None) -> tuple[str, ...]:
+    if not isinstance(data, dict):
+        return ()
+    try:
+        import arquitectura_proyecto
+        return arquitectura_proyecto.guardrails_del_perfil(data.get("rules"))
+    except Exception:
+        return ()
+
+
 def escanear_diff_guardrails(
     diff_text: str,
     cfg: dict[str, Any],
@@ -352,6 +398,7 @@ def escanear_diff_guardrails(
     stack_id: str | None = None,
     prefijo_repo: str = "",
     con_secretos: bool = True,
+    reglas_perfil_ids: tuple[str, ...] | set[str] = (),
 ) -> dict[str, list[dict[str, Any]]]:
     """Audita lineas agregadas de un unified diff contra reglas, comentarios, fronteras y secretos.
 
@@ -365,7 +412,7 @@ def escanear_diff_guardrails(
     """
     bloqueos: list[dict[str, Any]] = []
     avisos: list[dict[str, Any]] = []
-    reglas, fronteras = _reglas_activas(cfg, stack_id)
+    reglas, fronteras = _reglas_activas(cfg, stack_id, reglas_perfil_ids=reglas_perfil_ids)
     modo_com = cfg.get("comentarios", "anti-ruido")
     desact = {str(k).lower() for k in (cfg.get("reglas_desactivadas") or {}).keys()}
 
@@ -585,7 +632,8 @@ def auditar_feature(p: dict, data: dict, f: dict, *, incluir_working_tree: bool 
                 errores_medicion.append(err)
             elif diff:
                 res = escanear_diff_guardrails(diff, cfg, stack_id=sid, prefijo_repo=nombre,
-                                               con_secretos=con_secretos)
+                                               con_secretos=con_secretos,
+                                               reglas_perfil_ids=_ids_guardrails_perfil(data))
                 bloqueos.extend(res["bloqueos"])
                 avisos.extend(res["avisos"])
             cb, ca, ce = _ejecutar_comandos_guardrail(cfg, wt, stack_id=sid, repo_name=nombre)
@@ -615,7 +663,8 @@ def auditar_feature(p: dict, data: dict, f: dict, *, incluir_working_tree: bool 
     if err:
         errores_medicion.append(err)
     elif diff:
-        res = escanear_diff_guardrails(diff, cfg, stack_id=sid, con_secretos=con_secretos)
+        res = escanear_diff_guardrails(diff, cfg, stack_id=sid, con_secretos=con_secretos,
+                                       reglas_perfil_ids=_ids_guardrails_perfil(data))
         bloqueos.extend(res["bloqueos"])
         avisos.extend(res["avisos"])
     cb, ca, ce = _ejecutar_comandos_guardrail(cfg, arbol, stack_id=sid, repo_name=arbol.name)
@@ -637,7 +686,7 @@ def lineas_brief(p: dict, data: dict, f: dict) -> list[str]:
     wt = f.get("worktree")
     arbol = Path(wt) if wt and Path(wt).is_dir() else Path(p["root"])
     sid = _detectar_stack_seguro(arbol)
-    reglas, fronteras = _reglas_activas(cfg, sid)
+    reglas, fronteras = _reglas_activas(cfg, sid, reglas_perfil_ids=_ids_guardrails_perfil(data))
     bloqueantes = [r for r in reglas if r.get("severidad", "block") == "block"]
     L = [
         "",
@@ -831,11 +880,12 @@ def cmd_list(args) -> None:
     p = paths()
     try:
         cfg = cargar_config(p)
+        data = load_backlog(p)
     except ValueError as exc:
         sys.exit(f"[!!] {exc}")
     repo = Path(args.repo).resolve() if args.repo else p["root"]
     sid = _detectar_stack_seguro(repo)
-    reglas, fronteras = _reglas_activas(cfg, sid)
+    reglas, fronteras = _reglas_activas(cfg, sid, reglas_perfil_ids=_ids_guardrails_perfil(data))
     print(f"== Guardrails activos (stack={sid or 'generico'} · comentarios={cfg.get('comentarios', 'anti-ruido')}) ==")
     for r in reglas:
         orig = f" [desde skill: {r['origen_skill']}]" if r.get("origen_skill") else ""
@@ -862,7 +912,8 @@ def cmd_check(args) -> None:
             repo = Path(args.repo).resolve() if args.repo else p["root"]
             sid = _detectar_stack_seguro(repo)
             diff = _diff_repo_pendiente(repo)
-            scan = escanear_diff_guardrails(diff, cfg, stack_id=sid)
+            scan = escanear_diff_guardrails(diff, cfg, stack_id=sid,
+                                            reglas_perfil_ids=_ids_guardrails_perfil(data))
             cb, ca, ce = _ejecutar_comandos_guardrail(cfg, repo, stack_id=sid, repo_name=repo.name)
             res = {
                 "bloqueos": scan["bloqueos"] + cb,
@@ -1055,7 +1106,9 @@ def cmd_hook_pre_push(args) -> None:
         sys.exit(f"[!!] guardrails: {exc}")
     repo = Path.cwd()
     remoto = args.resto[0] if args.resto else "origin"
-    rama_base = (load_backlog(p).get("rules") or {}).get("rama_base") or "develop"
+    data_bk = load_backlog(p)
+    rama_base = (data_bk.get("rules") or {}).get("rama_base") or "develop"
+    perfil_ids = _ids_guardrails_perfil(data_bk)
     sid = _detectar_stack_seguro(repo)
     fallos: list[str] = []
     for renglon in sys.stdin.read().splitlines():
@@ -1075,7 +1128,7 @@ def cmd_hook_pre_push(args) -> None:
             fallos.append(f"{partes[0]}: git diff fallo; un guardrail sin medir no pasa")
             continue
         try:
-            res = escanear_diff_guardrails(r.stdout, cfg, stack_id=sid)
+            res = escanear_diff_guardrails(r.stdout, cfg, stack_id=sid, reglas_perfil_ids=perfil_ids)
         except ValueError as exc:
             sys.exit(f"[!!] guardrails: {exc}")
         for bl in res["bloqueos"]:

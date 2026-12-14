@@ -673,6 +673,13 @@ def cmd_borrador(args) -> None:
     # del proyecto le llega aqui, por la salida del comando que si corre siempre:
     # completa para el SDD (es arquitectura), en resumen para el PRD.
     try:
+        import arquitectura_proyecto
+        lineas_perf = arquitectura_proyecto.lineas_contexto(p["root"], data, rol=doc)
+        if lineas_perf:
+            print("\n".join(lineas_perf))
+    except Exception:
+        pass
+    try:
         import contexto
         print()
         print("\n".join(contexto.lineas_stacks_proyecto(p, data, resumen=(doc != "sdd"))))

@@ -65,13 +65,15 @@ def _host() -> str:
                for k in ("CODEX_THREAD_ID", "CODEX_SESSION_ID")):
             return "gpt"
         if any(os.environ.get(k, "").strip().lower() not in ("", "0", "false", "off", "no")
-               for k in ("ANTIGRAVITY_AGENT", "GEMINI_CLI")):
+               for k in ("ANTIGRAVITY_AGENT", "ANTIGRAVITY_CLI_ALIAS", "GEMINI_CLI", "GEMINI_AGENT")):
             return "gemini"
         for padre in Path(__file__).absolute().parents:
             if padre.name == "skills" and padre.parent.name == ".grok":
                 return "grok"
         for padre in Path(__file__).absolute().parents:
-            if padre.name == "skills" and (padre.parent.name == ".gemini" or padre.parent.parent.name == ".gemini"):
+            if padre.name in ("skills", "plugins") and (
+                padre.parent.name == ".gemini" or padre.parent.parent.name == ".gemini"
+            ):
                 return "gemini"
         codex_home = os.environ.get("CODEX_HOME")
         codex_home = Path(codex_home).expanduser().absolute() if codex_home else None
@@ -413,21 +415,62 @@ class NoEspejable(Exception):
     """La leccion no se puede espejar; el mensaje dice por que y que hacer."""
 
 
-def espejar(clase: str, categoria: str = CATEGORIA_ESPEJO) -> str:
-    """Mueve ~/.claude/skills/<clase> a <hermes>/<categoria>/<clase> y deja un symlink.
+def _raices_gemini_personales() -> list[Path]:
+    casa = _casa()
+    return [casa / ".gemini" / "config" / "skills", casa / ".gemini" / "skills"]
 
-    Una sola copia fisica, en Hermes, que Claude Code lee por el enlace: un
-    patch desde cualquiera de los dos hosts lo ven ambos. Copiar en vez de
-    mover dejaba dos versiones que divergen en el primer patch.
+
+def _origenes_espejo(origen_host: str | None = None) -> list[tuple[str, Path]]:
+    """Raices personales candidatas para espejar hacia Hermes, en orden de prioridad."""
+    claude = [("claude", _raiz_claude_personal())]
+    gemini = [("gemini", r) for r in _raices_gemini_personales()]
+    if origen_host == "claude":
+        return claude
+    if origen_host == "gemini":
+        return gemini
+    if _host() == "gemini":
+        return gemini + claude
+    return claude + gemini
+
+
+def espejar(clase: str, categoria: str = CATEGORIA_ESPEJO, origen_host: str | None = None) -> str:
+    """Mueve una leccion personal de Claude o Gemini/AGY a <hermes>/<categoria>/<clase>
+    y deja un symlink de vuelta (o enlaza desde Hermes hacia Gemini/AGY si ya vive en Hermes).
+
+    Una sola copia fisica, en Hermes, que Claude Code y Gemini/AGY leen por el enlace: un
+    patch desde cualquiera de los hosts lo ven todos. Copiar en vez de mover dejaba dos
+    versiones que divergen en el primer patch.
     """
     if not nombre_valido(clase) or not nombre_valido(categoria):
         raise NoEspejable("nombre invalido: '%s' / categoria '%s'" % (clase, categoria))
     hermes = raiz_hermes()
     if hermes is None:
         raise NoEspejable("no hay raiz de skills de Hermes en este equipo")
-    origen = _raiz_claude_personal() / clase
-    if not origen.exists():
-        raise NoEspejable("no existe %s" % origen)
+
+    candidatos = _origenes_espejo(origen_host)
+    origen: Path | None = None
+    for _, raiz in candidatos:
+        cand = raiz / clase
+        if cand.exists() or cand.is_symlink():
+            origen = cand
+            break
+
+    if origen is None:
+        # Bidireccional: si la leccion ya vive en Hermes y se pide espejar hacia Gemini/AGY,
+        # enlazala en la primera raiz personal de Gemini que exista en disco.
+        previa_h = _buscar_en(hermes, clase)
+        if previa_h is not None and (origen_host == "gemini" or (origen_host is None and _host() == "gemini")):
+            raiz_g = next((r for r in _raices_gemini_personales() if r.is_dir()), None)
+            if raiz_g is not None:
+                enlace_g = raiz_g / clase
+                try:
+                    os.symlink(previa_h.parent, enlace_g, target_is_directory=True)
+                except OSError as exc:
+                    raise NoEspejable("no pude enlazar desde Hermes en %s (%s)" % (enlace_g, exc))
+                return "[ok] %s enlazada desde Hermes: %s -> %s" % (clase, enlace_g, previa_h.parent)
+        esperado = candidatos[0][1] / clase
+        raise NoEspejable("no existe %s" % esperado)
+
     real = origen.resolve()
     if hermes.resolve() in real.parents:
         return "[ok] %s ya vive en Hermes: %s" % (clase, real)
@@ -459,7 +502,7 @@ def espejar(clase: str, categoria: str = CATEGORIA_ESPEJO) -> str:
 
 def espejo_al_cerrar(clase: str) -> str | None:
     """Lo que corre gate.py close: espeja si la leccion es un directorio propio de
-    Claude y Hermes esta instalado. None cuando no hay nada que hacer; nunca lanza.
+    Claude o Gemini/AGY y Hermes esta instalado. None cuando no hay nada que hacer; nunca lanza.
 
     HARNESS_SKILLS_DIR (raiz unica forzada) lo apaga: quien la define manda, y
     los tests la usan para no tocar el HOME real.
@@ -468,20 +511,32 @@ def espejo_al_cerrar(clase: str) -> str | None:
         return None
     if not nombre_valido(clase) or raiz_hermes() is None:
         return None
-    origen = _raiz_claude_personal() / clase
-    if origen.is_symlink() or not (origen / "SKILL.md").is_file():
-        return None
-    try:
-        return espejar(clase)
-    except (NoEspejable, OSError) as exc:
-        return "[!] leccion '%s' no se espejo en Hermes: %s" % (clase, exc)
+    for host_origen, raiz in _origenes_espejo():
+        origen = raiz / clase
+        if origen.is_symlink() or not (origen / "SKILL.md").is_file():
+            continue
+        try:
+            return espejar(clase, origen_host=host_origen)
+        except (NoEspejable, OSError) as exc:
+            return "[!] leccion '%s' no se espejo en Hermes: %s" % (clase, exc)
+    return None
 
 
 def descripcion(skill_md: Path) -> str:
-    for ln in skill_md.read_text(encoding="utf-8").splitlines():
+    lineas = skill_md.read_text(encoding="utf-8").splitlines()
+    for i, ln in enumerate(lineas):
         s = ln.strip()
         if s.startswith("description:"):
-            return s.split(":", 1)[1].strip().strip('"').strip("'")
+            val = s.split(":", 1)[1].strip()
+            if val in ("", ">", ">-", "|", "|-"):
+                partes = []
+                for sig in lineas[i + 1:]:
+                    if sig.strip() and not sig.startswith((" ", "\t")):
+                        break
+                    if sig.strip():
+                        partes.append(sig.strip())
+                return " ".join(partes)
+            return val.strip('"').strip("'")
     return ""
 
 
@@ -583,11 +638,13 @@ def cmd_donde(args) -> None:
     else:
         print("[!] ninguna raiz propia del host existe todavia; creala tu.",
               file=sys.stderr)
-    # Creando en ~/.claude/skills, Hermes no es solo consulta: ahi termina la
-    # leccion (leccion.py espejar, o el close) y Claude la lee por el enlace.
+    # Creando en ~/.claude/skills o ~/.gemini/config/skills, Hermes no es solo consulta:
+    # ahi termina la leccion (leccion.py espejar, o el close) y el host la lee por el enlace.
     hermes = raiz_hermes()
+    raices_con_espejo = {_raiz_claude_personal().resolve(),
+                         *(r.resolve() for r in _raices_gemini_personales())}
     espejo = (hermes.resolve() if hermes and propias
-              and propias[0].resolve() == _raiz_claude_personal().resolve() else None)
+              and propias[0].resolve() in raices_con_espejo else None)
     for raiz in todas:
         if propias and raiz == propias[0]:
             continue
@@ -596,7 +653,7 @@ def cmd_donde(args) -> None:
         if raiz in propias:
             marca = ""
         elif espejo is not None and raiz.resolve() == espejo:
-            marca = "   # espejo de las lecciones de Claude (leccion.py espejar)"
+            marca = "   # espejo de las lecciones de Claude y Gemini/AGY (leccion.py espejar)"
         else:
             marca = "   # solo consulta (otro agente)"
         print(f"{raiz}{marca}")
@@ -629,14 +686,15 @@ def cmd_plantilla(args) -> None:
           "     Claude Code: escribelo en <raiz>/%s/SKILL.md (leccion.py donde) y luego\n"
           "       leccion.py espejar %s (el close lo hace solo si Hermes esta instalado)\n"
           "     GPT/Codex: escribelo en <raiz>/%s/SKILL.md, tipicamente ~/.agents/skills/%s/SKILL.md\n"
-          "     Gemini/AGY: escribelo en <raiz>/%s/SKILL.md, tipicamente ~/.gemini/config/skills/%s/SKILL.md\n"
+          "     Gemini/AGY: escribelo en <raiz>/%s/SKILL.md (~/.gemini/config/skills/%s/SKILL.md) y luego\n"
+          "       leccion.py espejar %s (el close lo hace solo si Hermes esta instalado)\n"
           "     Grok: escribelo en ~/.grok/skills/%s/SKILL.md (leccion.py donde)"
-          % ((args.clase,) * 8), file=sys.stderr)
+          % ((args.clase,) * 9), file=sys.stderr)
 
 
 def cmd_espejar(args) -> None:
     try:
-        print(espejar(args.clase, args.categoria))
+        print(espejar(args.clase, args.categoria, origen_host=getattr(args, "origen", None)))
     except NoEspejable as exc:
         sys.exit("[!!] %s" % exc)
 
@@ -650,7 +708,10 @@ def main() -> None:
     sub.add_parser("donde").set_defaults(fn=cmd_donde)
     s = sub.add_parser("plantilla"); s.add_argument("clase"); s.set_defaults(fn=cmd_plantilla)
     s = sub.add_parser("espejar"); s.add_argument("clase")
-    s.add_argument("--categoria", default=CATEGORIA_ESPEJO); s.set_defaults(fn=cmd_espejar)
+    s.add_argument("--categoria", default=CATEGORIA_ESPEJO)
+    s.add_argument("--origen", choices=("claude", "gemini"), default=None,
+                   help="Host origen (por defecto se detecta automaticamente)")
+    s.set_defaults(fn=cmd_espejar)
     a = ap.parse_args()
     a.fn(a)
 

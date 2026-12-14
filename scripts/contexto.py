@@ -276,8 +276,28 @@ def _graphify_mcp_registrado(p: dict) -> bool | None:
                 propio = (datos.get("projects") or {}).get(str(p["root"])) or {}
                 servidores.update(propio.get("mcpServers") or {})
         return any("graphify" in json.dumps([k, v]).lower() for k, v in servidores.items())
-    archivo = {"codex": casa / ".codex" / "config.toml", "hermes": casa / ".hermes" / "config.yaml",
-               "grok": casa / ".grok" / "config.toml"}.get(host)
+    if host == "gemini":
+        servidores_g: dict = {}
+        for ruta in (
+            casa / ".gemini" / "config" / "mcp_config.json",
+            casa / ".gemini" / "settings.json",
+            p["root"] / ".gemini" / "settings.json",
+            p["root"] / ".mcp.json",
+        ):
+            try:
+                datos = json.loads(ruta.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            if not isinstance(datos, dict):
+                continue
+            servidores_g.update(datos.get("mcpServers") or {})
+        return any("graphify" in json.dumps([k, v]).lower() for k, v in servidores_g.items())
+    archivo = {
+        "gpt": casa / ".codex" / "config.toml",
+        "codex": casa / ".codex" / "config.toml",
+        "hermes": casa / ".hermes" / "config.yaml",
+        "grok": casa / ".grok" / "config.toml",
+    }.get(host)
     if archivo is None:
         return None
     try:
@@ -2364,6 +2384,11 @@ def cmd_brief(args) -> None:
         reglas += normas.lineas_para_construir(con_spec=not f.get("last_spec_sig") or en_enmienda,
                                                feature=f["id"], raiz=p["root"], detectadas=detectadas,
                                                activadas=activadas)
+        try:
+            import arquitectura_proyecto
+            reglas = arquitectura_proyecto.lineas_contexto(p["root"], data, rol="brief") + reglas
+        except Exception:
+            pass
         if getattr(args, "con_modo", True):
             try:
                 import feature_map

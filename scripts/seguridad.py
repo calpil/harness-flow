@@ -254,7 +254,7 @@ _NON_PROD_FILE_RE = re.compile(
     re.IGNORECASE,
 )
 
-# Manifiestos y lockfiles de dependencias de los 12 stacks.
+# Manifiestos y lockfiles de dependencias de los 17 stacks.
 _DEP_EXACT_NAMES = frozenset({
     "go.mod", "go.sum",
     "package.json", "package-lock.json", "pnpm-lock.yaml", "yarn.lock",
@@ -263,6 +263,7 @@ _DEP_EXACT_NAMES = frozenset({
     "pom.xml", "build.gradle", "build.gradle.kts", "libs.versions.toml",
     "pyproject.toml", "poetry.lock", "uv.lock", "pipfile", "pipfile.lock",
     "package.swift", "package.resolved",
+    ".terraform.lock.hcl",
 })
 
 

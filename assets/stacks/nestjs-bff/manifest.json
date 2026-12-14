@@ -1,0 +1,128 @@
+{
+  "id": "nestjs-bff",
+  "name": "CALPIL NestJS BFF Stack",
+  "version": "1.0.0",
+  "language": "typescript",
+  "framework": "nestjs",
+  "architecture": "hexagonal-bff",
+  "description": "Stack Backend-for-Frontend (BFF) NestJS 12 / TypeScript con arquitectura hexagonal por capability, proxy genérico anti-SSRF (/api/v1/bff/{serviceKey}/**), service registry dinámico con Redis, CORS estricto, Swagger OpenAPI y persistencia opcional.",
+  "detection": {
+    "files_any": [
+      "nest-cli.json"
+    ],
+    "requires_any": [
+      "src/bff-proxy",
+      "src/*/adapter/out/service-registry"
+    ],
+    "package_deps": [
+      "@nestjs/core",
+      "@nestjs/common",
+      "redis"
+    ],
+    "content_matches": {
+      "package.json": [
+        "@nestjs/core"
+      ]
+    },
+    "strong_indicators": [
+      "src/bff-proxy",
+      "src/bff-proxy/domain",
+      "src/bff-proxy/application",
+      "src/bff-proxy/adapter",
+      "src/bootstrap/cors.ts"
+    ],
+    "anti_indicators": [
+      "angular.json",
+      "next.config.js",
+      "next.config.mjs",
+      "prisma/schema.prisma",
+      "src/platform/database/data-source.ts"
+    ],
+    "supersedes": [
+      "nestjs-hexagonal"
+    ]
+  },
+  "normative": {
+    "rules": [
+      "architecture.md",
+      "dependencies.md",
+      "security.md",
+      "testing.md"
+    ],
+    "skills": [
+      "add-api-endpoint",
+      "add-auth-authorization",
+      "add-feature",
+      "add-persistence",
+      "architecture-review",
+      "debug-targeted",
+      "delivery-change",
+      "dependency-review",
+      "observability-change",
+      "prepare-release",
+      "security-review",
+      "swagger-contract",
+      "write-tests"
+    ],
+    "architecture_constraints": {
+      "direction_of_dependencies": "adapter/in -> application -> domain; adapter/out -> application/ports/out.",
+      "domain_purity": "src/**/domain/** sin dependencias de @nestjs, express, fastify, axios, ORMs, application, adapter ni platform.",
+      "application_isolation": "src/**/application/** sin dependencias de @nestjs, adapter, platform ni HTTP frameworks.",
+      "bff_boundary": "adapter/in no puede saltar application para llamar adapter/out ni puertos de salida; sin cruce de adapters internos entre capabilities; proxy downstream solo por serviceKey registrado (anti-SSRF).",
+      "composition_root": "src/main.ts, src/app.module.ts y módulos Nest cablean puertos con adaptadores.",
+      "security_headers_and_errors": {
+        "problem_details_rfc": "RFC 7807 (application/problem+json)",
+        "security_headers": [
+          "X-Content-Type-Options",
+          "X-Frame-Options",
+          "Referrer-Policy",
+          "Content-Security-Policy"
+        ],
+        "correlation_id": "x-correlation-id"
+      }
+    }
+  },
+  "documentation": {
+    "official_docs": "https://docs.nestjs.com/",
+    "security_advisories": "https://github.com/nestjs/nest/security/advisories",
+    "context7": {
+      "library_id": "/nestjs/docs.nestjs.com",
+      "ecosystem": "npm",
+      "suggested_queries": [
+        "NestJS modules providers dependency injection custom tokens",
+        "NestJS OpenAPI Swagger CLI plugin DTO validation",
+        "NestJS CORS security middleware exception filter Problem Details"
+      ]
+    }
+  },
+  "security_audit": {
+    "command": "npm audit --audit-level=high",
+    "minimum_version": "12.0.0"
+  },
+  "runners": {
+    "test_command": "npm test",
+    "skills_validator": "node scripts/validate-agent-skills.mjs"
+  },
+  "layout": {
+    "codigo": [
+      "src/**/*.ts"
+    ],
+    "excluir": [
+      "**/*.spec.ts",
+      "**/*.e2e-spec.ts",
+      "**/*.d.ts",
+      "test/fixtures/**",
+      "**/node_modules/**"
+    ],
+    "normalizado": [
+      "src/**/domain/**",
+      "src/**/application/**",
+      "src/**/adapter/**",
+      "src/**/*.module.ts",
+      "src/main.ts",
+      "src/platform/**",
+      "src/bootstrap/**",
+      "src/scripts/**"
+    ]
+  }
+}

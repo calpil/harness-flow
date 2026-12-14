@@ -1,0 +1,157 @@
+{
+  "id": "fn-golang",
+  "name": "CALPIL Cloud Run Functions Go Stack",
+  "version": "1.0.0",
+  "language": "golang",
+  "framework": "functions-framework-go",
+  "architecture": "hexagonal-light",
+  "description": "Stack backend Go 1.27 para Cloud Run Functions Gen 2 con arquitectura Hexagonal Ligera en modalidad polyrepo con núcleo compartido (pkg-*-core): domain puro, application con puertos ligeros, adaptadores HTTP/Eventarc/OIDC y persistencia dual Firestore + In-Memory, con function.go como único Composition Root.",
+  "detection": {
+    "files_any": [
+      "go.mod"
+    ],
+    "extensions": [
+      ".go"
+    ],
+    "requires_any": [
+      "function.go"
+    ],
+    "content_matches": {
+      "go.mod": [
+        "functions-framework-go",
+        "cloudevents/sdk-go"
+      ],
+      "function.go": [
+        "functions.HTTP",
+        "functions.CloudEvent"
+      ]
+    },
+    "strong_indicators": [
+      "function.go",
+      "internal/domain",
+      "internal/application",
+      "internal/adapter",
+      "cloudbuild.yaml"
+    ],
+    "anti_indicators": [
+      "cmd/server/main.go",
+      "services/pkg-*-core"
+    ],
+    "supersedes": [
+      "golang-hexagonal"
+    ]
+  },
+  "normative": {
+    "rules": [
+      "architecture.md",
+      "dependencies.md",
+      "security.md",
+      "testing.md"
+    ],
+    "skills": [
+      "add-api-endpoint",
+      "add-feature",
+      "add-persistence",
+      "add-trigger",
+      "architecture-review",
+      "dependency-review",
+      "prepare-release",
+      "security-review",
+      "write-tests"
+    ],
+    "architecture_constraints": {
+      "domain_purity": {
+        "path_pattern": "internal/domain/**",
+        "forbidden_imports": [
+          "net/http",
+          "github.com/go-chi/chi",
+          "cloud.google.com/go",
+          "firebase.google.com/go",
+          "github.com/GoogleCloudPlatform/functions-framework-go",
+          "github.com/cloudevents/sdk-go",
+          "google.golang.org/api",
+          "google.golang.org/grpc",
+          "database/sql",
+          "github.com/jackc/pgx"
+        ],
+        "rationale": "La capa domain debe ser Go puro estándar más contratos puros del núcleo compartido (pkg-*-core/contracts), sin transporte, SDKs GCP/Firebase ni persistencia."
+      },
+      "application_isolation": {
+        "path_pattern": "internal/application/**",
+        "forbidden_imports": [
+          "internal/adapter",
+          "net/http",
+          "cloud.google.com/go",
+          "firebase.google.com/go"
+        ],
+        "rationale": "La capa application solo define puertos ligeros y casos de uso sobre domain y pkg-*-core/contracts; prohibido acoplarse a adaptadores, transporte o SDKs GCP."
+      },
+      "composition_root": {
+        "required_entrypoint": "function.go",
+        "rationale": "function.go es el único punto autorizado para leer variables de entorno, inicializar clientes GCP en sync.Once y registrar functions.HTTP o functions.CloudEvent."
+      },
+      "security_headers_and_errors": {
+        "problem_details_rfc": "RFC 7807 (application/problem+json)",
+        "security_headers": [
+          "X-Content-Type-Options",
+          "X-Frame-Options",
+          "Referrer-Policy",
+          "Content-Security-Policy"
+        ],
+        "correlation_id": "X-Correlation-ID"
+      },
+      "testing_standards": {
+        "forbidden_calls": [
+          "time.Sleep"
+        ],
+        "required_flags": [
+          "-race"
+        ],
+        "inmemory_repository_pattern": true
+      }
+    }
+  },
+  "runners": {
+    "test_command": "go test -race -count=1 -json ./...",
+    "race_command": "go test -race -count=1 ./...",
+    "skills_validator": "node scripts/validate-agent-skills.mjs"
+  },
+  "layout": {
+    "codigo": [
+      "**/*.go"
+    ],
+    "excluir": [
+      "**/*_test.go",
+      "vendor/**",
+      "**/testdata/**",
+      "**/node_modules/**"
+    ],
+    "normalizado": [
+      "function.go",
+      "cmd/**",
+      "internal/domain/**",
+      "internal/application/**",
+      "internal/adapter/**",
+      "internal/platform/**",
+      "internal/config/**",
+      "internal/shared/**"
+    ]
+  },
+  "documentation": {
+    "official_docs": "https://cloud.google.com/functions/docs",
+    "security_advisories": "https://pkg.go.dev/vuln/",
+    "context7": {
+      "library_id": "/googlecloudplatform/functions-framework-go",
+      "ecosystem": "go",
+      "suggested_queries": [
+        "Cloud Run Functions Gen 2 Go HTTP and CloudEvent registration",
+        "Chi router v5 middleware RFC 7807 Problem Details",
+        "Cloud Firestore Go SDK transactions and idempotency"
+      ]
+    }
+  },
+  "security_audit": {
+    "command": "govulncheck ./...",
+    "minimum_version": "1.27.0"
+  }
+}

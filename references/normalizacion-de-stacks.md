@@ -9,6 +9,9 @@ distinta de la plantilla o cuando `stack.py verificar` diga algo que no esperas.
 Cada uno vive en `assets/stacks/<stack-id>/` (manifest, `rules/`, `skills/` y validadores). Lo que exige cada uno:
 
 - **Golang Hexagonal (`golang-hexagonal`)**: dominio Go puro en `internal/*/domain/**` (sin frameworks/SQL), puertos de entrada/salida en `application/`, adaptadores Chi HTTP (RFC 7807) y persistencia `pgx`/in-memory, composition root en `cmd/server/main.go`, tests deterministas sin `time.Sleep` (`go test -race`).
+- **Cloud Run Functions Go (`fn-golang`)**: Go 1.27 Hexagonal Ligero para Cloud Run Functions Gen 2 (`function.go` como Composition Root con `sync.Once` registrando `functions.HTTP` o `functions.CloudEvent`), `internal/domain/**` puro (+ `pkg-*-core/contracts`), `internal/application/**` sin adapters ni SDKs GCP, adaptadores primarios HTTP Chi / Eventarc Pub/Sub / OIDC, persistencia dual Firestore ACID + `inmemory` (cero drivers SQL/ORM) y tests deterministas (`go test -race`).
+- **Núcleo Compartido Go Serverless (`golang-serverless-core`)**: módulo compartido transversal no monolítico (`pkg-*-core`) en Go 1.27 con `contracts/` puro (directo + transitivo), `platform/` Zero-Trust (Identity Platform RBAC fail-closed, OIDC, App Check, RFC 7807, CORS, observabilidad W3C `traceparent`), `adapters/` reutilizables con paridad `inmemory` (cero SQL) y `firestore.rules` server-authoritative (`allow write: if false`). Prohíbe `function.go` y lógica de negocio de verticales.
+- **Arquitectura 100% Serverless GCP (`architecture-serverless`)**: workspace polyrepo serverless en GCP (0 VMs, 0 SQL, scale-to-zero) integrando `services/pkg-*-core`, funciones `services/*fn-*` (Hexagonal Ligero Gen 2), `infra/` en Terraform >= 1.9 (`modules/`, `stacks/workload`, `stacks/shared-edge`, `.tftest.hcl`) y `frontend/` Firebase Hosting con publicación sellada SHA-256 (`guardia-deploy.mjs`).
 - **Angular Product (`angular-product`)**: feature-oriented layered (`src/app/features/<feat>/(domain|application|ui|data-access)`), dominio TypeScript puro sin dependencias de `@angular`/RxJS, Signals para reactividad, componentes standalone, composition root en `app.routes.ts` y linter de límites (`check-architecture.py` / `check-architecture.mjs`).
 - **.NET Hexagonal (`dotnet-hexagonal`)**: C# 13 / .NET 10 (LTS) con Clean Architecture multi-proyecto (`Domain` puro en BCL sin dependencias externas, `Application` con puertos in/out, `Infrastructure` con Dapper/ADO.NET y `Npgsql`, `WebApi` con MVC Controllers, ProblemDetails RFC 7807 y `Program.cs` como Composition Root, y tests deterministas con xUnit y `WebApplicationFactory`).
 - **.NET Layered API (`dotnet-layered`)**: C# / .NET 10, API REST con ASP.NET Core controllers en un solo proyecto. Una carpeta por feature y una clase por capa (`Controller → Service → Repository`); `Platform/` es transversal. SQL Server con Dapper y `Microsoft.Data.SqlClient`, sin ORM; SQL siempre parametrizado, operaciones de estado por procedimiento almacenado con `rowversion` y migraciones T-SQL en `db/migrations/`. Problem Details RFC 9457, `Program.cs` como Composition Root y tests deterministas con xUnit y `TimeProvider`.
@@ -17,11 +20,17 @@ Cada uno vive en `assets/stacks/<stack-id>/` (manifest, `rules/`, `skills/` y va
 - **Next.js Product (`nextjs-product`)**: Next.js 15+ / React 19 con Server Components por defecto, aislamiento `server-only` y App Router.
 - **Spring Boot Hexagonal (`springboot-hexagonal`)**: Java 21 / Spring Boot 3.4 con dominio puro sin dependencias de Spring/JPA y ArchUnit.
 - **NestJS Hexagonal (`nestjs-hexagonal`)**: TypeScript / NestJS modular con Prisma ORM y puertos desacoplados.
+- **NestJS BFF (`nestjs-bff`)**: TypeScript / NestJS 12 Backend-for-Frontend hexagonal por capability con proxy genérico anti-SSRF (`/api/v1/bff/{serviceKey}/**`), service registry dinámico en Redis, Swagger/OpenAPI y persistencia opcional. Prohíbe saltos `adapter/in -> adapter/out` y cruce de adapters internos entre capabilities.
+- **NestJS Layered (`nestjs-layered`)**: TypeScript / NestJS 11 en capas por módulo de negocio (`src/<feature>/*`: `Controller → Service → Repository TypeORM`) sobre PostgreSQL, `synchronize: false` obligatorio, migraciones en `src/platform/database/migrations/` y `DB_SSL=true` en producción.
 - **Python Data Product (`python-dataproduct`)**: Python 3.14 con FastAPI, Polars/Pydantic y adaptadores de origen/destino.
 - **iOS SwiftUI Clean (`ios-swiftui-clean`)**: Swift con Clean Architecture por módulos SPM (`*Domain` puro, `*Data`, `*UI`, `*App` como Composition Root).
 - **Android Compose Clean (`android-compose-clean`)**: Kotlin y Jetpack Compose con `features/*/(domain|data|presentation)` y `core`.
 - **Stacks Futuros**: cualquier nuevo stack se agrega simplemente creando una carpeta `assets/stacks/<nuevo-stack>/manifest.json` con su bloque `"detection"` (indicadores de archivos, extensiones, dependencias y anti-indicadores); el motor lo detectará y normalizará de forma automática sin tocar código Python. `detection.requires_any` declara la señal propia del stack: sin ninguno de esos archivos el repo no es de ese stack (un proyecto Gradle sin `AndroidManifest.xml` no es Android). Para que su código heredado se mida (trinquete), el manifest declara además el bloque `"layout"`.
-- **Varios stacks del mismo lenguaje**: el puntaje no alcanza para decidir, porque el stack general suma en cualquier repo de su lenguaje. El stack específico declara tres cosas. `requires_any`: su señal propia. `anti_indicators`: lo que lo descarta. `supersedes`: el id del stack general al que desplaza cuando ambos califican. Así se reparten los tres stacks .NET: con vistas Razor (`Views/_ViewImports.cshtml`) el repo es `dotnet-mvc`; con un proyecto `*Api` que tiene `Program.cs`, o con repositorios en carpetas de feature, es `dotnet-layered`; con proyectos `*Domain`, `*Application` o `*Infrastructure` es `dotnet-hexagonal`, aunque sirva vistas. Un repo .NET sin ninguna de esas señales queda en `dotnet-hexagonal`, como antes. Un repo con las dos señales (API y vistas en la misma solución, o un MVC con repositorios) no es ninguno de los dos: también queda en `dotnet-hexagonal`. Los stacks unidos por `supersedes` son una familia: dentro de un repo, la carpeta de un proyecto que mirada sola califica para otro stack de la familia (`Acme.Api/` en una solución con los proyectos en la raíz) no es otro destino; la gobierna la norma del repo. Un empate de puntaje lo decide el id, en orden alfabético.
+- **Varios stacks del mismo lenguaje**: el puntaje no alcanza para decidir, porque el stack general suma en cualquier repo de su lenguaje. El stack específico declara tres cosas: `requires_any` (su señal propia), `anti_indicators` (lo que lo descarta) y `supersedes` (el id del stack general al que desplaza cuando ambos califican).
+  - **Familia .NET**: con vistas Razor (`Views/_ViewImports.cshtml`) el repo es `dotnet-mvc`; con un proyecto `*Api` que tiene `Program.cs` o repositorios en carpetas de feature es `dotnet-layered`; con proyectos `*Domain`/`*Application`/`*Infrastructure` (o sin señal propia / mixto) queda en `dotnet-hexagonal`.
+  - **Familia Go**: con `function.go` en raíz (sin `cmd/server/main.go`) el repo es `fn-golang`; con `contracts/` + `platform/` y `adapters/` o `firestore.rules` (sin `function.go` ni `cmd/server/main.go`) es `golang-serverless-core`; el resto de repos Go queda en `golang-hexagonal`. Un workspace serverless con `services/pkg-*-core`, `services/*fn-*/function.go` o `infra/modules/cloud-run-function` se clasifica como `architecture-serverless`.
+  - **Familia NestJS**: con `src/bff-proxy` o `service-registry` (sin Prisma ni `data-source.ts`) el repo es `nestjs-bff`; con archivos planos `src/*/*.controller.ts` / `*.service.ts` / `*.entity.ts` y sin carpetas hexagonales (`domain`/`application`/`adapter`) es `nestjs-layered`; el resto de servicios NestJS queda en `nestjs-hexagonal`.
+  - Los stacks unidos por `supersedes` son una familia: dentro de un repo, una subcarpeta que mirada sola califica para otro stack de la familia no es otro destino; la gobierna la norma del repo. Un empate de puntaje lo decide el id, en orden alfabético.
 
 ## Qué hace y qué no
 
@@ -227,7 +236,7 @@ sin su copia nativa.
 
 Cada stack instala `scripts/validate-agent-skills.mjs` y lo declara en
 `runners.skills_validator` como `node scripts/validate-agent-skills.mjs`: la
-ruta donde queda en el repo. El archivo es el mismo en los 12 stacks. Exige a
+ruta donde queda en el repo. El archivo es el mismo en los 17 stacks. Exige a
 cada `SKILL.md`:
 
 - frontmatter con `name` igual a la carpeta y `description` de 35 a 1024 caracteres;
@@ -238,7 +247,7 @@ cada `SKILL.md`:
 - al menos cinco pasos numerados en el procedimiento y 45 líneas en total;
 - enlaces relativos que existan.
 
-La suite lo corre contra las plantillas de los 12 stacks
+La suite lo corre contra las plantillas de los 17 stacks
 ([`tests/test_skills_de_stack.py`](../tests/test_skills_de_stack.py)); necesita
 `node` en el PATH y falla si no está. Una skill nueva o un stack nuevo que no
 cumpla el contrato deja la suite en rojo. Para validar las copias de un repo:

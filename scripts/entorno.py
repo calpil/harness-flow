@@ -64,14 +64,17 @@ def host_agente() -> str:
         return "grok"
     if any(_marca_encendida(os.environ.get(k)) for k in ("CODEX_THREAD_ID", "CODEX_SESSION_ID")):
         return "gpt"
-    if any(_marca_encendida(os.environ.get(k)) for k in ("ANTIGRAVITY_AGENT", "GEMINI_CLI")):
+    if any(_marca_encendida(os.environ.get(k))
+           for k in ("ANTIGRAVITY_AGENT", "ANTIGRAVITY_CLI_ALIAS", "GEMINI_CLI", "GEMINI_AGENT")):
         return "gemini"
     # No resolve(): un symlink en .grok, .gemini, .agents o .claude puede apuntar al clone de Hermes.
     for padre in Path(__file__).absolute().parents:
         if padre.name == "skills" and padre.parent.name == ".grok":
             return "grok"
     for padre in Path(__file__).absolute().parents:
-        if padre.name == "skills" and (padre.parent.name == ".gemini" or padre.parent.parent.name == ".gemini"):
+        if padre.name in ("skills", "plugins") and (
+            padre.parent.name == ".gemini" or padre.parent.parent.name == ".gemini"
+        ):
             return "gemini"
     codex_home = os.environ.get("CODEX_HOME")
     codex_home = Path(codex_home).expanduser().absolute() if codex_home else None

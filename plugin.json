@@ -1,0 +1,22 @@
+{
+  "name": "harness-flow",
+  "displayName": "Harness Flow",
+  "version": "1.0.0",
+  "description": "Proceso spec-driven con gates ejecutables deterministas para proyectos multi-repo (microservices y serverless): spec aprobado, TDD vertical, review aislado, guardrails y cierre medido.",
+  "author": {
+    "name": "calpil",
+    "url": "https://github.com/calpil"
+  },
+  "keywords": [
+    "spec-driven",
+    "gates",
+    "multi-repo",
+    "microservices",
+    "serverless",
+    "code-review",
+    "guardrails"
+  ],
+  "homepage": "https://github.com/calpil/harness-flow",
+  "repository": "https://github.com/calpil/harness-flow",
+  "license": "MIT"
+}

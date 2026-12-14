@@ -1,0 +1,159 @@
+{
+  "id": "architecture-serverless",
+  "name": "CALPIL Serverless Architecture GCP Stack",
+  "version": "1.0.0",
+  "language": "golang",
+  "framework": "gcp-serverless",
+  "architecture": "serverless-polyrepo",
+  "description": "Arquitectura de referencia 100% Serverless en GCP (0 VMs, 0 SQL, scale-to-zero) en modalidad polyrepo con núcleo compartido (services/pkg-*-core), Cloud Run Functions Gen 2 Go Hexagonal Ligero (services/*fn-*), Terraform >= 1.9 (infra/) y Firebase Hosting sellado SHA-256 (frontend/).",
+  "detection": {
+    "files_any": [
+      "services",
+      "infra"
+    ],
+    "requires_any": [
+      "services/pkg-*-core",
+      "services/*fn-*/function.go",
+      "infra/modules/cloud-run-function"
+    ],
+    "strong_indicators": [
+      "services/pkg-*-core",
+      "services/*fn-*/function.go",
+      "infra/stacks/workload",
+      "infra/stacks/shared-edge",
+      "infra/modules/cloud-run-function",
+      "frontend/firebase.json",
+      "frontend/scripts/guardia-deploy.mjs"
+    ],
+    "anti_indicators": [
+      "function.go",
+      "cmd/server/main.go"
+    ]
+  },
+  "normative": {
+    "rules": [
+      "architecture.md",
+      "dependencies.md",
+      "security.md",
+      "testing.md"
+    ],
+    "skills": [
+      "add-api-endpoint",
+      "add-event-worker",
+      "add-function",
+      "add-persistence",
+      "architecture-review",
+      "dependency-review",
+      "prepare-release",
+      "security-review",
+      "write-tests"
+    ],
+    "architecture_constraints": {
+      "shared_core_purity": {
+        "path_pattern": "services/pkg-*-core/contracts/**",
+        "forbidden_imports": [
+          "net/http",
+          "github.com/go-chi/chi",
+          "cloud.google.com/go",
+          "firebase.google.com/go",
+          "github.com/GoogleCloudPlatform/functions-framework-go",
+          "github.com/cloudevents/sdk-go",
+          "database/sql",
+          "github.com/jackc/pgx"
+        ],
+        "rationale": "El núcleo compartido es transversal y no monolítico; contracts/ es Go puro sin transporte ni SDKs GCP."
+      },
+      "function_boundaries": {
+        "path_pattern": "services/*fn-*/internal/{domain,application}/**",
+        "required_entrypoint": "services/*fn-*/function.go",
+        "rationale": "Cada Cloud Run Function Gen 2 mantiene domain puro, application aislado y function.go como único Composition Root."
+      },
+      "zero_trust_serverless": {
+        "firestore_server_authoritative": "allow write: if false",
+        "private_workers_auth": "ALLOW_INTERNAL_ONLY + IAM roles/run.invoker + Google OIDC",
+        "anti_ssrf_webhooks": "HTTPS obligatorio, sin redirecciones y bloqueo DNS/IP privada/metadata",
+        "frontend_sealed_deploy": "guardia-deploy.mjs con verificación SHA-256 en predeploy"
+      },
+      "security_headers_and_errors": {
+        "problem_details_rfc": "RFC 7807 (application/problem+json)",
+        "security_headers": [
+          "X-Content-Type-Options",
+          "X-Frame-Options",
+          "Referrer-Policy",
+          "Content-Security-Policy"
+        ],
+        "correlation_id": "X-Correlation-ID"
+      },
+      "testing_standards": {
+        "forbidden_calls": [
+          "time.Sleep"
+        ],
+        "required_flags": [
+          "-race"
+        ],
+        "terraform_mock_tests": "*.tftest.hcl",
+        "inmemory_repository_pattern": true
+      }
+    }
+  },
+  "runners": {
+    "test_command": "make validate",
+    "race_command": "make test-go",
+    "terraform_command": "make test-tf",
+    "skills_validator": "node scripts/validate-agent-skills.mjs"
+  },
+  "layout": {
+    "codigo": [
+      "**/*.go",
+      "infra/**/*.tf",
+      "frontend/src/**/*.ts",
+      "frontend/scripts/**/*.mjs"
+    ],
+    "excluir": [
+      "**/*_test.go",
+      "**/*.test.mjs",
+      "**/*.spec.ts",
+      "**/*.tftest.hcl",
+      "**/vendor/**",
+      "**/testdata/**",
+      "**/node_modules/**",
+      "**/.terraform/**",
+      "scripts/**"
+    ],
+    "normalizado": [
+      "services/pkg-*-core/contracts/**",
+      "services/pkg-*-core/platform/**",
+      "services/pkg-*-core/adapters/**",
+      "services/*fn-*/function.go",
+      "services/*fn-*/cmd/**",
+      "services/*fn-*/internal/domain/**",
+      "services/*fn-*/internal/application/**",
+      "services/*fn-*/internal/adapter/**",
+      "services/*fn-*/internal/platform/**",
+      "infra/modules/**",
+      "infra/stacks/**",
+      "frontend/scripts/**",
+      "frontend/src/**"
+    ]
+  },
+  "documentation": {
+    "official_docs": "https://cloud.google.com/functions/docs",
+    "security_advisories": "https://pkg.go.dev/vuln/",
+    "context7": {
+      "library_id": "/googlecloudplatform/functions-framework-go",
+      "ecosystem": "go",
+      "suggested_queries": [
+        "Cloud Run Functions Gen 2 Go HTTP Eventarc Pub/Sub OIDC",
+        "Terraform google_cloudfunctions2_function and Cloud Armor WAF",
+        "Cloud Firestore Security Rules server authoritative and Firebase Hosting"
+      ]
+    }
+  },
+  "security_audit": {
+    "command": "govulncheck ./...",
+    "module_globs": [
+      "services/*/go.mod"
+    ],
+    "minimum_version": "1.27.0"
+  }
+}

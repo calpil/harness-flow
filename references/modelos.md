@@ -458,49 +458,46 @@ hijo solo las partes baratas de ese AC y que lo diga en la evidencia ("suites:
 las mide verify"). Correrlas dos veces seguidas no agrega evidencia y en una
 maquina cargada produce rojos de infraestructura.
 
-## Gemini 4 (Carbon / Argon / Hydrogen) en AGY, Gemini CLI y Hermes
+## Gemini 4 (Carbon / Neon / Hydrogen) en AGY, Gemini CLI y Hermes
 
-Cuando la tarea corre sobre Gemini 4 en AGY / Antigravity, Gemini CLI o Hermes, el modelo y el effort se asignan por rol (consulta programática: `$PY "$H/modelo.py" gemini --rol <rol>` o `--todos`; guía completa del host en [`references/gemini.md`](gemini.md)):
-- **Producto (Rol 0) y Leader (Rol 1):** `Gemini 4 Carbon (High)` (`gemini-4-carbon`), effort `high`.
-- **Implementer (Rol 2) y Revisor independiente (Rol 3):** `Gemini 4 Argon (High)` (`gemini-4-argon`), effort `high`.
-- **Cierre (Rol 4) y Estado / rutinas:** `Gemini 4 Hydrogen` (`gemini-4-hydrogen`).
+Cuando la tarea corre sobre Gemini 4 en AGY / Antigravity, Gemini CLI o Hermes, el modelo y el effort se asignan por rol segun los modelos reales de `agy models` (consulta programática: `$PY "$H/modelo.py" gemini --rol <rol>` o `--todos`; guía completa del host en [`references/gemini.md`](gemini.md)):
+- **Producto (Rol 0) y Leader (Rol 1):** `Gemini 4 Carbon (High)` (`gemini-4-carbon-high`), effort `high`.
+- **Implementer (Rol 2):** `Gemini 4 Neon (High)` (`gemini-4-neon-high`), effort `high`.
+- **Revisor independiente (Rol 3):** `Gemini 4 Neon (XHigh)` en ronda 1 (`gemini-4-neon-xhigh`) y `Gemini 4 Neon (High)` en seguimiento (`gemini-4-neon-high`).
+- **Cierre (Rol 4):** `Gemini 4 Hydrogen (Medium)` (`gemini-4-hydrogen-medium`).
+- **Estado y rutinas:** `Gemini 4 Hydrogen (Low)` (`gemini-4-hydrogen-low`).
 
 | Rol | Modelo | Effort | Como corre en AGY | Como corre en Gemini CLI | Como corre en Hermes |
 | --- | --- | --- | --- | --- | --- |
-| 0 Producto: PRD/SDD | `Gemini 4 Carbon` (`gemini-4-carbon`) | `high` | Sesion principal (`Gemini 4 Carbon (High)`) | `gemini -m gemini-4-carbon` | Sesion o `--provider gemini -m gemini-4-carbon --reasoning high` |
-| 1 Leader: spec y AC | `Gemini 4 Carbon` (`gemini-4-carbon`) | `high` | Sesion principal (`Gemini 4 Carbon (High)`) | `gemini -m gemini-4-carbon` | Sesion o `--provider gemini -m gemini-4-carbon --reasoning high` |
-| 2 Implementer | `Gemini 4 Argon` (`gemini-4-argon`) | `high` | Sesion principal (pair, `Gemini 4 Argon (High)`) o `invoke_subagent` (`self`, `inherit`) / `swarm` (`model="Gemini 4 Argon (High)"`) | `gemini -m gemini-4-argon` | Sesion (`gemini-4-argon`) o `delegate_task` |
-| 3 Revisor independiente | `Gemini 4 Argon` (`gemini-4-argon`) | `high` | `invoke_subagent` (`TypeName: "self"`, `Model: "inherit"`, `Workspace: "inherit"`) desde `Argon High`, o `swarm(action="add", model="Gemini 4 Argon (High)")` | `gemini -m gemini-4-argon -p ...` (instancia nueva sin historial) | `delegate_task` (`gemini-4-argon`) con el briefing en `context` |
-| 4 Cierre | `Gemini 4 Hydrogen` (`gemini-4-hydrogen`) | `medium` / `high` | Gates Python + sesion principal (`Gemini 4 Hydrogen`) | Gates Python + `gemini -m gemini-4-hydrogen` | Gates Python + sesion (`gemini-4-hydrogen`) |
-| Estado y rutinas | `Gemini 4 Hydrogen` (`gemini-4-hydrogen`) | `low` o `medium` | Gates Python + sesion principal (`Gemini 4 Hydrogen`) | Gates Python + `gemini -m gemini-4-hydrogen` | Gates Python + sesion (`gemini-4-hydrogen`) |
+| 0 Producto: PRD/SDD | `Gemini 4 Carbon (High)` (`gemini-4-carbon-high`) | `high` | Sesion principal (`Gemini 4 Carbon (High)`) o `agy -p --model gemini-4-carbon-high --effort high` | `gemini -m gemini-4-carbon` | Sesion o `--provider gemini -m gemini-4-carbon --reasoning high` |
+| 1 Leader: spec y AC | `Gemini 4 Carbon (High)` (`gemini-4-carbon-high`) | `high` | Sesion principal (`Gemini 4 Carbon (High)`) | `gemini -m gemini-4-carbon` | Sesion o `--provider gemini -m gemini-4-carbon --reasoning high` |
+| 2 Implementer | `Gemini 4 Neon (High)` (`gemini-4-neon-high`) | `high` | Sesion principal (pair, `Gemini 4 Neon (High)`) o delegado con `invoke_subagent` (`self`, `inherit`) / `agy -p --model gemini-4-neon-high --effort high --add-dir <wt>` | `gemini -m gemini-4-neon` | Sesion (`gemini-4-neon`) o `delegate_task` |
+| 3 Revisor independiente | `Gemini 4 Neon` (`gemini-4-neon-xhigh` / `high`) | `xhigh` (r1) / `high` (r2) | `invoke_subagent` (`TypeName: "self"`, `Model: "inherit"`, `Workspace: "inherit"`) desde Neon, o `agy -p --model gemini-4-neon-xhigh --effort xhigh --add-dir <wt>` | `gemini -m gemini-4-neon -p ...` (instancia nueva sin historial) | `delegate_task` (`gemini-4-neon`) con el briefing en `context` |
+| 4 Cierre | `Gemini 4 Hydrogen (Medium)` (`gemini-4-hydrogen-medium`) | `medium` | Gates Python + sesion principal (`Gemini 4 Hydrogen (Medium)`) | Gates Python + `gemini -m gemini-4-hydrogen` | Gates Python + sesion (`gemini-4-hydrogen`) |
+| Estado y rutinas | `Gemini 4 Hydrogen (Low)` (`gemini-4-hydrogen-low`) | `low` | Gates Python + sesion principal (`Gemini 4 Hydrogen (Low)`) | Gates Python + `gemini -m gemini-4-hydrogen` | Gates Python + sesion (`gemini-4-hydrogen`) |
 
 ### En AGY / Antigravity (`agy`)
 
 - **Instalacion global**: AGY descubre `.agents/skills/` solo dentro del arbol
   del proyecto (subiendo hasta `.git`). Para que `harness-flow` este disponible
   en cualquier workspace de la maquina, enlazala en `~/.gemini/config/skills/harness-flow`
-  (AGY tambien descubre `~/.gemini/skills/`; ademas de `~/.agents/skills/harness-flow` para Gemini CLI, Codex y Grok).
-- **Modelo y effort por rol**: se seleccionan en la sesion o en `~/.gemini/antigravity-cli/settings.json`:
-  - **Producto y Leader:** `"model": "Gemini 4 Carbon (High)"`.
-  - **Implementer y Revisor:** `"model": "Gemini 4 Argon (High)"`.
-  - **Cierre, estado y rutinas:** `"model": "Gemini 4 Hydrogen"` (o `Gemini 4 Hydrogen (High)`).
+  (y opcionalmente como plugin nativo en `~/.gemini/config/plugins/harness-flow` para activar `hooks.json`).
+- **Modelo y effort por rol**: se seleccionan en la sesion, en `~/.gemini/antigravity-cli/settings.json` o por invocacion con `agy -p --model <id> --effort <nivel>`:
+  - **Producto y Leader:** `"model": "Gemini 4 Carbon (High)"` (`gemini-4-carbon-high`).
+  - **Implementer:** `"model": "Gemini 4 Neon (High)"` (`gemini-4-neon-high`).
+  - **Revisor:** `"model": "Gemini 4 Neon (XHigh)"` en ronda 1 (`gemini-4-neon-xhigh`) y `"Gemini 4 Neon (High)"` en seguimiento (`gemini-4-neon-high`).
+  - **Cierre:** `"model": "Gemini 4 Hydrogen (Medium)"` (`gemini-4-hydrogen-medium`); **Estado:** `"Gemini 4 Hydrogen (Low)"` (`gemini-4-hydrogen-low`).
   `invoke_subagent` solo admite `Model: "inherit" | "pro" | "flash" | "flash_lite"` y **no** tiene parametro `effort` por llamada:
   la regla de AGY exige pasar `Model: "inherit"` salvo pedido explicito del
-  usuario, por lo que implementer (`--delegado`) y revisor heredan tanto el
-  modelo (`Gemini 4 Argon (High)`) como el effort (`high`) de la sesion.
-- **Revisor aislado**: usa `invoke_subagent` con `TypeName: "self"`,
-  `Model: "inherit"` y `Workspace: "inherit"`. En `Prompt`, pega la salida
-  completa de `revision.py --feature <id> --briefing` mas la instruccion de
-  seguir el cuerpo de `<skill>/agents/revisor.md` ignorando su frontmatter.
-  **No uses `TypeName: "research"`**: en AGY el subagente `research` es de solo
-  lectura (carece de `run_command` y `write_file`/`write_to_file`), asi que no puede ejecutar
-  los comandos de verificacion de los AC ni escribir `docs/review-<id>.md`.
+  usuario, por lo que implementer (`--delegado`) y revisor heredan el modelo y effort de la sesion. Si necesitas otro modelo sin cambiar tu sesion, usa `agy -p --model <id> --effort <nivel>` (NO inicies `swarm` sin `/swarm` explicito del usuario).
+- **Revisor aislado**: guarda briefings grandes (>40 KB) en `<artifactDir>/scratch/briefing-<id>.md` y lanza `invoke_subagent` con `TypeName: "self"`, `Model: "inherit"` y `Workspace: "inherit"` (o `agy -p --model gemini-4-neon-xhigh --effort xhigh --add-dir <worktree>`). Indica leer el briefing completo y seguir el cuerpo de `<skill>/agents/revisor.md` ignorando su frontmatter.
+  **No uses `TypeName: "research"`** (es solo lectura: no puede correr comandos de AC ni escribir `docs/review-<id>.md`).
   Alternativa: registrar un subagente para la conversacion con
   `define_subagent(Name="revisor", EnableWriteTools=True, EnableMCPTools=True, ...)`
   usando el cuerpo de `agents/revisor.md` y lanzarlo con `invoke_subagent` (sin
   `EnableMCPTools=True` pierde `codebase-memory-mcp`, `graphify-mcp` y `context7`).
 - **MCP de grafos en AGY (`codebase-memory-mcp` + `graphify-mcp`)**: registra ambos
-  servidores en la configuracion MCP de AGY/Gemini (`codebase-memory-mcp` para simbolos,
+  servidores en `~/.gemini/config/mcp_config.json` (`codebase-memory-mcp` para simbolos,
   `trace_path`, `get_code_snippet` y `check_index_coverage`; `graphify-mcp` para
   `query_graph`, `get_neighbors`, `god_nodes` y `shortest_path`). Cuando un subagente
   no herede herramientas MCP (o si el daemon cbm tiene el enlace cortado), ejecuta las
@@ -509,9 +506,9 @@ Cuando la tarea corre sobre Gemini 4 en AGY / Antigravity, Gemini CLI o Hermes, 
 - **Implementer (pair por defecto vs `--delegado`)**: el modo por defecto es `pair`
   en la sesion principal (ciclo tras ciclo sin pausar; `ask_question` solo ante
   decisiones reales). Si se pide `--delegado`, confirma que la sesion esta en
-  `Gemini 4 Argon (High)` y lanza `invoke_subagent` con `TypeName: "self"`,
-  `Model: "inherit"`, `Workspace: "inherit"` (o usa `swarm(action="add", model="Gemini 4 Argon (High)")`),
-  con el brief completo de `contexto.py brief --feature <id>` y seguir el cuerpo de
+  `Gemini 4 Neon (High)` y lanza `invoke_subagent` (`TypeName: "self"`,
+  `Model: "inherit"`, `Workspace: "inherit"`) o `agy -p --model gemini-4-neon-high --effort high --add-dir <worktree>`,
+  pasando el brief completo de `contexto.py brief --feature <id>` (en `scratch/` si supera 40 KB) y seguir el cuerpo de
   `<skill>/agents/implementer.md` ignorando su frontmatter.
 - **Shell**: cada `run_command` (salvo terminal persistente) abre un subproceso
   nuevo; pega siempre el `eval` de `entorno.py --shell` en la misma llamada.
@@ -519,16 +516,16 @@ Cuando la tarea corre sobre Gemini 4 en AGY / Antigravity, Gemini CLI o Hermes, 
 ### En Gemini CLI (`gemini`)
 
 - Pasa el modelo por rol con `-m`: `gemini -m gemini-4-carbon` (Producto/Leader),
-  `gemini -m gemini-4-argon` (Implementer/Revisor) y `gemini -m gemini-4-hydrogen`
+  `gemini -m gemini-4-neon` (Implementer/Revisor) y `gemini -m gemini-4-hydrogen`
   (Cierre/Estado).
 - Gemini CLI no tiene `invoke_subagent` ni `ask_question`: para el Rol 3 (Revisor)
-  lanza una sesion nueva sin historial (`gemini -m gemini-4-argon -p ...`) desde la
+  lanza una sesion nueva sin historial (`gemini -m gemini-4-neon -p ...`) desde la
   raiz del proyecto, y en Modo Pair usa formularios estructurados en Markdown.
-- Detalle de `GEMINI.md`, `gemini_sesion.py` y Context7: [`references/gemini.md`](gemini.md).
+- Detalle de `GEMINI.md`, `gemini_sesion.py`, hooks y Context7: [`references/gemini.md`](gemini.md).
 
-### En Hermes con Gemini 4 (Carbon / Argon / Hydrogen)
+### En Hermes con Gemini 4 (Carbon / Neon / Hydrogen)
 
-- Lanza Hermes con `--provider gemini -m <gemini-4-carbon|gemini-4-argon|gemini-4-hydrogen> --reasoning high`
+- Lanza Hermes con `--provider gemini -m <gemini-4-carbon|gemini-4-neon|gemini-4-hydrogen> --reasoning high`
   segun el rol (requiere `GEMINI_API_KEY` o `GOOGLE_API_KEY` en `~/.hermes/.env`).
 - **Limite actual de effort en Hermes**: en `agent/transports/chat_completions.py`
   (`_build_gemini_thinking_config`), Hermes solo traduce `reasoning.effort` a
@@ -553,7 +550,7 @@ paradas que lo piden. Para mantener baja latencia entre ciclos sin perder rigor:
 | --- | --- | --- | --- |
 | **OpenAI (Codex / Hermes)** | `gpt-6-astra` o `gpt-6.1-sol` en la sesion | `medium` por defecto; `high` si el paso resuelve concurrencia o migracion | Formulario estructurado Markdown (`[A]`, `[B]`, `[C]`) con opción recomendada |
 | **Claude 5.5 (Claude Code / Hermes)** | Sesion en `claude-opus-5-5` (decision del usuario; Sonnet solo al delegar) | `high` (o `medium` si se prioriza velocidad; `xhigh` ante riesgo concreto) | Preguntas interactivas estructuradas con opciones claras |
-| **Gemini 4 (AGY / Gemini CLI / Hermes)** | `Gemini 4 Argon (High)` en AGY (`gemini-4-argon` en CLI y Hermes) | `high` (`Gemini 4 Argon (High)`) | `ask_question` en AGY; formulario Markdown en Gemini CLI; `clarify` en Hermes |
+| **Gemini 4 (AGY / Gemini CLI / Hermes)** | `Gemini 4 Neon (High)` en AGY (`gemini-4-neon-high`; `gemini-4-neon` en CLI y Hermes) | `high` (`Gemini 4 Neon (High)`) | `ask_question` en AGY; formulario Markdown en Gemini CLI; `clarify` en Hermes |
 | **Grok** | Modelo activo de la sesion | El de la sesion: `spawn_subagent` no acepta effort. Espera del revisor en [grok.md](grok.md) | Opciones estructuradas en Markdown |
 | **Kimi Code** | Modelo activo de la sesion en Kimi | Sesion principal; el Rol 3 sigue corriendo en el subagente `revisor` | Formulario Markdown con opciones |
 

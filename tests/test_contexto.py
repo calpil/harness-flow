@@ -591,10 +591,13 @@ if __name__ == "__main__":
 
 def setUpModule():
     """Ninguna prueba de este modulo mira los procesos reales: la maquina puede tener
-    un daemon cbm huerfano y `ps`/`lsof` no son parte de lo que se prueba aqui."""
+    un daemon cbm huerfano o modo aislado global (~/.cbm/modo-aislado) activo."""
     p = mock.patch.object(contexto, "_cbm_daemon_sin_socket", return_value=[])
     p.start()
     unittest.addModuleCleanup(p.stop)
+    env = mock.patch.dict(os.environ, {"HARNESS_CBM_GLOBAL": "1"})
+    env.start()
+    unittest.addModuleCleanup(env.stop)
 
 
 class CbmIndexarTests(unittest.TestCase):
@@ -622,7 +625,7 @@ class CbmIndexarTests(unittest.TestCase):
         ok = '{"status":"indexed"}'
         llamadas = []
 
-        def fake(tool, args, cwd):
+        def fake(tool, args, cwd, **_kw):
             llamadas.append(tool)
             return (0, ok)
 
@@ -719,7 +722,8 @@ class _CbmBase(unittest.TestCase):
 
     def setUp(self):
         env = mock.patch.dict(os.environ, {"HARNESS_SIN_CBM": "",
-                                           "HARNESS_CBM_ESPERA_S": "0"})
+                                           "HARNESS_CBM_ESPERA_S": "0",
+                                           "HARNESS_CBM_GLOBAL": "1"})
         env.start()
         self.addCleanup(env.stop)
         self.tmp = tempfile.TemporaryDirectory()
@@ -769,7 +773,7 @@ class _CbmBase(unittest.TestCase):
         """Ejecuta cbm_indexar con un cli falso; devuelve (parte, llamadas)."""
         llamadas = []
 
-        def fake(tool, args, cwd):
+        def fake(tool, args, cwd, **_kw):
             llamadas.append((tool, args.get("repo_path")))
             return respuestas(tool, len(llamadas))
 

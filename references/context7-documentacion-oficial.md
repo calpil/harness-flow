@@ -44,12 +44,15 @@ Los modelos de lenguaje (LLMs) tienen fechas de corte de entrenamiento fijas (*k
   ```
 * **AGY / Antigravity** (`~/.gemini/config/mcp_config.json`, dentro de `mcpServers`):
   ```json
-  { "context7": { "serverUrl": "https://mcp.context7.com/mcp" } }
+  { "context7": { "url": "https://mcp.context7.com/mcp" } }
   ```
+  (La clave legacy `"serverUrl"` también es aceptada, pero `"url"` es la recomendada.)
   En AGY las tools de Context7 entran como **MCP lazy-loaded**: lee primero el schema en
   `<appDataDir>/mcp/context7/<toolName>.json` y llama `call_mcp_tool(ServerName="context7",
   ToolName="query-docs"|"resolve-library-id", Arguments=...)`. En AGY el brief lo recuerda
-  automáticamente bajo la línea `Context7:`.
+  automáticamente bajo la línea `Context7:`. Si el presupuesto de personalizaciones de AGY
+  se satura (muchos plugins activos con >100 skills), las tools MCP pueden quedar deshabilitadas:
+  desactiva plugins sin uso con `agy plugin disable <nombre>` para liberar el cupo.
 * **Grok:**
   ```bash
   grok mcp add --transport http context7 https://mcp.context7.com/mcp
@@ -95,6 +98,9 @@ Reinicia el agente después de configurarlo. Si en un host no está disponible:
 | Stack Tecnológico | Context7 Library ID | Documentación Oficial | Scanner de Vulnerabilidades | Versión Mínima Soportada |
 | :--- | :--- | :--- | :--- | :--- |
 | **`golang-hexagonal`** | `/golang/go`, `/go-chi/chi` | [go.dev/doc](https://go.dev/doc/) | `govulncheck ./...` | Go 1.23+ (recomendado 1.24+) |
+| **`fn-golang`** | `/googlecloudplatform/functions-framework-go`, `/golang/go` | [cloud.google.com/functions/docs](https://cloud.google.com/functions/docs) | `govulncheck ./...` | Go 1.27+ |
+| **`golang-serverless-core`** | `/golang/go` | [pkg.go.dev/cloud.google.com/go](https://pkg.go.dev/cloud.google.com/go) | `govulncheck ./...` | Go 1.27+ |
+| **`architecture-serverless`** | `/googlecloudplatform/functions-framework-go`, `/golang/go` | [cloud.google.com/functions/docs](https://cloud.google.com/functions/docs) | `govulncheck ./...` (por módulo `services/*/go.mod`) | Go 1.27+ / Terraform 1.9+ |
 | **`angular-product`** | `/angular/angular` | [angular.dev](https://angular.dev) | `npm audit --audit-level=high` | Angular 19+ |
 | **`dotnet-hexagonal`** | `/dotnet/runtime` | [learn.microsoft.com/dotnet](https://learn.microsoft.com/en-us/dotnet/) | `dotnet list package --vulnerable` | .NET 8.0 LTS / .NET 10.0+ |
 | **`dotnet-layered`** | `/dotnet/aspnetcore.docs` | [learn.microsoft.com/aspnet/core](https://learn.microsoft.com/en-us/aspnet/core/) | `dotnet list package --vulnerable --include-transitive` | .NET 10.0+ |
@@ -103,6 +109,8 @@ Reinicia el agente después de configurarlo. Si en un host no está disponible:
 | **`nextjs-product`** | `/vercel/next.js` | [nextjs.org/docs](https://nextjs.org/docs) | `npm audit --audit-level=high` | Next.js 15+ / React 19 |
 | **`springboot-hexagonal`** | `/websites/spring_io_spring-boot` | [docs.spring.io](https://docs.spring.io/spring-boot/) | `./mvnw org.owasp:dependency-check-maven:check` | Java 21 LTS / Spring Boot 3.4+ |
 | **`nestjs-hexagonal`** | `/nestjs/docs.nestjs.com` | [docs.nestjs.com](https://docs.nestjs.com) | `npm audit --audit-level=high` | NestJS 10+ |
+| **`nestjs-bff`** | `/nestjs/docs.nestjs.com` | [docs.nestjs.com](https://docs.nestjs.com) | `npm audit --audit-level=high` | NestJS 12+ / Node 24 |
+| **`nestjs-layered`** | `/nestjs/docs.nestjs.com` | [docs.nestjs.com](https://docs.nestjs.com) | `npm audit --audit-level=high` | NestJS 11+ |
 | **`python-dataproduct`** | `/websites/fastapi_tiangolo` (Polars: resolver con `resolve-library-id`) | [fastapi.tiangolo.com](https://fastapi.tiangolo.com) | `pip-audit` o `safety check` | Python 3.12+ (recomendado 3.14) |
 | **`ios-swiftui-clean`** | `/swiftlang/swift` | [developer.apple.com/documentation/swift](https://developer.apple.com/documentation/swift) | `osv-scanner --lockfile=Package.resolved` | Swift tools 6.0+ |
 | **`android-compose-clean`** | `/websites/developer_android_develop_ui_compose` | [developer.android.com/docs](https://developer.android.com/docs) | `./gradlew dependencyCheckAnalyze` | Kotlin 2.0.0+ |

@@ -147,14 +147,21 @@ def cmd_briefing(a) -> None:
 
     print("=" * 72)
     print("CONTEXTO PARA EL SUBAGENTE REVISOR "
-          "(delegate_task en Hermes | Agent en Claude Code | invoke_subagent 'self' / swarm en AGY | "
-          "gemini -m gemini-4-argon -p en Gemini CLI | spawn_subagent en Grok)")
+          "(delegate_task en Hermes | Agent en Claude Code | invoke_subagent 'self' / agy -p en AGY | "
+          "gemini -m gemini-4-neon -p en Gemini CLI | spawn_subagent en Grok)")
     print("=" * 72)
     try:
         import modelo
         lineas_mod = modelo.lineas_modelo_gemini("revisor")
         if lineas_mod:
             print("\n".join(lineas_mod) + "\n")
+    except Exception:
+        pass
+    try:
+        import arquitectura_proyecto
+        lineas_perf = arquitectura_proyecto.lineas_contexto(p["root"], data, rol="revisor")
+        if lineas_perf:
+            print("\n".join(lineas_perf) + "\n")
     except Exception:
         pass
     for x in (aviso_arbol, aviso_diff):

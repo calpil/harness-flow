@@ -53,9 +53,9 @@ class SemverYVersionMinimaTests(unittest.TestCase):
         self.assertTrue(seguridad.version_menor(">=3.10", "3.11"))
         self.assertFalse(seguridad.version_menor(">=3.12", "3.11"))
 
-    def test_todos_los_doce_stacks_declaran_minimum_version_y_sin_fallback_muerto(self):
+    def test_todos_los_stacks_declaran_minimum_version_y_sin_fallback_muerto(self):
         manifests = stack.listar_stacks_disponibles()
-        self.assertEqual(12, len(manifests))
+        self.assertEqual(17, len(manifests))
         for m in manifests:
             sa = m.get("security_audit") or {}
             with self.subTest(stack=m["id"]):
@@ -89,6 +89,32 @@ class SemverYVersionMinimaTests(unittest.TestCase):
         escribir(nest_repo / "package.json", json.dumps({"dependencies": {"@nestjs/core": "^9.4.0"}}))
         res_nest = stack.auditar_seguridad_y_versiones(nest_repo, "nestjs-hexagonal")
         self.assertTrue(any("NestJS" in w and "10.0.0" in w for w in res_nest["warnings"]), res_nest["warnings"])
+
+        # Go serverless (fn-golang y architecture-serverless: Go 1.24 < 1.27.0)
+        fn_repo = tmp / "fn-viejo"
+        escribir(fn_repo / "go.mod", "module demo/fn\n\ngo 1.24\n")
+        res_fn = stack.auditar_seguridad_y_versiones(fn_repo, "fn-golang")
+        self.assertTrue(any("1.24" in w and "1.27.0" in w for w in res_fn["warnings"]), res_fn["warnings"])
+
+        srv_repo = tmp / "srv-viejo"
+        escribir(srv_repo / "services" / "fn-api" / "go.mod", "module demo/fn-api\n\ngo 1.25\n")
+        res_srv = stack.auditar_seguridad_y_versiones(srv_repo, "architecture-serverless")
+        self.assertTrue(any("services/fn-api/go.mod" in w and "1.27.0" in w for w in res_srv["warnings"]),
+                        res_srv["warnings"])
+
+        # NestJS BFF (< 12.0.0) y NestJS Layered (< 11.0.0)
+        bff_repo = tmp / "bff-viejo"
+        escribir(bff_repo / "package.json", json.dumps({"dependencies": {"@nestjs/core": "^11.0.0"}}))
+        res_bff = stack.auditar_seguridad_y_versiones(bff_repo, "nestjs-bff")
+        self.assertTrue(any("NestJS" in w and "12.0.0" in w for w in res_bff["warnings"]), res_bff["warnings"])
+
+        lay_repo = tmp / "lay-viejo"
+        escribir(lay_repo / "package.json", json.dumps({"dependencies": {"@nestjs/core": "^10.4.0"}}))
+        res_lay = stack.auditar_seguridad_y_versiones(lay_repo, "nestjs-layered")
+        self.assertTrue(any("NestJS" in w and "11.0.0" in w for w in res_lay["warnings"]), res_lay["warnings"])
+
+        # Terraform lockfile reconocido como archivo de dependencias
+        self.assertTrue(seguridad.es_archivo_dependencias("infra/stacks/workload/.terraform.lock.hcl"))
 
         # Python 3.10 (< 3.11)
         py_repo = tmp / "py-viejo"
