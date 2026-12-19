@@ -365,6 +365,38 @@ ronda: escalalo al usuario en el veredicto, con su evidencia.
             print()
     except Exception:
         pass
+    try:
+        import playbook
+        tipo = f.get("kind") or "feature"
+        print(f"PLAYBOOK {tipo.upper()} - lo que el revisor mira por el tipo:")
+        for x in playbook.seccion(tipo, "revisor"):
+            print(f"  {x.strip()}")
+        skills = playbook.lineas_skills(p, load_backlog(p), f, stext, "revisor", con_diff=True)
+        if skills:
+            print("SKILLS DEL PLAYBOOK para revisar" + (" (EXIGIDAS: un approved no se sella sin leerlas)"
+                                                         if f.get("playbook") else "") + ":")
+            print("\n".join(skills))
+        print()
+    except ValueError:
+        pass
+    import decision
+    if decision.de_la_feature(f):
+        print("DECISIONES DE IMPLEMENTACION (decision.py). Por cada una que se aparta del spec o del SDD, el "
+              "review la nombra (DI-n) y dice si se acepta y por que:")
+        for x in decision.lineas(f):
+            print(f"  {x}")
+        print()
+    if f.get("anti_relleno"):
+        try:
+            import relleno
+            pend, _ = relleno.pendientes(p, load_backlog(p), f)
+            if pend:
+                print(f"RELLENO PENDIENTE ({len(pend)}): un approved no se sella con esto; anotalo en el review:")
+                for x in relleno.lineas_pendientes(pend)[:20]:
+                    print(f"  [!]  {x}")
+                print()
+        except Exception as exc:
+            print(f"RELLENO: no se pudo medir ({exc})\n")
     print("-" * 72)
     print("DIFF DE LA FEATURE")
     print("-" * 72)

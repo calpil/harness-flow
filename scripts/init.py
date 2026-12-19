@@ -68,7 +68,7 @@ def main() -> None:
         d.mkdir(parents=True, exist_ok=True)
 
     backlog = h / "feature_list.json"
-    rules_init = dict(DEFAULT_RULES)
+    rules_init = dict(DEFAULT_RULES, require_playbook=True)   # proyecto nuevo: playbooks y sus gates activos
     if a.arquitectura:
         rules_init["arquitectura_proyecto"] = a.arquitectura
     if backlog.exists():
@@ -192,7 +192,7 @@ def _init_firestore(a, root: Path) -> None:
             "confluence_space": a.confluence_space, "issue_type": a.jira_issue_type,
         }, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
     archivos.update(locales)
-    rules_init = dict(DEFAULT_RULES)
+    rules_init = dict(DEFAULT_RULES, require_playbook=True)   # proyecto nuevo: playbooks y sus gates activos
     if a.arquitectura:
         rules_init["arquitectura_proyecto"] = a.arquitectura
     try:

@@ -556,6 +556,24 @@ def cmd_approve_spec(args) -> None:
                  f"     {sin_negativo}.\n"
                  "     Ejemplo: - AC-2 [costura: endpoint] [negativo]: sin token responde 401. `verificar: ...`")
 
+    # El tipo de tarea decide lo que el spec trae (references/playbooks/), y una decision de
+    # diseno abierta se resuelve antes de aprobar (arena.py). El playbook se activa por proyecto
+    # (rules.require_playbook) y rige desde la primera aprobacion: a un spec ya aprobado no se
+    # le cambia la regla.
+    import arena
+    import playbook
+    try:
+        con_playbook = bool(f.get("playbook")) or (not f.get("last_spec_sig") and playbook.regla(data["rules"]))
+    except ValueError as exc:
+        sys.exit(f"[!!] {exc}")
+    faltas = arena.problemas_decisiones(f, text)
+    if con_playbook:
+        faltas = playbook.problemas_spec(p, f, text) + faltas
+    if faltas:
+        sys.exit(f"[!!] el spec de #{f['id']} ({f.get('kind') or 'feature'}) no se sella todavia:\n"
+                 + "".join(f"     - {x}\n" for x in faltas)
+                 + f"     Playbook del tipo: playbook.py --feature {f['id']} --paso leader")
+
     import producto
     avisos = (producto.avisos_citas(p, f, text)
               + avisos_vertical_spec(text, data["rules"]))
@@ -587,6 +605,9 @@ def cmd_approve_spec(args) -> None:
         # Skills de libro (un libro por paso): con una norma en `si`, el acta exige todas
         # sus skills leidas. Tambien solo para los specs aprobados desde que existe.
         f["skills_libro"] = True
+        # Playbook del tipo, pasada anti-relleno y TDD en rojo (rules.require_playbook): rigen
+        # desde aqui, igual que arriba.
+        playbook.marcar(f, data["rules"])
     arquitectura.registrar_aprobacion(p, data, f)
     save_backlog(p, data)
     bitacora(p, f"spec #{f['id']} approved por {quien} ({len(acs)} AC)"
@@ -1179,6 +1200,41 @@ def cmd_revision(args) -> None:
         avisos_normas += [f"normas de ingenieria (aviso: el spec de #{f['id']} es anterior a la regla): {x}"
                           for x in sin_norma]
 
+    if args.veredicto == "approved":
+        faltas = []
+        if f.get("anti_relleno"):
+            import relleno
+            pend, errores = relleno.pendientes(p, data, f)
+            faltas += [f"relleno {x}" for x in relleno.lineas_pendientes(pend)]
+            avisos_normas += [f"anti-relleno sin medir: {e}" for e in errores]
+        if f.get("playbook"):
+            # Lo que el playbook exige antes de un approved (references/metodo-de-trabajo.md).
+            import decision
+            import enjambre
+            import playbook
+            stext = sp.read_text(encoding="utf-8")
+            if f.get("kind") == "investigacion":
+                faltas += playbook.problemas_investigacion(p, data, f)
+            faltas += playbook.problemas_rendimiento(p, f, stext)
+            faltas += [f"la decision {d['id']} se aparta del {d['se_aparta']['de']} ({d['se_aparta']['ref']}) y el "
+                       f"review no responde por ella: nombra {d['id']} y di si se acepta y por que"
+                       for d in decision.sin_respuesta(f, rtext)]
+            atras = enjambre.base_atrasada(p, data, f)
+            if atras:
+                faltas.append(f"la base cambio {len(atras)} archivo(s) que la feature tambien cambia ("
+                              + ", ".join(atras[:5]) + "): trae la base a la rama (git merge en su worktree), "
+                              "repite verify y revisa de nuevo esos archivos")
+            try:
+                faltas += playbook.skills_sin_leer(p, data, f, stext, normas.consultadas(p["root"], f["id"]))
+            except Exception as exc:
+                avisos_normas.append(f"no pude resolver las skills de stack de la feature: {exc}")
+        if faltas:
+            sys.exit(f"[!!] #{f['id']} no se sella como approved todavia:\n"
+                     + "".join(f"     - {x}\n" for x in faltas)
+                     + f"     Relleno: limpia (relleno.py check --feature {f['id']}) o declara el que sea legitimo\n"
+                     f"     (relleno.py declarar --feature {f['id']} --clave <clave> --motivo \"...\").\n"
+                     "     Un changes_requested se puede sellar igual para devolver el trabajo.")
+
     quien = _firmante(args.por)
     sello = (f"Revisado: {args.veredicto} · {now_iso()} · {quien} · "
              "estampado por gate.py revision")
@@ -1212,6 +1268,23 @@ def _multi_context(p, f, rules):
         return context(p, f, rules)
     except Invalid as exc:
         sys.exit(f"[!!] multi-repo: {exc}")
+
+def _verificar_tipo(p, data, f, text) -> tuple[int, list[str]]:
+    """Lo que el tipo de tarea exige medir en verify (references/playbooks/). (fallos, lineas del informe)."""
+    if not f.get("playbook"):
+        return 0, []
+    import playbook
+    timeout = int(data["rules"].get("verify_timeout_segundos", 900))
+    fallos, lineas, _ = playbook.verificar(p, data, f, text, timeout)
+    if not lineas:
+        return 0, []
+    estado = "PASS" if not fallos else "FAIL"
+    print(f"-- playbook {f.get('kind')}: {estado}")
+    for ln in lineas:
+        print(f"   {ln}")
+    return fallos, [f"## Playbook {f.get('kind')} — {estado}", "", "```", "\n".join(lineas) or "(nada que medir)",
+                    "```", ""]
+
 
 def cmd_verify(args) -> None:
     p = paths()
@@ -1252,6 +1325,9 @@ def cmd_verify(args) -> None:
                 sys.exit(1)
         except ValueError as exc:
             print(f"-- guardrails deterministas: FAIL ({exc})")
+            sys.exit(1)
+        fallos_tipo, _ = _verificar_tipo(p, data, f, text)
+        if fallos_tipo:
             sys.exit(1)
         return
     timeout = int(data["rules"].get("verify_timeout_segundos", 900))
@@ -1321,7 +1397,9 @@ def cmd_verify(args) -> None:
         print(f"-- guardrails deterministas: FAIL ({exc})")
         out += ["## Guardrails deterministas — FAIL", "", "```", str(exc), "```", ""]
 
-    fallos = fallos_ac + fallos_gr
+    fallos_tipo, lineas_tipo = _verificar_tipo(p, data, f, text)
+    out += lineas_tipo
+    fallos = fallos_ac + fallos_gr + fallos_tipo
     vp = p["docs"] / f"verify-{f['id']}.md"
     vp.parent.mkdir(parents=True, exist_ok=True)
     vp.write_text("\n".join(out), encoding="utf-8")
@@ -1329,6 +1407,7 @@ def cmd_verify(args) -> None:
                         "acs_declarados": len(acs),
                         "sin_comando": sin_comando,
                         "guardrails_fallos": fallos_gr,
+                        "playbook_fallos": fallos_tipo,
                         "enmiendas": n_enmiendas(f)}
     if contexto:
         from multirepo import Invalid, context

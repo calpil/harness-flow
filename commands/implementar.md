@@ -242,6 +242,22 @@ tests y tu la sellas. Un subagente no puede preguntar al usuario: te devuelve la
 parada. Si el spec ya la decide, respondele tu; si no, llevala al usuario, junto
 con las de las otras features, en un solo formulario.
 
+### Playbook del tipo: lo que el brief agrega
+
+El brief trae la seccion `PLAYBOOK <TIPO>` con los pasos del tipo de tarea, las skills del playbook (la del
+stack de cada repo y la de principios, con el comando que las lee y registra) y lo que el gate va a medir.
+En un proyecto con `rules.require_playbook`:
+
+- `verify` corre cada AC con comando sobre el codigo de la base con los tests de la rama, y ahi tiene que
+  fallar. Una guarda de regresion se marca `[invariante]`.
+- Una decision que el spec no cubre se anota con `decision.py anotar`; si se aparta del spec o del SDD, con
+  `--se-aparta`.
+- Antes de pedir el review, la pasada anti-relleno tiene que salir limpia:
+
+```bash
+eval "$(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/entorno.py" --shell)" && "$PY" "$H/relleno.py" check --feature $ARGUMENTS[0]
+```
+
 ## 6. Contrasta la evidencia
 
 Cuando vuelva, abre `docs/impl-$ARGUMENTS[0].md` en la raiz. Es un autoinforme:

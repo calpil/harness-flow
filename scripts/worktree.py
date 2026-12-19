@@ -178,7 +178,8 @@ def cmd_start(args) -> None:
                  + "".join(f"     - {b}\n" for b in bloq) +
                  "     Cierra primero sus dependencias antes de arrancar.")
 
-    rama = ("bugfix/" if f.get("kind") == "bug" else "feature/") + f"{fid}-{slug}"
+    import playbook
+    rama = playbook.prefijo_rama(f.get("kind")) + f"{fid}-{slug}"
     ahora = now_iso()
     desarrollo = sync_remoto.construir_desarrollo(yo, branch=rama, desde=ahora, offline=offline)
 

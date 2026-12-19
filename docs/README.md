@@ -66,8 +66,9 @@ flowchart TD
     H40["<b>Hito 40: Las Normas se Consultan y Queda Escrito</b><br/>Acta por norma, referencia por sección, OWASP Top 10:2025, secretos antes del cierre y auditoría de dependencias registrada"]
     H41["<b>Hito 41: Los Libros como Skills por Paso</b><br/>Code Complete (8 skills), The Pragmatic Programmer (6) y Design Patterns (5), una por paso, con checklist; el acta exige leídas todas las de cada norma que aplica"]
     H42["<b>Hito 42: El Estado del Arnés en Firestore</b><br/>Todo harness/ en harness-flow/&lt;proyecto&gt; de Firebase, con marcador, revisión por feature, historial y migración verificada"]
+    H43["<b>Hito 43: El Método de Trabajo con Gates</b><br/>Playbooks por tipo, modo guía, TDD en rojo, anti-relleno, arena, interrogatorio, decisiones, enjambre y skills de stack y de principios, activados por proyecto"]
 
-    H1 --> H2 --> H3 --> H4 --> H5 --> H6 --> H7 --> H8 --> H9 --> H10 --> H11 --> H12 --> H13 --> H14 --> H15 --> H16 --> H17 --> H18 --> H19 --> H20 --> H21 --> H22 --> H23 --> H24 --> H25 --> H26 --> H27 --> H28 --> H29 --> H30 --> H31 --> H32 --> H33 --> H34 --> H35 --> H36 --> H37 --> H38 --> H39 --> H40 --> H41 --> H42
+    H1 --> H2 --> H3 --> H4 --> H5 --> H6 --> H7 --> H8 --> H9 --> H10 --> H11 --> H12 --> H13 --> H14 --> H15 --> H16 --> H17 --> H18 --> H19 --> H20 --> H21 --> H22 --> H23 --> H24 --> H25 --> H26 --> H27 --> H28 --> H29 --> H30 --> H31 --> H32 --> H33 --> H34 --> H35 --> H36 --> H37 --> H38 --> H39 --> H40 --> H41 --> H42 --> H43
 ```
 
 ---

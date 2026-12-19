@@ -98,8 +98,9 @@ class RegistroTests(unittest.TestCase):
                 self.assertTrue(set(s["pasos"]) <= set(normas.PASOS))
 
     def test_en_skills_no_hay_carpetas_fuera_del_registro_ni_faltan(self):
+        """El registro son las skills de libro y las de principios (`normas.SKILLS_PRINCIPIO`), ni una mas."""
         en_disco = sorted(d.name for d in normas.SKILLS.iterdir() if d.is_dir())
-        self.assertEqual(sorted(IDS), en_disco)
+        self.assertEqual(sorted(IDS + [s["id"] for s in normas.SKILLS_PRINCIPIO]), en_disco)
 
     def test_cada_skill_tiene_frontmatter_con_su_nombre_y_cuando_usarla(self):
         for sid in IDS:

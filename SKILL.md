@@ -39,6 +39,8 @@ En cualquier proyecto con `harness/feature_list.json` o `harness/proyecto.toml`,
 
 ## El flujo (4 roles en orden)
 
+**Tipo de tarea y playbook** ([`references/metodo-de-trabajo.md`](references/metodo-de-trabajo.md)): cada feature tiene un tipo (`add.py --kind feature|bug|refactor|task|normalizacion|investigacion`) con su playbook por rol. Antes de cada paso corre `$PY "$H/modo.py" --feature <id>`: imprime objetivo y cambio mínimo, la lista de tareas del playbook, las skills del paso (stack de cada repo, principios y libros) y lo que el gate rechazaría hoy. Con `rules.require_playbook` (activa en proyectos nuevos) los gates lo exigen.
+
 No saltes roles. El Rol 0 corre cuando faltan PRD/SDD aprobados (`require_docs_al_dia`, por defecto `["prd", "sdd"]`; `--kind bug|task` no los exige; apagarla es decisión del USUARIO).
 
 **Política de modelos por proveedor** ([`references/modelos.md`](references/modelos.md)):
@@ -110,6 +112,12 @@ Nunca revisas tu propio código.
 | `feature_map.py init\|registrar\|buscar\|verificar` | **Mecanismo 1:** Feedback Loop + Feature Map + `comprobacion.py` (`require_feature_map: true`) |
 | `evals.py init\|briefing\|registrar\|estado` | **Mecanismo 2:** Agent Evals con `--control` + SHA-256 (`require_skill_eval` opt-in; en AGY usa `run_workflow`) |
 | `guardrails.py init\|check\|agregar\|promover\|instalar-hook` | **Mecanismo 3:** Barreras deterministas + `sin-secretos` + hook `pre-push` |
+| `playbook.py --feature <id>` / `modo.py --feature <id>` | Playbook del tipo por rol; `verify` mide `[reproduccion]`, `[invariante]` y TDD en rojo sobre la base |
+| `relleno.py check\|declarar --feature <id>` | Pasada anti-relleno: `revision` no sella un `approved` con hallazgos sin resolver |
+| `arena.py abrir\|correr\|decidir\|limpiar` | Decisión `DA-n` del spec resuelta corriendo las alternativas (o `--sin-arena --yes` con SÍ del usuario) |
+| `interrogar.py briefing\|check --feature <id>` | Subagente aislado cuestiona el spec; `approve-spec` exige las objeciones respondidas si cruza servicios |
+| `decision.py anotar\|lista --feature <id>` | Bitácora `DI-n`; el review responde por las que se apartan del spec o del SDD |
+| `enjambre.py plan\|choques\|base` | Features en paralelo sin servicio en común; `revision` exige la base al día en archivos compartidos |
 | `postmerge_medido.py` / `postmerge_frontend.py` / `postmerge_terraform.py` | Regresiones nuevas post-merge por `(paquete, test)` o Terraform fmt/validate/test |
 
 **Rutas protegidas** (`docs/prd/**`, `docs/sdd.md`, `docs/constitution.md`, `.env`): son del USUARIO; ningún agente las edita directo (solo `documentacion.py sync` en el bloque `harness-flow:features` o `producto.py aprobar --yes`).
@@ -171,6 +179,7 @@ Nunca revisas tu propio código.
 | [`references/hosts.md`](references/hosts.md) | Raíces de skills y espejo de lecciones por host |
 | [`references/hub.md`](references/hub.md) y [`references/sync-remoto.md`](references/sync-remoto.md) | Memory Hub Postgres, `derivar-graphify` y sincronización multi-dev |
 | [`references/estado-en-firestore.md`](references/estado-en-firestore.md) | Estado en Firestore (`harness/proyecto.toml`) y `estado_remoto.py migrar` |
+| [`references/metodo-de-trabajo.md`](references/metodo-de-trabajo.md) | Playbooks por tipo y actividad (`references/playbooks/`), modo guía, arena, interrogatorio, decisiones, anti-relleno, enjambre, TDD en rojo y skills de stack y de principios |
 | [`references/obsidian.md`](references/obsidian.md) y [`references/atlassian.md`](references/atlassian.md) | Vault Obsidian en `docs/` y publicación opt-in a Jira/Confluence |
 | [`references/claude.md`](references/claude.md), [`references/gemini.md`](references/gemini.md), [`references/modelos.md`](references/modelos.md), [`references/openai.md`](references/openai.md), [`references/grok.md`](references/grok.md), [`references/grok-sesion-stacks.md`](references/grok-sesion-stacks.md), [`references/kimi.md`](references/kimi.md) | Guías por host, política de modelos/effort, plugins/hooks AGY y sincronización de stacks en sesión |
 | [`references/context7-documentacion-oficial.md`](references/context7-documentacion-oficial.md) | Context7 MCP por host, fuentes oficiales y escáneres CVE de los 17 stacks |

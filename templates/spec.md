@@ -16,6 +16,10 @@ Qué problema resuelve y por qué ahora.
 PRD: `{{PRD}}` · candidata: {{CANDIDATA}} · cumple: <O-n del PRD, o ninguno>
 SDD: `docs/sdd.md` · decisiones que aplica: <D-n del SDD, o ninguna>
 
+## Objetivo y cambio minimo
+
+<Que cambia y para quien, en una frase. Y el cambio mas chico que lo logra: lo que no hace falta para eso queda fuera.>
+
 ## Criterios de aceptacion
 
 Cada AC es verificable por un tercero en Given/When/Then o formato directo y declara su costura
@@ -47,6 +51,24 @@ feature en slices verticales mas chicos antes de aprobar.
 - AC-2 [costura: servicio]: El servicio descuenta stock al confirmar pago. Devuelve orden confirmada.
   Comando: `npm test -- checkout`
 - AC-3 [costura: manual]: <sin comando: lo verifica el reviewer a mano>
+
+<!-- Por tipo (playbook.py --tipo <tipo> --paso leader): un bug lleva un AC [reproduccion] con el comando que hoy
+falla; un refactor, un AC [invariante] con el comando que prueba el comportamiento actual; una guarda de regresion
+en cualquier tipo va como [invariante]; un AC que pide rendimiento va como [rendimiento]. Una investigacion
+reemplaza esta nota por una seccion `## Pregunta`. -->
+
+## Diseno
+
+<Solo si la feature toca mas de un servicio o modulo; si no, borra esta seccion.>
+
+- Interfaces: <lo que cada servicio expone o consume por este cambio, sin detalles internos>
+- Dependencias: <quien llama a quien, y que pasa si el otro lado falla o responde dos veces>
+- Alternativa descartada: <la otra forma de hacerlo y por que no>
+
+## Decisiones abiertas
+
+<Solo si hay dos diseños y no se sabe cual conviene; si no, borra esta seccion. Se resuelven con arena.py antes de
+aprobar: `- DA-1: cache en memoria o en Redis`, y ya resuelta `- DA-1 (decidida: memoria): ...`.>
 
 ## Plan vertical
 
@@ -103,3 +125,7 @@ Qué se puede romper. Cruzalo con `hub.py impacto`.
 - Si ya hay evidencia, review o verify, no se re-aprueba: se enmienda con
   `gate.py enmienda` y una propuesta (`templates/enmienda.md`). La seccion
   `## Enmiendas posteriores a la aprobacion` la escribe ese comando.
+- `## Objetivo y cambio minimo`, `## Diseno` y `## Decisiones abiertas` son del playbook
+  (`references/metodo-de-trabajo.md`). En un proyecto con `rules.require_playbook`, `approve-spec`
+  exige el objetivo siempre; el diseño y el interrogatorio (`interrogar.py`), cuando la feature cruza
+  servicios; y las decisiones abiertas, resueltas con `arena.py` o por el usuario.

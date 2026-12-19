@@ -1509,7 +1509,43 @@ La primera vez fue con Alfa: `origin/develop` traía 28 commits de otra máquina
 
 ---
 
-## 45. Estado de Verificación y Métricas de Calidad
+## 45. Hito 43: El Método de Trabajo con Gates
+
+**Problema.** El arnés obligaba el flujo (spec, evidencia, review, verify, close), pero trataba casi igual un bug, una feature y un refactor, y no decía cómo trabajar dentro de cada paso. Los métodos de trabajo para agentes que circulan (por ejemplo `pstack`, MIT) cubren eso con prompts y skills: nada mide que se cumpla.
+
+**Decisión del usuario (2026-12-19).** Integrar esas ideas escritas con palabras propias, conectadas con los stacks, las skills de libro y las skills de cada stack, y con un gate donde se pueda medir. Lo que no se puede medir queda como guía y se dice cuál es.
+
+**Activación.** `rules.require_playbook: true` por proyecto. `init.py` la deja activa en los proyectos nuevos; en uno anterior no cambia nada hasta que el usuario la agrega. La primera aprobación de un spec deja las marcas `playbook`, `anti_relleno` y `tdd_rojo` en la feature, y los gates nuevos solo miran esas marcas: una feature en curso no cambia de reglas. `rules.tdd_rojo: false` apaga solo el TDD en rojo.
+
+| Idea | Script | Gate que la exige |
+| --- | --- | --- |
+| Playbook por tipo: `feature`, `bug`, `refactor`, `task`, `normalizacion`, `investigacion` (dos tipos nuevos) | `playbook.py`, `references/playbooks/` | `approve-spec`, `verify` y `revision`, según el tipo |
+| Modo guía | `modo.py`, `/harness-flow:modo` | `approve-spec` exige `## Objetivo y cambio minimo` |
+| Diseñar antes de cruzar servicios | `## Diseno` en el spec | `approve-spec`, con dos o más servicios o multi-repo |
+| Interrogar el diseño | `interrogar.py` | `approve-spec`, si cruza servicios o hay decisiones abiertas |
+| Arena | `arena.py` | `approve-spec` no aprueba con una `DA-n` abierta (rige siempre: el spec la declara) |
+| TDD en rojo | `playbook.Bases` | `verify`: cada AC con comando falla sobre la base con los tests de la rama |
+| Bitácora de decisiones | `decision.py` | `revision`: el review nombra las que se apartan del spec o del SDD |
+| Pasada anti-relleno | `relleno.py` | `revision` no sella un `approved` con hallazgos sin resolver |
+| Enjambre | `enjambre.py`, `/harness-flow:enjambre` | `revision` no aprueba con la base atrasada en archivos compartidos |
+| Skills de stack por tipo y paso | `playbook.skills_stack` | `revision` las exige leídas |
+| Principios de trabajo | 4 skills en `skills/principios-*` | `revision` las exige leídas |
+| Optimización medida | AC `[rendimiento]` | `revision` exige `## Medicion` con antes y después |
+| Entrega, seguimiento de PR, incidente | `playbook.py --actividad` | Ninguno: solo guía |
+
+**Cómo se mide "falla sin el cambio".** `verify` crea un árbol temporal con el commit del que salió la feature y le copia los archivos de test que la rama cambió. El comando del AC tiene que fallar ahí. Un `[invariante]` se corre sobre la base sola y tiene que pasar. Los árboles se crean una vez por `verify` y se quitan al terminar.
+
+**Lo que no se tocó.** El acta de normas, sus 19 skills de libro y sus tests siguen igual. Las skills de principios y de stack se exigen aparte, con el mismo registro de lecturas (`normas.py --ref`), que ahora acepta `stack:<stack>/<skill>`.
+
+**Decisiones de implementación.**
+- **La regla falta = apagada.** `load_backlog` rellena las reglas que faltan con `DEFAULT_RULES`; por eso `require_playbook` no está ahí y la escribe `init.py`. Así un proyecto existente y los fixtures de los tests no cambian de reglas solos.
+- **El enjambre no adivina archivos.** Antes de que exista el código usa los servicios que la feature declara; con código, compara los archivos de cada rama.
+- **El relleno se midió sobre código real.** Las reglas de código comentado y comentario redundante dan 2 falsos positivos en los 53 scripts del arnés; un test fija ese tope.
+- **Sin agente nuevo.** El interrogatorio lo corre un subagente genérico con la salida de `interrogar.py briefing`, para no agregar un agente por host.
+
+**Verificación.** `tests/test_playbooks.py`: 44 tests. Con los gates nuevos apagados fallan 17. Dos tests que fijan las carpetas de `skills/` ahora incluyen el registro de principios.
+
+## 46. Estado de Verificación y Métricas de Calidad
 
 * **Medición del Hito 42** (2026-12-10), en una sola corrida con el toolchain de frontend:
   * Con la configuración en tres vías y `init` en Firestore por defecto: 1.828 tests, 1.828 pasaron, en 35 minutos.

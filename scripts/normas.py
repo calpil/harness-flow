@@ -520,6 +520,33 @@ SKILLS_LIBRO: list[dict] = [
      "para": "al auditar un diff que introduce una interfaz, una jerarquia, una fabrica o una indireccion"},
 ]
 
+# Skills de principios de trabajo: como se trabaja en cada paso, sea cual sea el tipo de tarea.
+# No salen de un libro ni pertenecen a una norma del acta: `gate.py revision` las exige leidas
+# en las features con playbook (`rules.require_playbook`), igual que las de libro.
+SKILLS_PRINCIPIO: list[dict] = [
+    {"id": "principios-enfoque", "pasos": ("producto", "leader"),
+     "para": "antes de escribir el PRD, el SDD o el spec: objetivo, cambio minimo y decisiones con evidencia"},
+    {"id": "principios-construccion", "pasos": ("implementer",),
+     "para": "mientras implementas: rojo antes que verde, un cambio a la vez y nada de relleno"},
+    {"id": "principios-revision", "pasos": ("revisor",),
+     "para": "al revisar: evidencia y no confianza, el test falla sin el cambio, lo que sobra se quita"},
+    {"id": "principios-entrega", "pasos": ("cierre",),
+     "para": "al cerrar: verde medido, base al dia, entrega chica y reversible, y dejar limpio"},
+]
+STACKS = REFERENCIAS.parent / "assets" / "stacks"
+_REF_STACK = r"stack:([a-z0-9][a-z0-9-]*)/([a-z0-9][a-z0-9-]*)"
+
+
+def ruta_skill_stack(nombre: str) -> Path | None:
+    """El SKILL.md de `stack:<stack>/<skill>`: una skill de la plantilla de un stack."""
+    import re
+    m = re.fullmatch(_REF_STACK, nombre or "")
+    if not m:
+        return None
+    ruta = STACKS / m.group(1) / "skills" / m.group(2) / "SKILL.md"
+    return ruta if ruta.is_file() else None
+
+
 def comando(script: str, *args: str) -> str:
     """Un comando listo para pegar: interprete y script con ruta absoluta.
 
@@ -537,16 +564,17 @@ def comando(script: str, *args: str) -> str:
 
 
 def ruta_skill(nombre: str) -> Path | None:
-    """El SKILL.md de una skill de libro. Solo las del registro: el nombre no sale de skills/."""
-    if nombre not in {s["id"] for s in SKILLS_LIBRO}:
+    """El SKILL.md de una skill de libro o de principios. Solo las del registro: el nombre no sale de skills/."""
+    if nombre not in {s["id"] for s in SKILLS_LIBRO} | {s["id"] for s in SKILLS_PRINCIPIO}:
         return None
     ruta = SKILLS / nombre / "SKILL.md"
     return ruta if ruta.is_file() else None
 
 
 def ruta_referencia(nombre: str) -> Path | None:
-    """Lo que nombra `nombre`: el id de una norma, un archivo de references/ o una skill de libro."""
-    de_skill = ruta_skill(nombre)
+    """Lo que nombra `nombre`: el id de una norma, un archivo de references/, una skill de libro o de
+    principios, o una skill de stack (`stack:<stack>/<skill>`)."""
+    de_skill = ruta_skill(nombre) or ruta_skill_stack(nombre)
     if de_skill is not None:
         return de_skill
     por_id = {n["id"]: n["ref"] for n in NORMAS}
@@ -560,12 +588,18 @@ def ruta_referencia(nombre: str) -> Path | None:
 
 def nombre_ref(ruta: Path) -> str:
     """Con que nombre queda registrada la lectura de `ruta`: el archivo de references/ o el id de la skill."""
-    return ruta.parent.name if ruta.name == "SKILL.md" else ruta.name
+    return _id_ref(ruta) if ruta.name == "SKILL.md" else ruta.name
 
 
 def _id_ref(ruta: Path) -> str:
     """Lo que se le pasa a `--ref` para volver a `ruta`."""
-    return ruta.parent.name if ruta.name == "SKILL.md" else ruta.stem
+    if ruta.name != "SKILL.md":
+        return ruta.stem
+    try:
+        partes = ruta.resolve().relative_to(STACKS.resolve()).parts     # <stack>/skills/<skill>/SKILL.md
+        return f"stack:{partes[0]}/{partes[2]}"
+    except (ValueError, IndexError):
+        return ruta.parent.name
 
 
 def referencia(norma: dict) -> str:
@@ -1041,8 +1075,9 @@ def skills_activadas(f: dict, stext: str, diffs: list[tuple[str, str]] | None,
         if m:
             pide = (ac, m.group(0))
             break
-    if f.get("kind") == "normalizacion":
-        act["code-complete-refactor-y-rendimiento"] = "la feature es una normalizacion de arquitectura (refactor)"
+    if f.get("kind") in ("normalizacion", "refactor"):
+        act["code-complete-refactor-y-rendimiento"] = (f"la feature es un {f.get('kind')}: cambia la estructura "
+                                                        "sin cambiar el comportamiento")
     elif pide:
         act["code-complete-refactor-y-rendimiento"] = f"{pide[0]} pide rendimiento o refactor ('{pide[1]}')"
     if en_enmienda:

@@ -196,7 +196,8 @@ def cmd_push(args) -> None:
     data = load_backlog(p); f = get_feature(data, args.feature)
     sp = spec_path(p, f)
     acs = spec_acs(sp.read_text(encoding="utf-8")) if sp.exists() else []
-    tipo = {"bug": "Bug", "task": "Task"}.get(f.get("kind"), b.get("issue_type", "Story"))
+    tipo = {"bug": "Bug", "task": "Task", "refactor": "Task", "investigacion": "Task",
+            "normalizacion": "Task"}.get(f.get("kind"), b.get("issue_type", "Story"))
     resumen = f"#{f['id']} {f.get('name')}"
     email, token = credenciales()
 

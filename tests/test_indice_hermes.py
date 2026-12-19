@@ -12,8 +12,8 @@ No hay exit!=0 que avise: la skill sigue cargando y el indice solo crece.
 Las skills de libro (`skills/<libro>-*/SKILL.md`) si entran al indice, por
 decision del usuario (2026-12-09): son skills nativas tambien en Hermes. Lo que
 este test sigue impidiendo es que entre cualquier otra cosa: el indice es la
-skill raiz mas las skills de libro del registro (`normas.SKILLS_LIBRO`), ni una
-mas.
+skill raiz mas las skills del registro (`normas.SKILLS_LIBRO` y las de principios
+de trabajo, `normas.SKILLS_PRINCIPIO`, que entraron el 2026-12-19), ni una mas.
 """
 import os
 from pathlib import Path
@@ -49,7 +49,7 @@ def skills_que_ve_hermes(raiz: Path) -> list[Path]:
 
 class IndiceHermesTests(unittest.TestCase):
     def test_hermes_solo_indexa_la_skill_raiz_y_las_skills_de_libro_del_registro(self):
-        de_libro = [Path("skills", s["id"], "SKILL.md") for s in normas.SKILLS_LIBRO]
+        de_libro = [Path("skills", s["id"], "SKILL.md") for s in normas.SKILLS_LIBRO + normas.SKILLS_PRINCIPIO]
         self.assertEqual(sorted([Path("SKILL.md"), *de_libro]), skills_que_ve_hermes(RAIZ))
 
     def test_ninguna_plantilla_de_stack_entra_al_indice(self):

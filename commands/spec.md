@@ -120,6 +120,21 @@ eval "$(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/entorno.py" --shell)" && "$PY" "$
 
 Las lecciones se leen **antes** de disenar, no despues de romper algo.
 
+### Playbook del tipo de tarea
+
+El tipo de la feature (`feature`, `bug`, `refactor`, `task`, `normalizacion`, `investigacion`) decide que
+trae su spec. La guia del paso lo dice, junto con las skills de principios y lo que `approve-spec`
+rechazaria hoy:
+
+```bash
+eval "$(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/entorno.py" --shell)" && "$PY" "$H/modo.py" --feature $ARGUMENTS[0] --paso leader
+```
+
+En un proyecto con `rules.require_playbook`, `approve-spec` exige `## Objetivo y cambio minimo`; un AC
+`[reproduccion]` en un bug y uno `[invariante]` en un refactor; `## Diseno` y el interrogatorio respondido
+cuando la feature declara dos o mas servicios; y cada decision abierta (`DA-n`) resuelta con `arena.py` o por
+el usuario. El detalle y el interrogatorio estan en `/harness-flow:modo` y `references/metodo-de-trabajo.md`.
+
 ## 2. Escribe el spec
 
 `docs/spec-feature-$ARGUMENTS[0]-<slug>.md`, con `Estado: draft`, siguiendo

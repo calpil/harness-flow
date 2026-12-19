@@ -959,7 +959,10 @@ class FlujoTests(Base):
         self.ok("add.py", "--name", "cobro idempotente", "--kind", "task", "--yes", "--peso",
                 "el cobro repetido hoy se cobra dos veces")
         spec = next((self.raiz / "docs").glob("spec-feature-1-*.md"))
-        spec.write_text("# Spec\n\nEstado: draft\n\n## Criterios de aceptacion\n\n"
+        # Un proyecto creado con init.py nace con el playbook activo: el spec dice su objetivo.
+        spec.write_text("# Spec\n\nEstado: draft\n\n## Objetivo y cambio minimo\n\n"
+                        "Un cobro repetido no se cobra dos veces; basta una clave de idempotencia.\n\n"
+                        "## Criterios de aceptacion\n\n"
                         "- AC-1 [costura: servicio]: dado X, cuando Y, entonces Z. `verificar: true`\n\n"
                         "## Fuera de alcance\n\nNada.\n", encoding="utf-8")
         self.ok("gate.py", "approve-spec", "--feature", "1", "--yes", "--por", "Alan")

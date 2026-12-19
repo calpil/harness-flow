@@ -63,6 +63,14 @@ Reglas de esta delegacion:
   eval "$(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/entorno.py" --shell)" && "$PY" "$H/revision.py" --feature $ARGUMENTS[0]
   ```
 
+### Lo que el playbook agrega al briefing
+
+El briefing trae la parte del playbook del tipo que le toca al revisor, las skills del playbook para revisar,
+las decisiones de implementacion (`DI-n`) y el relleno pendiente. En un proyecto con `rules.require_playbook`,
+`gate.py revision` no sella un `approved` con relleno sin resolver, con la base atrasada en archivos que la
+feature comparte, con una `DI-n` que se aparta del spec o del SDD sin respuesta en el review, ni sin esas
+skills leidas. Un `changes_requested` se sella igual.
+
 ## 3. Lee el acta tu mismo
 
 Cuando vuelva, abre `docs/review-$ARGUMENTS[0].md`. El veredicto del subagente es un

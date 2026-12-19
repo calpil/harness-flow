@@ -33,6 +33,19 @@ eval "$(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/entorno.py" --shell)" && "$PY" "$
 
 La lectura queda registrada en la feature. `close` avisa si falta; no bloquea.
 
+### Antes de verify: la base al dia
+
+Si la rama base cambio archivos que la feature tambien cambia, el review se hizo sobre una base vieja:
+
+```bash
+eval "$(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/entorno.py" --shell)" && "$PY" "$H/enjambre.py" base --feature $ARGUMENTS[0]
+```
+
+Con exit 1, trae la base a la rama (`git merge <rama base>` en el worktree de la feature) antes de seguir.
+En un proyecto con `rules.require_playbook`, `verify` mide ademas lo que pide el tipo de tarea: cada AC con
+comando falla sobre la base (TDD en rojo), un `[invariante]` pasa en la base y una investigacion trae su
+informe (`references/metodo-de-trabajo.md`).
+
 ## 1. Verify en el arbol correcto
 
 ```bash

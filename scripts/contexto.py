@@ -2207,6 +2207,35 @@ def cmd_stacks(args) -> None:
     print("\n".join(lineas_stacks_proyecto(p, load_backlog(p), resumen=args.resumen)))
 
 
+def _lineas_playbook(p: dict, data: dict, f: dict, stext: str) -> list[str]:
+    """Los pasos del implementador para el tipo de la feature, sus skills y lo que el gate le va a exigir."""
+    import normas
+    import playbook
+    tipo = f.get("kind") or "feature"
+    try:
+        pasos = playbook.seccion(tipo, "implementer")
+    except ValueError as exc:
+        return ["", f"[!] {exc}"]
+    L = ["", f"PLAYBOOK {tipo.upper()} (references/playbooks/{tipo}.md):"]
+    L += [f"  {x.strip()}" for x in pasos]
+    skills = playbook.lineas_skills(p, data, f, stext, "implementer")
+    if skills:
+        exige = " (gate.py revision las exige leidas)" if f.get("playbook") else ""
+        L.append(f"SKILLS DEL PLAYBOOK para implementar{exige}:")
+        L += skills
+    if f.get("playbook"):
+        L.append("LO QUE EL GATE MIDE POR EL PLAYBOOK:")
+        if f.get("tdd_rojo") and tipo in playbook.CON_ROJO:
+            L.append("  verify: cada AC con comando tiene que FALLAR sobre el codigo de la base con tus tests "
+                     "(una guarda de regresion se marca [invariante])")
+        L.append(f"  revision: sin relleno pendiente (relleno.py check --feature {f['id']}); la base al dia en "
+                 "los archivos que compartes; las skills de arriba leidas")
+        L.append("  una decision que el spec no cubre: " + normas.comando(
+            "decision.py", "anotar", "--feature", str(f["id"]), "--titulo", "<que>", "--porque", "<motivo>")
+            + "  (si se aparta del spec o del SDD: --se-aparta spec|sdd --de <AC-n|D-n>)")
+    return L
+
+
 def cmd_brief(args) -> None:
     p = paths()
     data = load_backlog(p)
@@ -2390,6 +2419,12 @@ def cmd_brief(args) -> None:
         except Exception:
             pass
         if getattr(args, "con_modo", True):
+            # El playbook del tipo va con las reglas, fuera del indice: --max-lineas no lo recorta.
+            # El revisor no lo recibe aqui: su parte va en el briefing (revision.py).
+            try:
+                reglas += _lineas_playbook(p, data, f, stext)
+            except Exception as exc:
+                reglas.append(f"[!] playbook no disponible: {exc}")
             try:
                 import feature_map
                 reglas += feature_map.lineas_brief(p, data, f, micros, stext)

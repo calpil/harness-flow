@@ -26,6 +26,8 @@
     "./commands/implementar.md",
     "./commands/review.md",
     "./commands/cierre.md",
+    "./commands/modo.md",
+    "./commands/enjambre.md",
     "./commands/usar-opus.md",
     "./commands/usar-fable.md"
   ],
