@@ -16,6 +16,7 @@ Sin red, sin dependencias externas, ejecucion rapida (<30ms).
 from __future__ import annotations
 
 import json
+import os
 import sys
 from pathlib import Path
 from typing import Any
@@ -31,6 +32,12 @@ _RUTAS_PROTEGIDAS_EXACTAS = frozenset({
     ".env",
 })
 _PREFIJOS_PROTEGIDOS = ("docs/prd/",)
+_ENV_PERMITIDOS = frozenset({
+    ".env.example",
+    ".env.sample",
+    ".env.template",
+    ".env.dist",
+})
 
 
 def _leer_payload() -> dict[str, Any]:
@@ -69,6 +76,35 @@ def _cwd_desde_payload(payload: dict[str, Any]) -> Path | None:
     return None
 
 
+def _buscar_raiz_git(inicio: Path) -> Path | None:
+    """Devuelve la raiz de un repo o worktree git (donde existe `.git` archivo o carpeta)."""
+    try:
+        cur = inicio.expanduser().resolve()
+    except OSError:
+        return None
+    if cur.is_file():
+        cur = cur.parent
+    for d in (cur, *cur.parents):
+        if (d / ".git").exists():
+            return d
+    return None
+
+
+def _ruta_skill() -> Path:
+    """Conserva `PLUGIN_ROOT` o el symlink del host (no resuelve hacia `~/.hermes`)."""
+    env_root = (os.environ.get("PLUGIN_ROOT") or "").strip()
+    if env_root:
+        return Path(env_root).expanduser()
+    return Path(__file__).absolute().parent.parent
+
+
+def _es_env_protegido(nombre: str) -> bool:
+    low = nombre.lower()
+    if low == ".env":
+        return True
+    return low.startswith(".env.") and low not in _ENV_PERMITIDOS
+
+
 def _es_ruta_protegida(rel_posix: str) -> bool:
     norm = rel_posix.strip()
     while norm.startswith("./"):
@@ -78,7 +114,7 @@ def _es_ruta_protegida(rel_posix: str) -> bool:
     if any(norm.startswith(pref) for pref in _PREFIJOS_PROTEGIDOS):
         return True
     partes = norm.split("/")
-    if partes[-1] == ".env":
+    if _es_env_protegido(partes[-1]):
         return True
     return False
 
@@ -145,7 +181,7 @@ def handle_session_start(payload: dict[str, Any]) -> dict[str, Any]:
     else:
         perfil_txt = "en Firestore (consulta estado.py)"
 
-    skill_dir = SCRIPTS_DIR.parent
+    skill_dir = _ruta_skill()
     msg = (
         f"[harness-flow] Proyecto detectado: {proyecto} ({raiz}, almacén={modo}). "
         f"Perfil arquitectura: {perfil_txt}. "
@@ -187,7 +223,20 @@ def handle_pre_tool_use(payload: dict[str, Any]) -> dict[str, Any]:
     try:
         rel_posix = destino.relative_to(raiz.resolve()).as_posix()
     except ValueError:
-        rel_posix = destino.name
+        git_root = _buscar_raiz_git(destino.parent)
+        if git_root is not None:
+            try:
+                rel_posix = destino.relative_to(git_root.resolve()).as_posix()
+            except ValueError:
+                rel_posix = destino.as_posix().lstrip("/")
+        else:
+            rel_posix = destino.as_posix().lstrip("/")
+            # Incluso sin .git (ej. ruta temporal o carpeta hermana), protege sufijos docs/sdd.md y docs/prd/
+            for marca in ("docs/prd/", "docs/sdd.md", "docs/constitution.md"):
+                idx = rel_posix.find(marca)
+                if idx != -1 and (idx == 0 or rel_posix[idx - 1] == "/"):
+                    rel_posix = rel_posix[idx:]
+                    break
 
     if _es_ruta_protegida(rel_posix):
         return {

@@ -113,6 +113,7 @@ def cmd_resumen(a) -> None:
 def cmd_briefing(a) -> None:
     """Contexto autocontenido para el subagente: no sabe nada de esta sesion."""
     p, f, sp, stext = datos(a)
+    data = load_backlog(p)
     acs = spec_acs(stext)
     wt, aviso_arbol = arbol_feature(p, f)
     aviso_diff = None

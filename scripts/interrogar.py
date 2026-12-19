@@ -77,6 +77,13 @@ def cmd_briefing(a) -> None:
     print("=" * 72)
     print("CONTEXTO PARA EL SUBAGENTE QUE INTERROGA (aislado: no escribio este spec)")
     print("=" * 72)
+    try:
+        import modelo
+        lineas_mod = modelo.lineas_modelo_gemini("interrogador")
+        if lineas_mod:
+            print("\n".join(lineas_mod))
+    except Exception:
+        pass
     print(f"""
 Tu trabajo es encontrar por donde se rompe el spec de la feature #{f['id']} ({f.get('name')},
 tipo {f.get('kind') or 'feature'}) ANTES de que alguien lo construya. No lo arregles ni lo reescribas.

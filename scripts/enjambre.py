@@ -208,6 +208,16 @@ def cmd_plan(a) -> None:
     if r["olas"]:
         print("\nPara la ola 1: un worktree y un subagente por feature (worktree.py start --feature <id>, "
               "contexto.py brief --feature <id>). Cada una sigue su flujo completo.")
+        try:
+            import entorno
+            if entorno.host_agente() == "gemini":
+                print("  AGY: lanza un subagente por feature con invoke_subagent(TypeName='self', Model='inherit') "
+                      "(en sesion Gemini 4 Neon High), run_workflow o agy -p --model gemini-4-neon-high --effort high "
+                      "--add-dir <worktree>. NO invoques la tool `swarm` salvo que el usuario abriera /swarm.")
+                print("  Gemini CLI: lanza una instancia limpia por feature con `gemini -m gemini-4-neon -p ...` "
+                      "en worktrees separados.")
+        except Exception:
+            pass
 
 
 def cmd_choques(a) -> None:

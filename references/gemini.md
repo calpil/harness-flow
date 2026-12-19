@@ -6,9 +6,9 @@ Esta guía separa con claridad **Antigravity (AGY)** y **Gemini CLI**, ambos res
 
 | Capacidad | Antigravity (AGY) | Gemini CLI (`gemini`) |
 | --- | --- | --- |
-| **Instalación global de `harness-flow`** | Skill en `~/.gemini/config/skills/harness-flow` (y opcionalmente plugin nativo en `~/.gemini/config/plugins/harness-flow` con `plugin.json` + `hooks.json`) | `~/.gemini/skills/harness-flow` y `~/.agents/skills/harness-flow` |
-| **Contrato en la raíz del repo** | `AGENTS.md` y `GEMINI.md` (AGY carga ambos automáticamente) | `GEMINI.md` por defecto (importa `@./AGENTS.md`; o `contextFileName` en `.gemini/settings.json`) |
-| **Rules y skills de stack** | `.agents/rules/*.md` (`trigger: always_on`) y `.agents/skills/` | `.gemini/rules/*.md` y `.gemini/skills/` |
+| **Instalación global de `harness-flow`** | **Ambos enlaces** en AGY: skill en `~/.gemini/config/skills/harness-flow` (registra `SKILL.md`) **y** plugin nativo en `~/.gemini/config/plugins/harness-flow` (activa `plugin.json`, `hooks.json` y las 36 skills en `skills/`). Instalar solo el plugin NO registra el `SKILL.md` raíz | `~/.gemini/skills/harness-flow` y `~/.agents/skills/harness-flow` |
+| **Contrato en la raíz del repo** | `AGENTS.md` y `GEMINI.md` (AGY carga ambos automáticamente) | `GEMINI.md` por defecto (importa `@./AGENTS.md` y `@./.gemini/rules/<regla>.md`; o `contextFileName` en `.gemini/settings.json`) |
+| **Rules y skills de stack** | `.agents/rules/*.md` (`trigger: always_on`) y `.agents/skills/` | `GEMINI.md` (`@./.gemini/rules/<regla>.md`), `.gemini/skills/` y `.agents/skills/` (Gemini CLI no auto-escanea `.gemini/rules/` sin `@./...` o `brief`) |
 | **Presupuesto de personalizaciones** | `defaultRulesBudget`: 20 000 tokens y 24 KB por archivo; presupuesto separado y compartido entre skills + workflows + subagents + MCP tools | Depende de la ventana de contexto y `GEMINI.md` |
 | **Formularios en Modo Pair** | Herramienta nativa `ask_question` con recomendación `(Recommended)` | Formulario estructurado Markdown (`[A]`, `[B]`, `[C]`, `(Recomendada)`) |
 | **Subagente aislado (Rol 3 / `--delegado`)** | `invoke_subagent(TypeName="self", Model="inherit", Workspace="inherit")` o instancia aislada `agy -p --model <id> --effort <nivel> --add-dir <wt>` | `gemini -m gemini-4-neon -p "<prompt>"` (sesión nueva sin historial) |
@@ -33,6 +33,13 @@ eval "$(python3 <skill>/scripts/entorno.py --shell)" && "$PY" "$H/estado.py"
 
 El intérprete resuelto es el venv neutro `~/.harness-flow/venv` (con `psycopg` para Memory Hub y `google-cloud-firestore` para el almacén remoto).
 
+### Sandbox de terminal en AGY (`BypassSandbox`)
+
+En AGY, `run_command` corre por defecto en sandbox (`BypassSandbox: false`), sin red y sin acceso fuera del workspace:
+- **`entorno.py` tolera el sandbox:** si `~/.harness-flow/venv/bin/python` devuelve `PermissionError` en sandbox, `entorno.py` cae automáticamente a `sys.executable` para que los gates 100% locales (`gate.py`, `normas.py`, `modo.py`, `relleno.py`, etc.) sigan funcionando.
+- **Cuándo necesitas `BypassSandbox: true`:** cualquier comando que requiera `~/.harness-flow/venv` (`psycopg` / Memory Hub Postgres o Firestore), red (`git fetch` / `estado.py` sin `--offline`), repos hermanos o worktrees fuera del workspace, `leccion.py espejar` hacia `~/.hermes`, o lanzar instancias aisladas con `agy -p` (que necesita leer `~/.gemini/antigravity-cli/`).
+- **Auto-aprobación por prefijo en AGY:** `eval "$(python3 ...)"` usa sustitución `$(...)`, lo que impide auto-aprobación por prefijo cuando corres con `BypassSandbox: true`. Si necesitas múltiples llamadas seguidas fuera de sandbox, resuelve primero `H` y `PY` una vez y llama directamente al binario literal (`"$PY"` expandido) con los argumentos exactos.
+
 ## 3. Política de modelos Gemini 4 por rol
 
 Asignación obligatoria basada en los modelos reales expuestos por `agy models`:
@@ -41,6 +48,8 @@ Asignación obligatoria basada en los modelos reales expuestos por `agy models`:
 | --- | --- | --- | --- | --- |
 | **0 Producto (PRD/SDD)** | **Gemini 4 Carbon (High)** | `gemini-4-carbon-high` · `high` | Sesión principal en `Gemini 4 Carbon (High)` (o `agy -p --model gemini-4-carbon-high --effort high`) | `gemini -m gemini-4-carbon` |
 | **1 Leader (Spec y AC)** | **Gemini 4 Carbon (High)** | `gemini-4-carbon-high` · `high` | Sesión principal en `Gemini 4 Carbon (High)` | `gemini -m gemini-4-carbon` |
+| **Interrogador aislado (`interrogar.py`)** | **Gemini 4 Neon (XHigh)** | `gemini-4-neon-xhigh` · `xhigh` | `invoke_subagent("self", Model="inherit")` desde Neon XHigh, o `agy -p --model gemini-4-neon-xhigh --effort xhigh --mode accept-edits` | `gemini -m gemini-4-neon -p ...` |
+| **Aprobador aislado (`autonomia.py`)** | **Gemini 4 Neon (XHigh)** | `gemini-4-neon-xhigh` · `xhigh` | `invoke_subagent("self", Model="inherit")` desde Neon XHigh, o `agy -p --model gemini-4-neon-xhigh --effort xhigh --mode accept-edits` | `gemini -m gemini-4-neon -p ...` |
 | **2 Implementer (Pair / Delegado)** | **Gemini 4 Neon (High)** | `gemini-4-neon-high` · `high` | Sesión principal en `Gemini 4 Neon (High)` (pair); delegado: `invoke_subagent` o `agy -p --model gemini-4-neon-high --effort high --add-dir <wt>` | `gemini -m gemini-4-neon` |
 | **3 Revisor aislado** | **Gemini 4 Neon (XHigh ronda 1 / High seguimiento)** | `gemini-4-neon-xhigh` / `gemini-4-neon-high` | `invoke_subagent("self", Model="inherit")` desde Neon (`XHigh` ronda 1 / `High` seguimiento), o `agy -p --model gemini-4-neon-xhigh --effort xhigh --add-dir <wt>` | `gemini -m gemini-4-neon -p ...` |
 | **4 Cierre** | **Gemini 4 Hydrogen (Medium)** | `gemini-4-hydrogen-medium` · `medium` | Gates Python + sesión en `Gemini 4 Hydrogen (Medium)` | `gemini -m gemini-4-hydrogen` |
@@ -51,12 +60,15 @@ Consulta programática desde cualquier sesión:
 ```bash
 eval "$(python3 <skill>/scripts/entorno.py --shell)" && "$PY" "$H/modelo.py" gemini --todos
 eval "$(python3 <skill>/scripts/entorno.py --shell)" && "$PY" "$H/modelo.py" gemini --rol revisor
+eval "$(python3 <skill>/scripts/entorno.py --shell)" && "$PY" "$H/modelo.py" gemini --rol interrogador
 ```
 
 Además, cuando `HARNESS_HOST=gemini`, los propios scripts recuerdan el modelo correspondiente en cada transición:
 - `estado.py` → `Gemini 4 Hydrogen (Low)` (+ mapa rápido de roles).
 - `producto.py borrador --doc prd|sdd` → `Gemini 4 Carbon (High)`.
+- `modo.py --feature <id>` → el modelo Gemini 4 del paso (`leader`, `implementer`, `revisor` o `cierre`) + recordatorio de `update_steps` en AGY.
 - `contexto.py brief --feature <id>` → `Gemini 4 Carbon (High)` mientras el spec no esté sellado (Rol 1 Leader), y `Gemini 4 Neon (High)` una vez sellado (Rol 2 Implementer).
+- `interrogar.py briefing --feature <id>` y `autonomia.py briefing --feature <id>` → `Gemini 4 Neon (XHigh)`.
 - `revision.py --feature <id> --briefing` → `Gemini 4 Neon (XHigh ronda 1 / High seguimiento)`.
 
 ### Trampa de `Model: "inherit"` en AGY y regla de `swarm`
@@ -76,11 +88,11 @@ Dos salidas limpias en AGY (respetando la política oficial de AGY: **nunca** in
 
 ### Por qué hacía falta sincronización de sesión (`scripts/gemini_sesion.py`)
 
-AGY descubre `.agents/rules/*.md` y `.agents/skills/*/SKILL.md` subiendo desde el workspace hasta `.git`; Gemini CLI hace lo mismo con `.gemini/` y `GEMINI.md`. Ninguno camina hacia repos hermanos fuera del workspace: si abres la sesión en el front (`angular-product`, `nextjs-product`) y el backend (`golang-hexagonal`, `fn-golang`, `dotnet-hexagonal`, etc.) vive en un repo hermano declarado en `harness/grafos.json`, el disco de la sesión no tenía las skills ni rules del backend.
+AGY descubre `.agents/rules/*.md` y `.agents/skills/*/SKILL.md` subiendo desde el workspace hasta `.git`; Gemini CLI descubre `.gemini/skills/` y `.agents/skills/` y carga `GEMINI.md` (con `@./AGENTS.md` y `@./.gemini/rules/<regla>.md`). Ninguno camina hacia repos hermanos fuera del workspace: si abres la sesión en el front (`angular-product`, `nextjs-product`) y el backend (`golang-hexagonal`, `fn-golang`, `dotnet-hexagonal`, etc.) vive en un repo hermano declarado en `harness/grafos.json`, el disco de la sesión no tenía las skills ni rules del backend.
 
 ### Cómo lo resuelve `harness-flow` en Gemini
 
-1. **En el disco permanente (`stack.py normalizar`)**: instala `.claude/`, `.agents/`, `.gemini/`, `AGENTS.md` y `GEMINI.md` (que importa `@./AGENTS.md` para Gemini CLI) y enlaza la normativa en worktrees abiertos (`estado.py` y `worktree.py`). Nunca reemplaza un `AGENTS.md` o `GEMINI.md` creado por el usuario.
+1. **En el disco permanente (`stack.py normalizar`)**: instala `.claude/`, `.agents/`, `.gemini/`, `AGENTS.md` y `GEMINI.md` (que importa `@./AGENTS.md` y `@./.gemini/rules/<regla>.md` para que Gemini CLI cargue también las reglas modulares automáticamente sin duplicarlas en AGY) y enlaza la normativa en worktrees abiertos (`estado.py` y `worktree.py`). Nunca reemplaza un `AGENTS.md` o `GEMINI.md` creado por el usuario.
 2. **Estándar arquitectónico del proyecto (`stack.py perfil` / `init.py --arquitectura`)**: instala `.claude/rules/arquitectura-estandar.md`, `.agents/rules/arquitectura-estandar.md` y `.gemini/rules/arquitectura-estandar.md` (`trigger: always_on`) para mantener alineados Claude Code, Codex y Gemini/AGY en `microservices`, `serverless` o `hibrida`.
 3. **En el brief inicial del Leader (`contexto.py brief`)**: si la feature aún está en spec draft (`todo`/`pending`, sin `last_spec_sig`, sin `worktree` y sin `microservicios` declarados), carga **todos los stacks normativos del proyecto** (front + backend), aunque la raíz sea un stack de frontend. Cuando el spec se aprueba o la feature pasa a `in_progress`, carga exactamente los repos de la feature.
 4. **Publicación dinámica de sesión (`scripts/gemini_sesion.py`)**: cuando `HARNESS_HOST=gemini`, `contexto.py brief`, `revision.py --briefing` y `producto.py borrador --doc sdd` (y `contexto.py stacks` sin `--resumen`) publican en `.agents/` y `.gemini/` de la raíz, los repos de la feature y sus worktrees:
@@ -125,13 +137,24 @@ En proyectos multi-stack, `revision.py --briefing` y `contexto.py brief` superan
    ```
 3. Verifica `docs/review-<id>.md` y sella con `gate.py revision`.
 
-## 7. Plugin nativo y Hooks en AGY (`plugin.json` + `hooks.json`)
+## 7. Método de trabajo, playbooks y subagentes nuevos en Gemini
+
+Todos los mecanismos de [`references/metodo-de-trabajo.md`](metodo-de-trabajo.md) funcionan en AGY y Gemini CLI con estas equivalencias:
+
+- **Modo guía (`modo.py --feature <id>`) y playbooks (`playbook.py`):** al inicio de cada paso corre `modo.py`; en AGY copia su lista de tareas con `update_steps` y respeta el modelo Gemini 4 que imprime.
+- **Interrogatorio (`interrogar.py briefing --feature <id>`) y Aprobador aislado (`autonomia.py briefing --feature <id>`):** corren en subagente aislado en **`Gemini 4 Neon (XHigh)`** (modelo distinto al autor del spec en `Carbon High`). En AGY usa `invoke_subagent(TypeName="self", Model="inherit", Workspace="inherit")` desde Neon XHigh o `agy -p --model gemini-4-neon-xhigh --effort xhigh --mode accept-edits` (con `BypassSandbox: true`); en Gemini CLI usa `gemini -m gemini-4-neon -p ...`. Nunca uses `research`, ni fork, ni `swarm` sin `/swarm`.
+- **Enjambre (`enjambre.py plan|choques|base`):** no confundas el nombre *"enjambre"* con la herramienta `swarm` de AGY. En AGY **NO** invoques `swarm` salvo que el usuario haya abierto explícitamente `/swarm`: lanza la ola 1 con un worktree y un `invoke_subagent(TypeName="self", Model="inherit")` (en `Gemini 4 Neon (High)`), `run_workflow` o `agy -p --model gemini-4-neon-high --effort high --add-dir <worktree>` por feature. En Gemini CLI usa `gemini -m gemini-4-neon -p ...` por worktree.
+- **Arena (`arena.py`), decisiones (`decision.py`), anti-relleno (`relleno.py`), radio de impacto (`impacto.py`), relevo (`relevo.py`), optimización (`optimizar.py`), paridad visual (`paridad.py`), dominio crítico (`formal.py`) y aprendizaje (`aprendizaje.py`):** todos son scripts Python deterministas y corren igual en AGY y Gemini CLI.
+- **Skills de libro y principios en el plugin AGY (36 skills en `skills/`):** al tener el plugin en `~/.gemini/config/plugins/harness-flow`, AGY expone las 32 skills de libro (`code-complete-*`, `pragmatic-programmer-*`, `design-patterns-*`, `ddia-*`) y las 4 de principios (`principios-*`) en `<skills>`. **Cuidado:** abrir su `SKILL.md` directo con `read_file` **NO registra la consulta** en el backlog; para que `gate.py revision` la dé por leída debes invocar siempre `normas.py --ref <skill> --feature <id>` (`--seccion checklist` o `--completa`).
+
+## 8. Plugin nativo y Hooks en AGY (`plugin.json` + `hooks.json`)
 
 El repo incluye en su raíz `plugin.json` y `hooks.json` (respaldado por `scripts/agy_hooks.py`) siguiendo el contrato oficial de Antigravity:
-- **`SessionStart`**: si el workspace es un proyecto `harness-flow` (`harness/feature_list.json` o `harness/proyecto.toml`), inyecta un recordatorio ligero con el proyecto, su perfil arquitectónico y el arranque con `estado.py`.
-- **`PreToolUse`** (`write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content`): bloquea (`"decision": "deny"`) ediciones directas sobre rutas protegidas (`docs/prd/**`, `docs/sdd.md`, `docs/constitution.md`, `.env`) y secretos hardcodeados (`sin-secretos`, OWASP A07:2025) antes de tocar disco.
+- **Instalación doble necesaria en AGY:** enlaza `~/.gemini/config/skills/harness-flow` (para que AGY descubra el `SKILL.md` principal) **y** `~/.gemini/config/plugins/harness-flow` (para activar `hooks.json` y las 36 skills de `skills/`).
+- **`SessionStart`**: si el workspace es un proyecto `harness-flow` (`harness/feature_list.json` o `harness/proyecto.toml`), inyecta un recordatorio ligero con el proyecto, su perfil arquitectónico, el arranque con `estado.py` (conservando `PLUGIN_ROOT` sin resolver hacia `~/.hermes`) y la política Gemini 4.
+- **`PreToolUse`** (`write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content`): bloquea (`"decision": "deny"`) ediciones directas sobre rutas protegidas del usuario (`docs/prd/**`, `docs/sdd.md`, `docs/constitution.md`, `.env` y `.env.<entorno>` salvo `.env.example`/`.sample`/`.template`/`.dist`, incluso dentro de worktrees o repos hermanos sin `harness/`) y secretos hardcodeados (`sin-secretos`, OWASP A07:2025) antes de tocar disco.
 
-## 8. Context7 MCP y presupuesto de herramientas
+## 9. Context7 MCP y presupuesto de herramientas
 
 - **En AGY (`~/.gemini/config/mcp_config.json`)**:
   ```json
@@ -146,7 +169,7 @@ El repo incluye en su raíz `plugin.json` y `hooks.json` (respaldado por `script
   ```
   Invoca directamente `resolve-library-id` y `query-docs`.
 
-## 9. Lecciones, Obsidian, `graphify-mcp` y `codebase-memory-mcp`
+## 10. Lecciones, Obsidian, `graphify-mcp` y `codebase-memory-mcp`
 
 - **Lecciones y espejo con Hermes**: `leccion.py donde` apunta a `~/.gemini/config/skills` en AGY (`~/.gemini/skills` o `~/.agents/skills` en Gemini CLI). Si Hermes está instalado, `leccion.py espejar <clase>` (y `gate.py close` automáticamente vía `espejo_al_cerrar`) mueve la copia física a `~/.hermes/skills/<categoria>/<clase>` y deja un symlink en `~/.gemini/config/skills/<clase>`, igual que con Claude Code. Para ver tus lecciones de Hermes nativamente en AGY, decláralas en `~/.gemini/config/skills.json`.
 - **Obsidian**: `vault.py build` y los hooks automáticos de `start`/`close` funcionan igual en ambos clientes.

@@ -9,14 +9,14 @@ Esta skill decide cómo se descubre lo que el usuario necesita y con qué enfoqu
 
 ## Cuándo se carga
 
-Rol producto (`/harness-flow:producto`):
+Rol producto (`producto.py`, o `/harness-flow:producto` en Claude Code):
 
 - Antes de redactar o cambiar el PRD: la historia, los `O-n` / `NO-n`, los datos y el pseudo-código del acuerdo.
 - Antes de nombrar en el SDD una `D-n` que será cara de deshacer.
 - Al elegir `F-1` y al ordenar las candidatas `F-n`.
 - Cuando una duda de factibilidad pide un prototipo antes de decidir.
 
-Rol leader (`/harness-flow:spec`):
+Rol leader (`contexto.py brief`, o `/harness-flow:spec` en Claude Code):
 
 - Antes de escribir los AC, el `## Plan vertical` y `## Fuera de alcance`.
 - Cuando el usuario pide "una cosa más" o cambia de idea con el spec ya aprobado.

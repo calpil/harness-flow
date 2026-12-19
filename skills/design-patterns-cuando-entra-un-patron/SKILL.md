@@ -9,14 +9,14 @@ Esta skill decide si un patrón de diseño, una interfaz o una jerarquía entra 
 
 ## Cuándo se carga
 
-Rol producto (`/harness-flow:producto`), al redactar el SDD:
+Rol producto (`producto.py`, o `/harness-flow:producto` en Claude Code), al redactar el SDD:
 
 - Antes de nombrar un patrón en un `D-n` o de dibujarlo en el Mermaid de `## Componentes`.
 - Cuando alguien propone una interfaz, un puerto nuevo, una jerarquía, una fábrica o una capa de indirección.
 - Al escribir el `Descartada:` de un `D-n` que elige entre dos formas de diseño.
 - Cuando el PRD trae un eje que varía (dos proveedores, dos algoritmos, deshacer) y hay que decidir qué lo sostiene.
 
-Rol leader (`/harness-flow:spec`), al escribir el spec:
+Rol leader (`contexto.py brief`, o `/harness-flow:spec` en Claude Code), al escribir el spec:
 
 - Antes de escribir un AC que nombra una clase, una interfaz o un patrón. Se carga para no hacerlo.
 - Antes de poner un patrón en un paso del `## Plan vertical`.

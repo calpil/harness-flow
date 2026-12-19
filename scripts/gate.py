@@ -548,8 +548,8 @@ def cmd_approve_spec(args) -> None:
     if pendientes:
         sys.exit(f"[!!] require_docs_al_dia: el spec de #{f['id']} no se sella sin el PRD/SDD del proyecto:\n"
                  + "".join(f"     - {x}\n" for x in pendientes) +
-                 "     Corre antes el rol producto (/harness-flow:producto prd|sdd o producto.py\n"
-                 "     borrador), MUESTRASELO al usuario y apruebalo con su SI. Si el USUARIO decide\n"
+                 "     Corre antes el rol producto (producto.py borrador --doc prd|sdd; en Claude Code\n"
+                 "     /harness-flow:producto), MUESTRASELO al usuario y apruebalo con su SI. Si el USUARIO decide\n"
                  "     que este proyecto no lleva PRD/SDD, es el quien cambia rules.require_docs_al_dia\n"
                  "     (false, o la lista de documentos que si exige). Un --kind bug|task no lo exige.")
 
@@ -1782,7 +1782,7 @@ def cmd_close(args) -> None:
             if not buscar_leccion(args.leccion):
                 fallos.append(
                     f"la leccion '{args.leccion}' no existe como skill "
-                    "(creala antes de cerrar: skill_manage en Hermes; SKILL.md en Claude Code, GPT o Grok)")
+                    "(creala antes de cerrar: skill_manage en Hermes; SKILL.md en Claude Code, GPT, Gemini/AGY, Grok o Kimi Code)")
 
     if args.status == "done":
         # Modo pair: su rastro es la lista de tests sellada (un test por AC).

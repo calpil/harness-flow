@@ -371,6 +371,22 @@ class EntornoTests(unittest.TestCase):
         self.assertEqual(rc, 0, err)
         self.assertIn(shlex.quote(sys.executable), out)
 
+    def test_venv_neutro_con_permission_error_en_stat_cae_a_sys_executable(self):
+        # En macOS Seatbelt (sandbox AGY), stat()/is_file() sobre ~/.harness-flow/venv
+        # lanza PermissionError(1, 'Operation not permitted'): entorno.py no debe caer.
+        neutro = entorno._bin_python(self.home / ".harness-flow/venv")
+        orig_is_file = Path.is_file
+
+        def fake_is_file(p: Path) -> bool:
+            if p == neutro:
+                raise PermissionError(1, "Operation not permitted", str(p))
+            return orig_is_file(p)
+
+        with mock.patch.object(Path, "is_file", fake_is_file):
+            rc, out, err = self.cli("--shell")
+        self.assertEqual(rc, 0, err)
+        self.assertIn(shlex.quote(sys.executable), out)
+
     def test_ruta_python_windows_y_override_venv(self):
         os.environ["HARNESS_VENV"] = str(self.home / "mi venv")
         with mock.patch.object(entorno, "ES_WINDOWS", True):

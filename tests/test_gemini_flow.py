@@ -247,6 +247,8 @@ class ModelosYContext7GeminiTests(GeminiFlowBase):
         for rol, esperado in (
             ("producto", "gemini-4-carbon-high"),
             ("leader", "gemini-4-carbon-high"),
+            ("interrogador", "gemini-4-neon-xhigh"),
+            ("aprobador", "gemini-4-neon-xhigh"),
             ("implementer", "gemini-4-neon-high"),
             ("revisor", "gemini-4-neon-xhigh"),
             ("cierre", "gemini-4-hydrogen-medium"),
@@ -277,12 +279,52 @@ class ModelosYContext7GeminiTests(GeminiFlowBase):
         r_impl = self.run_script("contexto.py", "brief", "--feature", "1", host="gemini")
         self.assertIn("modelo Gemini 4 (implementer): Gemini 4 Neon (High)", r_impl.stdout)
 
-        # Rol 3 Revisor -> Neon XHigh/High + Context7 AGY + reglas front/back + agy -p
+        # Rol 3 Revisor -> Neon XHigh/High + perfil arquitectonico (regresion NameError data) + Context7 AGY + reglas front/back + agy -p
+        self.backlog(
+            {
+                "id": 1, "name": "cobro", "status": "in_progress", "modo": "pair",
+                "last_spec_sig": "abc123", "microservicios": ["ms-pagos"], "worktree": str(self.wt),
+            },
+            rules={"rama_base": "main", "require_docs_al_dia": False, "arquitectura_proyecto": "serverless"},
+        )
         r_rev = self.run_script("revision.py", "--feature", "1", "--briefing", host="gemini")
         self.assertIn("modelo Gemini 4 (revisor): Gemini 4 Neon (XHigh ronda 1 / High seguimiento)", r_rev.stdout)
+        self.assertIn("ESTANDAR ARQUITECTONICO DEL PROYECTO: SERVERLESS", r_rev.stdout)
         self.assertIn("agy -p", r_rev.stdout)
         self.assertIn("call_mcp_tool", r_rev.stdout)
         self.assertIn("REGLAS DEL STACK golang-hexagonal", r_rev.stdout)
+
+        # Nuevos flujos (19/12): interrogar, autonomia, modo, enjambre
+        r_int = self.run_script("interrogar.py", "briefing", "--feature", "1", host="gemini")
+        self.assertEqual(0, r_int.returncode, r_int.stdout + r_int.stderr)
+        self.assertIn("modelo Gemini 4 (interrogador): Gemini 4 Neon (XHigh)", r_int.stdout)
+        r_int_cl = self.run_script("interrogar.py", "briefing", "--feature", "1", host="claude")
+        self.assertNotIn("modelo Gemini 4", r_int_cl.stdout)
+
+        r_aut = self.run_script("autonomia.py", "briefing", "--feature", "1", host="gemini")
+        self.assertEqual(0, r_aut.returncode, r_aut.stdout + r_aut.stderr)
+        self.assertIn("modelo Gemini 4 (aprobador): Gemini 4 Neon (XHigh)", r_aut.stdout)
+        r_aut_cl = self.run_script("autonomia.py", "briefing", "--feature", "1", host="claude")
+        self.assertNotIn("modelo Gemini 4", r_aut_cl.stdout)
+
+        r_modo = self.run_script("modo.py", "--feature", "1", "--paso", "implementer", host="gemini")
+        self.assertEqual(0, r_modo.returncode, r_modo.stdout + r_modo.stderr)
+        self.assertIn("modelo Gemini 4 (implementer): Gemini 4 Neon (High)", r_modo.stdout)
+        self.assertIn("update_steps", r_modo.stdout)
+        r_modo_cl = self.run_script("modo.py", "--feature", "1", "--paso", "implementer", host="claude")
+        self.assertNotIn("modelo Gemini 4", r_modo_cl.stdout)
+        self.assertNotIn("update_steps", r_modo_cl.stdout)
+
+        # Enjambre: con una feature lista (spec approved) avisa no usar swarm en AGY
+        escribir(self.root / "docs" / "spec-feature-1-cobro.md",
+                 SPEC_DRAFT.replace("Estado: draft", "Estado: approved"))
+        self.backlog({"id": 1, "name": "cobro", "status": "todo", "microservicios": ["ms-pagos"]})
+        r_enj = self.run_script("enjambre.py", "plan", host="gemini")
+        self.assertEqual(0, r_enj.returncode, r_enj.stdout + r_enj.stderr)
+        self.assertIn("invoke_subagent", r_enj.stdout)
+        self.assertIn("NO invoques la tool `swarm`", r_enj.stdout)
+        r_enj_cl = self.run_script("enjambre.py", "plan", host="claude")
+        self.assertNotIn("NO invoques la tool `swarm`", r_enj_cl.stdout)
 
         # Estado -> Hydrogen Low
         r_est = self.run_script("estado.py", host="gemini")
@@ -310,6 +352,9 @@ class GeminiMdYDocumentacionTests(unittest.TestCase):
         self.assertTrue(gemini_md.is_file())
         contenido = gemini_md.read_text(encoding="utf-8")
         self.assertIn("@./AGENTS.md", contenido)
+        self.assertIn("@./.gemini/rules/testing.md", contenido)
+        self.assertIn("@./.gemini/rules/security.md", contenido)
+        self.assertNotIn("@./.gemini/rules/architecture.md", contenido)
         self.assertIn("Gemini 4 Carbon (High)", contenido)
         self.assertIn("Gemini 4 Neon (High)", contenido)
         self.assertIn("Gemini 4 Hydrogen (Medium)", contenido)
@@ -329,15 +374,19 @@ class GeminiMdYDocumentacionTests(unittest.TestCase):
         for marca in ("Antigravity (AGY)", "Gemini CLI", "Gemini 4 Carbon (High)",
                       "Gemini 4 Neon (High)", "Gemini 4 Hydrogen (Medium)", "call_mcp_tool",
                       "ask_question", "GEMINI.md", "agy -p", "run_workflow",
-                      "gemini_sesion.py", "hooks.json", "plugin.json"):
+                      "gemini_sesion.py", "hooks.json", "plugin.json",
+                      "BypassSandbox", "interrogar.py", "autonomia.py", "enjambre.py", "update_steps"):
             with self.subTest(marca=marca):
                 self.assertIn(marca, doc)
         self.assertNotIn("gemini-4-argon", doc)
 
     def test_skill_md_cabe_en_una_sola_lectura_de_agy(self):
         """AGY trunca read_file en 46 080 bytes: SKILL.md debe leerse entero en una llamada."""
-        tam = len((RAIZ / "SKILL.md").read_bytes())
-        self.assertLessEqual(tam, 46080, f"SKILL.md pesa {tam} bytes (> 46080 de AGY read_file)")
+        raw = (RAIZ / "SKILL.md").read_bytes()
+        self.assertLessEqual(len(raw), 46080, f"SKILL.md pesa {len(raw)} bytes (> 46080 de AGY read_file)")
+        txt = raw.decode("utf-8")
+        self.assertNotIn("19 Skills de libro", txt)
+        self.assertIn("32 Skills de libro", txt)
 
     def test_entorno_detecta_las_4_variables_gemini_documentadas(self):
         for var in ("ANTIGRAVITY_AGENT", "ANTIGRAVITY_CLI_ALIAS", "GEMINI_CLI", "GEMINI_AGENT"):
@@ -378,11 +427,12 @@ class AgyPluginYHooksTests(unittest.TestCase):
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
-    def _run_hook(self, modo: str, payload: dict) -> dict:
+    def _run_hook(self, modo: str, payload: dict, env_extra: dict | None = None) -> dict:
+        env = dict(os.environ, **(env_extra or {}))
         r = subprocess.run(
             [sys.executable, str(SCRIPTS / "agy_hooks.py"), modo],
             input=json.dumps(payload),
-            capture_output=True, text=True, check=True,
+            capture_output=True, text=True, check=True, env=env,
         )
         return json.loads(r.stdout)
 
@@ -394,21 +444,24 @@ class AgyPluginYHooksTests(unittest.TestCase):
         self.assertIn("PreToolUse", hj["harness-pre-tool-guard"])
 
     def test_session_start_inyecta_solo_en_proyecto_harness(self):
-        res = self._run_hook("session-start", {"cwd": str(self.proj)})
+        plugin_alias = "/Users/demo/.gemini/config/plugins/harness-flow"
+        res = self._run_hook("session-start", {"cwd": str(self.proj)}, env_extra={"PLUGIN_ROOT": plugin_alias})
         steps = res.get("injectSteps", [])
         self.assertEqual(1, len(steps))
         msg = steps[0]["systemMessage"]["systemMessage"]
         self.assertIn("mi-proyecto", msg)
         self.assertIn("serverless", msg)
         self.assertIn("estado.py", msg)
+        self.assertIn(plugin_alias, msg)
 
         ajeno = self.tmp / "sin-arnes"
         ajeno.mkdir()
         self.assertEqual({}, self._run_hook("session-start", {"cwd": str(ajeno)}))
 
     def test_pre_tool_use_bloquea_rutas_protegidas_y_secretos_sin_filtrar_valor(self):
-        # 1. Bloquea docs/sdd.md y docs/prd/* y .env
-        for rel in ("docs/sdd.md", "docs/prd/PRD-master.md", "docs/constitution.md", ".env"):
+        # 1. Bloquea docs/sdd.md, docs/prd/*, docs/constitution.md, .env y .env.<entorno>
+        for rel in ("docs/sdd.md", "docs/prd/PRD-master.md", "docs/constitution.md",
+                    ".env", ".env.local", ".env.production"):
             res = self._run_hook("pre-tool-use", {
                 "cwd": str(self.proj),
                 "toolCall": {"name": "write_file", "args": {"Path": str(self.proj / rel), "Content": "hola"}},
@@ -416,14 +469,25 @@ class AgyPluginYHooksTests(unittest.TestCase):
             self.assertEqual("deny", res["decision"], rel)
             self.assertIn("Ruta protegida", res["reason"])
 
-        # 2. Permite borrador-sdd.md y codigo limpio
-        res_ok = self._run_hook("pre-tool-use", {
-            "cwd": str(self.proj),
-            "toolCall": {"name": "write_file", "args": {
-                "Path": str(self.proj / "docs/borrador-sdd.md"), "Content": "# SDD\n",
-            }},
-        })
-        self.assertEqual("allow", res_ok["decision"])
+        # 1b. Tambien bloquea docs/sdd.md y docs/prd/* dentro de un worktree sin harness/
+        wt_sin_harness = self.tmp / "mi-proyecto-wt" / "feat-1"
+        escribir(wt_sin_harness / ".git", "gitdir: /tmp/fake\n")
+        for rel in ("docs/sdd.md", "docs/prd/PRD-master.md", "docs/constitution.md"):
+            res_wt = self._run_hook("pre-tool-use", {
+                "cwd": str(self.proj),
+                "toolCall": {"name": "write_file", "args": {"Path": str(wt_sin_harness / rel), "Content": "hola"}},
+            })
+            self.assertEqual("deny", res_wt["decision"], ("wt", rel))
+
+        # 2. Permite borrador-sdd.md, .env.example y codigo limpio
+        for rel in ("docs/borrador-sdd.md", ".env.example", ".env.template"):
+            res_ok = self._run_hook("pre-tool-use", {
+                "cwd": str(self.proj),
+                "toolCall": {"name": "write_file", "args": {
+                    "Path": str(self.proj / rel), "Content": "# OK\n",
+                }},
+            })
+            self.assertEqual("allow", res_ok["decision"], rel)
 
         # 3. Bloquea secreto hardcodeado y NO imprime el valor del secreto
         secreto_fake = "AIza" + "SyD9x8k2LmN0pQrStUvWxYzAbCdEfGhIjKl"

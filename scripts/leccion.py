@@ -31,6 +31,22 @@ TOPE_LINEAS = 250
 CATEGORIA_ESPEJO = "software-development"
 
 
+def _es_dir(ruta: Path) -> bool:
+    """`is_dir()` tolerante a PermissionError/OSError (p.ej. sandbox de AGY sobre ~/.gemini)."""
+    try:
+        return ruta.is_dir()
+    except OSError:
+        return False
+
+
+def _es_archivo(ruta: Path) -> bool:
+    """`is_file()` tolerante a PermissionError/OSError (p.ej. sandbox de AGY)."""
+    try:
+        return ruta.is_file()
+    except OSError:
+        return False
+
+
 def _casa() -> Path:
     """HOME respetando el entorno (los tests lo redefinen); no cachea."""
     return Path(os.environ.get("HOME") or os.environ.get("USERPROFILE") or Path.home())
@@ -341,9 +357,12 @@ def skills_roots(todos_los_hosts: bool = False) -> list[Path]:
     vistas: set[Path] = set()
     raices: list[Path] = []
     for c in candidatas:
-        if not c.is_dir():
+        if not _es_dir(c):
             continue
-        real = c.resolve()  # /var vs /private/var, symlinks: una raiz fisica es una sola
+        try:
+            real = c.resolve()  # /var vs /private/var, symlinks: una raiz fisica es una sola
+        except OSError:
+            continue
         if real in vistas:
             continue
         vistas.add(real)
@@ -394,11 +413,15 @@ def buscar(clase: str) -> Path | None:
 
 def _buscar_en(raiz: Path, clase: str) -> Path | None:
     directo = raiz / clase / "SKILL.md"
-    if directo.is_file():
+    if _es_archivo(directo):
         return directo
     for patron in ("*/" + clase + "/SKILL.md", "*/*/" + clase + "/SKILL.md"):
-        for hit in sorted(raiz.glob(patron)):
-            if hit.is_file():
+        try:
+            hits = sorted(raiz.glob(patron))
+        except OSError:
+            continue
+        for hit in hits:
+            if _es_archivo(hit):
                 return hit
     return None
 
@@ -406,7 +429,7 @@ def _buscar_en(raiz: Path, clase: str) -> Path | None:
 def raiz_hermes() -> Path | None:
     """La raiz de skills de Hermes que existe en disco; None si Hermes no esta."""
     for c in _raices_hermes():
-        if c.is_dir():
+        if _es_dir(c):
             return c.absolute()
     return None
 
@@ -513,7 +536,10 @@ def espejo_al_cerrar(clase: str) -> str | None:
         return None
     for host_origen, raiz in _origenes_espejo():
         origen = raiz / clase
-        if origen.is_symlink() or not (origen / "SKILL.md").is_file():
+        try:
+            if origen.is_symlink() or not _es_archivo(origen / "SKILL.md"):
+                continue
+        except OSError:
             continue
         try:
             return espejar(clase, origen_host=host_origen)

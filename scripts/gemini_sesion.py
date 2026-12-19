@@ -2,10 +2,11 @@
 """Publica en la sesion de Gemini (AGY y Gemini CLI) las rules y skills del stack del rol.
 
 AGY carga `.agents/rules/*.md` (con `trigger: always_on`) y `.agents/skills/<nombre>/SKILL.md`
-subiendo desde el workspace hasta `.git`. Gemini CLI carga `.gemini/rules/*.md` y
-`.gemini/skills/<nombre>/SKILL.md`. Ninguno camina hacia repos hermanos: una sesion abierta
-en el front (ej. `angular-product`) no descubre en disco las rules/skills del backend
-(`golang-hexagonal`, `dotnet-hexagonal`, etc.) que vive fuera del repo.
+subiendo desde el workspace hasta `.git`. Gemini CLI descubre `.gemini/skills/<nombre>/SKILL.md`
+(y `.agents/skills/`) y carga contexto via `GEMINI.md` (`@./...` imports) y la salida del brief.
+Ninguno camina hacia repos hermanos: una sesion abierta en el front (ej. `angular-product`) no
+descubre en disco las rules/skills del backend (`golang-hexagonal`, `dotnet-hexagonal`, etc.)
+que vive fuera del repo.
 
 Este modulo sincroniza en `.agents/` y `.gemini/` de la raiz, cada repo del conjunto y
 cada worktree:
@@ -93,8 +94,9 @@ def publicar(raiz: Path, por_stack: dict, rules: dict | None, rol: str,
     donde = ", ".join(f"{d}/(.agents,.gemini)" for d in escritos) if escritos else "(enlaces delegados al checkout)"
     return avisos + [
         f"gemini sesion ({rol}): rules y skills de {stacks} en {donde}. "
-        "AGY (.agents/) y Gemini CLI (.gemini/) las cargan en esta sesion sin duplicar "
-        "las copias nativas ya vigentes. Cada skill de sesion se llama <stack>--<nombre>."]
+        "AGY (.agents/) carga rules y skills automaticamente; Gemini CLI descubre .gemini/skills/ "
+        "y recibe las rules via GEMINI.md (@./...) y el brief, sin duplicar copias nativas ya vigentes. "
+        "Cada skill de sesion se llama <stack>--<nombre>."]
 
 
 def _destinos(raiz: Path, por_stack: dict, extras: list[Path]) -> list[Path]:

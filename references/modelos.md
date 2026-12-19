@@ -462,6 +462,7 @@ maquina cargada produce rojos de infraestructura.
 
 Cuando la tarea corre sobre Gemini 4 en AGY / Antigravity, Gemini CLI o Hermes, el modelo y el effort se asignan por rol segun los modelos reales de `agy models` (consulta programática: `$PY "$H/modelo.py" gemini --rol <rol>` o `--todos`; guía completa del host en [`references/gemini.md`](gemini.md)):
 - **Producto (Rol 0) y Leader (Rol 1):** `Gemini 4 Carbon (High)` (`gemini-4-carbon-high`), effort `high`.
+- **Interrogador (`interrogar.py`) y Aprobador aislado (`autonomia.py`):** `Gemini 4 Neon (XHigh)` (`gemini-4-neon-xhigh`), effort `xhigh` (auditoría adversarial con modelo distinto al autor del spec).
 - **Implementer (Rol 2):** `Gemini 4 Neon (High)` (`gemini-4-neon-high`), effort `high`.
 - **Revisor independiente (Rol 3):** `Gemini 4 Neon (XHigh)` en ronda 1 (`gemini-4-neon-xhigh`) y `Gemini 4 Neon (High)` en seguimiento (`gemini-4-neon-high`).
 - **Cierre (Rol 4):** `Gemini 4 Hydrogen (Medium)` (`gemini-4-hydrogen-medium`).
@@ -471,6 +472,7 @@ Cuando la tarea corre sobre Gemini 4 en AGY / Antigravity, Gemini CLI o Hermes, 
 | --- | --- | --- | --- | --- | --- |
 | 0 Producto: PRD/SDD | `Gemini 4 Carbon (High)` (`gemini-4-carbon-high`) | `high` | Sesion principal (`Gemini 4 Carbon (High)`) o `agy -p --model gemini-4-carbon-high --effort high` | `gemini -m gemini-4-carbon` | Sesion o `--provider gemini -m gemini-4-carbon --reasoning high` |
 | 1 Leader: spec y AC | `Gemini 4 Carbon (High)` (`gemini-4-carbon-high`) | `high` | Sesion principal (`Gemini 4 Carbon (High)`) | `gemini -m gemini-4-carbon` | Sesion o `--provider gemini -m gemini-4-carbon --reasoning high` |
+| Interrogador / Aprobador aislado | `Gemini 4 Neon (XHigh)` (`gemini-4-neon-xhigh`) | `xhigh` | `invoke_subagent` (`TypeName: "self"`, `Model: "inherit"`, `Workspace: "inherit"`) desde Neon XHigh, o `agy -p --model gemini-4-neon-xhigh --effort xhigh --mode accept-edits` | `gemini -m gemini-4-neon -p ...` (instancia nueva sin historial) | `delegate_task` (`gemini-4-neon`) con el briefing en `context` |
 | 2 Implementer | `Gemini 4 Neon (High)` (`gemini-4-neon-high`) | `high` | Sesion principal (pair, `Gemini 4 Neon (High)`) o delegado con `invoke_subagent` (`self`, `inherit`) / `agy -p --model gemini-4-neon-high --effort high --add-dir <wt>` | `gemini -m gemini-4-neon` | Sesion (`gemini-4-neon`) o `delegate_task` |
 | 3 Revisor independiente | `Gemini 4 Neon` (`gemini-4-neon-xhigh` / `high`) | `xhigh` (r1) / `high` (r2) | `invoke_subagent` (`TypeName: "self"`, `Model: "inherit"`, `Workspace: "inherit"`) desde Neon, o `agy -p --model gemini-4-neon-xhigh --effort xhigh --add-dir <wt>` | `gemini -m gemini-4-neon -p ...` (instancia nueva sin historial) | `delegate_task` (`gemini-4-neon`) con el briefing en `context` |
 | 4 Cierre | `Gemini 4 Hydrogen (Medium)` (`gemini-4-hydrogen-medium`) | `medium` | Gates Python + sesion principal (`Gemini 4 Hydrogen (Medium)`) | Gates Python + `gemini -m gemini-4-hydrogen` | Gates Python + sesion (`gemini-4-hydrogen`) |

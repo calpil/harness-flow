@@ -7,7 +7,7 @@ y los turnos siguientes de ese rol lo reutilizan en vez de volver a preguntar.
 
   modelo.py ver    --feature <id> | --doc prd|sdd
   modelo.py elegir --feature <id> | --doc prd|sdd  --modelo fable|opus
-  modelo.py gemini --rol producto|leader|implementer|revisor|cierre|estado | --todos
+  modelo.py gemini --rol producto|leader|interrogador|aprobador|implementer|revisor|cierre|estado | --todos
 
 Por que un script y no una linea en el comando: el `model` del frontmatter de
 un comando es fijo, y ningun comando puede cambiar el modelo de la sesion; solo
@@ -58,7 +58,29 @@ GEMINI_4_ROLES = {
         "effort": "high",
         "agy": "sesion principal en Gemini 4 Carbon (High) (o agy -p --model gemini-4-carbon-high --effort high)",
         "cli": "gemini -m gemini-4-carbon",
-        "siguiente": "antes de implementar (Rol 2) o delegar Revisor (Rol 3), cambia a Gemini 4 Neon (High / XHigh ronda 1)",
+        "siguiente": "antes de implementar (Rol 2) o delegar Revisor/Interrogador/Aprobador, cambia a Gemini 4 Neon (High / XHigh)",
+    },
+    "interrogador": {
+        "nombre": "Gemini 4 Neon (XHigh)",
+        "id": "gemini-4-neon-xhigh",
+        "effort": "xhigh",
+        "agy": ("invoke_subagent(TypeName='self', Model='inherit', Workspace='inherit') desde sesion en "
+                "Gemini 4 Neon (XHigh), o instancia limpia con "
+                "agy -p --model gemini-4-neon-xhigh --effort xhigh --mode accept-edits "
+                "(NO uses 'research', ni fork, ni swarm sin /swarm explicito; guarda briefings >40 KB en scratch/)"),
+        "cli": "gemini -m gemini-4-neon -p '<briefing de interrogar.py>' (contexto aislado, sin historial)",
+        "siguiente": "las objeciones las responde el autor del spec en Gemini 4 Carbon (High)",
+    },
+    "aprobador": {
+        "nombre": "Gemini 4 Neon (XHigh)",
+        "id": "gemini-4-neon-xhigh",
+        "effort": "xhigh",
+        "agy": ("invoke_subagent(TypeName='self', Model='inherit', Workspace='inherit') desde sesion en "
+                "Gemini 4 Neon (XHigh), o instancia limpia con "
+                "agy -p --model gemini-4-neon-xhigh --effort xhigh --mode accept-edits "
+                "(NO uses 'research', ni fork, ni swarm sin /swarm explicito; guarda briefings >40 KB en scratch/)"),
+        "cli": "gemini -m gemini-4-neon -p '<briefing de autonomia.py>' (contexto aislado, sin historial)",
+        "siguiente": "el veredicto queda en docs/aprobacion-<id>.md; en asistido/supervisado decide la persona",
     },
     "implementer": {
         "nombre": "Gemini 4 Neon (High)",

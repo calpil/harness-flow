@@ -336,6 +336,13 @@ def cmd_briefing(a) -> None:
     print("=" * 72)
     print("CONTEXTO PARA EL APROBADOR AISLADO (no escribio este spec ni lo va a implementar)")
     print("=" * 72)
+    try:
+        import modelo
+        lineas_mod = modelo.lineas_modelo_gemini("aprobador")
+        if lineas_mod:
+            print("\n".join(lineas_mod))
+    except Exception:
+        pass
     print(f"""
 Decides si el spec de la feature #{f['id']} ({f.get('name')}, tipo {f.get('kind') or 'feature'}) se puede
 aprobar. Tu veredicto puede reemplazar el SI de una persona: si dudas, rechaza y di por que. Rechazar un

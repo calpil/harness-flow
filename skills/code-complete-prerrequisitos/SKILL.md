@@ -9,13 +9,13 @@ Esta skill decide si el terreno está listo antes de que alguien escriba código
 
 ## Cuándo se carga
 
-Rol producto (`/harness-flow:producto`):
+Rol producto (`producto.py`, o `/harness-flow:producto` en Claude Code):
 
 - Antes de redactar o cambiar el PRD: la historia, los `O-n` / `NO-n` y el pseudo-código del acuerdo.
 - Antes de redactar o cambiar el SDD: los componentes, los datos, las decisiones `D-n` y los riesgos.
 - Al proponer las candidatas `F-n` y su `requiere:`.
 
-Rol leader (`/harness-flow:spec`):
+Rol leader (`contexto.py brief`, o `/harness-flow:spec` en Claude Code):
 
 - Antes de escribir el spec de una feature y antes de pedir el sí del usuario.
 - Cuando el terreno no está listo: falta un `O-n`, falta una `D-n` o el requisito es flojo.

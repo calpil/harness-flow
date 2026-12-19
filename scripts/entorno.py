@@ -125,6 +125,22 @@ def scripts_dir() -> Path:
     return Path(__file__).resolve().parent
 
 
+def _es_archivo(ruta: Path) -> bool:
+    """`is_file()` tolerante a OSError/PermissionError (p.ej. sandbox de AGY sobre ~/.harness-flow)."""
+    try:
+        return ruta.is_file()
+    except OSError:
+        return False
+
+
+def _es_dir(ruta: Path) -> bool:
+    """`is_dir()` tolerante a OSError/PermissionError (p.ej. sandbox de AGY)."""
+    try:
+        return ruta.is_dir()
+    except OSError:
+        return False
+
+
 def hermes_home() -> Path | None:
     """Raiz de datos de Hermes (~/.hermes y equivalentes historicos)."""
     env = os.environ.get("HERMES_HOME")
@@ -141,7 +157,7 @@ def hermes_home() -> Path | None:
         home / "Library" / "Application Support" / "hermes",  # macOS
     ]
     for c in candidatos:
-        if c.is_dir():
+        if _es_dir(c):
             return c
     return None
 
@@ -169,7 +185,7 @@ def _desde_launcher() -> Path | None:
     for m in re.finditer(pat, texto):
         cruda = m.group("ruta_q") or m.group("ruta")
         cand = Path(os.path.expandvars(cruda)).expanduser()
-        if cand.is_absolute() and cand.exists():
+        if cand.is_absolute() and _es_archivo(cand):
             return cand
     return None
 
@@ -191,7 +207,8 @@ def python_harness() -> Path:
     neutral = _bin_python(venv_neutro())
     # Un venv neutro a medio instalar no debe ganarle a un interprete que si
     # trae psycopg: si no, una instalacion interrumpida degrada en silencio.
-    if neutral.is_file() and (tiene_psycopg(neutral) or not tiene_psycopg(actual)):
+    # `_es_archivo` tolera PermissionError del sandbox (p.ej. AGY) para caer a `actual`.
+    if _es_archivo(neutral) and (tiene_psycopg(neutral) or not tiene_psycopg(actual)):
         return neutral
     if tiene_psycopg(actual):
         return actual
@@ -200,16 +217,16 @@ def python_harness() -> Path:
         env = os.environ.get("HERMES_PYTHON")
         if env:
             py = Path(env).expanduser().absolute()
-            if py.is_file():
+            if _es_archivo(py):
                 return py
         v = _desde_launcher()
-        if v and v.is_file():
+        if v and _es_archivo(v):
             return v
         hh = hermes_home()
         if hh:
             for venv in (hh / "hermes-agent" / "venv", hh / "venv", hh / ".venv"):
                 p = _bin_python(venv)
-                if p.is_file():
+                if _es_archivo(p):
                     return p
     return actual
 

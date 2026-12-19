@@ -1370,12 +1370,16 @@ def _generar_agents_md(stack_id: str, manifest: dict[str, Any]) -> str:
 
 
 def _generar_gemini_md(stack_id: str, manifest: dict[str, Any]) -> str:
-    """Genera GEMINI.md compacto para Gemini CLI y AGY, importando AGENTS.md."""
+    """Genera GEMINI.md compacto para Gemini CLI y AGY, importando AGENTS.md y reglas del stack."""
     name = manifest.get("name", stack_id)
     desc = manifest.get("description", "")
     doc_cfg = manifest.get("documentation", {})
     context7_cfg = doc_cfg.get("context7", {})
     c7_id = context7_cfg.get("library_id")
+    normativa = manifest.get("normative", {})
+    # `AGENTS.md` ya incrusta `architecture.md`; importamos el resto de reglas con `@./...`
+    # para que Gemini CLI las cargue automaticamente (AGY ignora `@./...` y carga `.agents/rules/`).
+    reglas_extra = [r for r in normativa.get("rules", []) if r != "architecture.md"]
 
     lines = [
         f"# GEMINI.md — Contrato Operativo y Normativo ({name})",
@@ -1385,17 +1389,21 @@ def _generar_gemini_md(stack_id: str, manifest: dict[str, Any]) -> str:
         "> **Modo de Operación:** Pair Automático activado por defecto (`gate.py approve-spec` / `gate.py sellar-tests`).",
         "",
         "@./AGENTS.md",
+    ]
+    for regla in reglas_extra:
+        lines.append(f"@./.gemini/rules/{regla}")
+    lines.extend([
         "",
         "## Convenciones Específicas para Gemini (AGY y Gemini CLI)",
         "",
-        "- **Rules y Skills del stack:** AGY carga `.agents/rules/` (`trigger: always_on`) y `.agents/skills/`; Gemini CLI carga `.gemini/rules/` y `.gemini/skills/`. En proyectos multi-repo con repos hermanos, `contexto.py brief`, `revision.py --briefing` y `producto.py borrador --doc sdd` publican además las reglas y skills de los otros stacks en la sesión (`<stack>--<nombre>`, excluidas de git).",
-        "- **Política de modelos Gemini 4 por rol:** Producto (PRD/SDD) y Leader (Spec) → `Gemini 4 Carbon (High)` (`gemini-4-carbon-high`); Implementer → `Gemini 4 Neon (High)` (`gemini-4-neon-high`); Revisor aislado → `Gemini 4 Neon (XHigh ronda 1 / High seguimiento)` (`gemini-4-neon-xhigh` / `gemini-4-neon-high`); Cierre → `Gemini 4 Hydrogen (Medium)` (`gemini-4-hydrogen-medium`); Estado/rutinas → `Gemini 4 Hydrogen (Low)` (`gemini-4-hydrogen-low`).",
+        "- **Rules y Skills del stack:** AGY carga automáticamente `.agents/rules/` (`trigger: always_on`) y `.agents/skills/`. Gemini CLI carga `GEMINI.md` (con los imports `@./...` de arriba) y descubre `.gemini/skills/` y `.agents/skills/`. En proyectos multi-repo con repos hermanos, `contexto.py brief`, `revision.py --briefing` y `producto.py borrador --doc sdd` publican además las reglas y skills de los otros stacks en la sesión (`<stack>--<nombre>`, excluidas de git).",
+        "- **Política de modelos Gemini 4 por rol:** Producto (PRD/SDD) y Leader (Spec) → `Gemini 4 Carbon (High)` (`gemini-4-carbon-high`); Implementer → `Gemini 4 Neon (High)` (`gemini-4-neon-high`); Revisor aislado, Interrogador (`interrogar.py`) y Aprobador aislado (`autonomia.py`) → `Gemini 4 Neon (XHigh)` (`gemini-4-neon-xhigh`, y `gemini-4-neon-high` en seguimiento de review); Cierre → `Gemini 4 Hydrogen (Medium)` (`gemini-4-hydrogen-medium`); Estado/rutinas → `Gemini 4 Hydrogen (Low)` (`gemini-4-hydrogen-low`).",
         ("- **Context7 MCP:** "
          + (f"library `{c7_id}` " if c7_id else "resuelve el id con `resolve-library-id` ")
          + "— en AGY es lazy-loaded (`call_mcp_tool` con `ServerName=\"context7\"`); en Gemini CLI se configura en `~/.gemini/settings.json` (`httpUrl`)."),
         "- **Formularios en Modo Pair:** en AGY usa la herramienta nativa `ask_question`; en Gemini CLI usa formulario estructurado Markdown con la opción recomendada primero.",
         "",
-    ]
+    ])
     return "\n".join(lines)
 
 

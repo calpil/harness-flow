@@ -99,6 +99,15 @@ def guia(p: dict, data: dict, f: dict, paso: str | None) -> list[str]:
     tipo = f.get("kind") or "feature"
     paso = paso or paso_actual(f, stext)
     L = [f"== MODO GUIA #{f['id']} {f.get('name')} · tipo {tipo} · paso {paso} =="]
+    es_gemini = False
+    try:
+        import entorno
+        import modelo
+        es_gemini = entorno.host_agente() == "gemini"
+        if es_gemini:
+            L += modelo.lineas_modelo_gemini(paso)
+    except Exception:
+        pass
     objetivo = _objetivo(stext)
     L.append("")
     L.append("OBJETIVO Y CAMBIO MINIMO:")
@@ -106,7 +115,8 @@ def guia(p: dict, data: dict, f: dict, paso: str | None) -> list[str]:
         "  [!] el spec no lo dice todavia: escribe `## Objetivo y cambio minimo` (que cambia y para quien, y el "
         "cambio mas chico que lo logra)"]
     L.append("")
-    L.append(f"LISTA DE TAREAS (playbook {tipo}, {paso}; copiala a tu lista):")
+    nota_lista = "en AGY usa update_steps o copiala a tu lista" if es_gemini else "copiala a tu lista"
+    L.append(f"LISTA DE TAREAS (playbook {tipo}, {paso}; {nota_lista}):")
     for x in playbook.seccion(tipo, paso):
         L.append("  [ ] " + _VINETA.sub("", x))
     L.append("")
