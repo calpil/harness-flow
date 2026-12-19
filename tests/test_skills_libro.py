@@ -829,6 +829,26 @@ class InconsistenciasCerradasTests(unittest.TestCase):
         self.assertNotIn("Program to an interface", spec)
         self.assertIn("interfaz con un solo implementador", spec)
 
+    def test_la_plantilla_del_spec_trae_un_modelo_de_ac_por_regla_de_datos_sin_activar_nada(self):
+        """Cada linea `spec` de la norma datos tiene su modelo, que cita su capitulo de DDIA.
+
+        Va en un comentario: un spec recien creado desde la plantilla no gana AC ni activa skills por el.
+        """
+        plantilla = (RAIZ / "templates" / "spec.md").read_text(encoding="utf-8")
+        cuerpo = plantilla.split("```markdown", 1)[1].rsplit("```", 1)[0]
+        bloque = next(c for c in re.findall(r"<!--.*?-->", cuerpo, re.S) if "norma `datos`" in c)
+        citadas = re.findall(r"\((ddia-\d\d)\)", bloque)
+        for corta in citadas:
+            with self.subTest(skill=corta):
+                self.assertEqual(1, len([s for s in DDIA if s.startswith(corta + "-")]), "cita una skill que no existe")
+        # las cinco lineas `spec` de datos (la primera pide reintento y concurrencia): 07 y 12, 05, 11, 04, 10
+        self.assertLessEqual({"ddia-04", "ddia-05", "ddia-07", "ddia-10", "ddia-11", "ddia-12"}, set(citadas))
+        sin_bloque = cuerpo.replace(bloque, "")
+        self.assertEqual(comun.spec_ac_lineas(sin_bloque), comun.spec_ac_lineas(cuerpo))
+        f = {"id": 1, "name": "cobro", "kind": "feature"}
+        self.assertEqual(normas.skills_activadas(f, sin_bloque, None), normas.skills_activadas(f, cuerpo, None))
+        self.assertEqual(comun.ac_negativos(sin_bloque), comun.ac_negativos(cuerpo))
+
     def test_el_catalogo_dice_quien_manda_entre_hide_delegate_y_middle_man(self):
         cat = (normas.REFERENCIAS / "patrones-gof-y-refactoring.md").read_text(encoding="utf-8")
         self.assertIn("Límite con Middle Man", cat)

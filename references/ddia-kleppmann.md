@@ -40,6 +40,8 @@ normas.py --ref ddia-revision --completa --feature <id>
 
 `producto.py borrador`, `contexto.py brief` y `revision.py --briefing` las listan en el bloque `SKILLS DE LIBRO PARA ESTE PASO`, agrupadas por libro. En Claude Code (`harness-flow:<skill>`) y en Hermes cargan además como skills nativas; ese camino no deja registro.
 
+Para el leader, [`templates/spec.md`](../templates/spec.md) trae en un comentario un modelo de AC por cada regla `spec` de la norma `datos`, con el capítulo que lo explica. Cubre escritura concurrente, unicidad, reintento, leer lo propio, evento repetido o fuera de orden, copia derivada, cambio de esquema, job o backfill, integración sin respuesta y rendimiento. El comentario no cuenta como AC ni activa skills.
+
 DDIA no es un libro general: su norma (`datos`) aplica cuando el cambio escribe en una base, publica eventos o expone una mutación por red. Por eso el sellado del spec y el cierre no avisan por sus skills, igual que con Design Patterns.
 
 ## Skills que la feature activa

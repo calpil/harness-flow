@@ -59,12 +59,36 @@ compara la interfaz contra una imagen base va como [visual] (paridad.py). Una in
 una seccion `## Pregunta`. Una feature de dominio critico (pagos, cobros, folios) agrega `## Propiedades`
 (`- P-1: un folio no se asigna dos veces`) y un AC [formal] cuyo comando las comprueba (formal.py guia). -->
 
+<!-- Datos (norma `datos`, skills `ddia-*`): si un AC escribe, lee, consume o copia datos, toma el modelo que le
+toca y cambia el ejemplo por el de tu feature. Entre parentesis, la skill que lo explica.
+- Escritura concurrente (ddia-07): "Dos pedidos simultaneos compiten por la ultima unidad. Uno recibe 201 y el
+  otro 409. El stock queda en 0, nunca en -1." El comando lanza las dos peticiones a la vez.
+- Unicidad (ddia-09): "Dos altas simultaneas con el mismo correo: una recibe 201 y la otra 409." La sostiene una
+  restriccion UNIQUE, no una lectura previa.
+- Reintento (ddia-12): "El cliente reenvia el cobro con la misma Idempotency-Key. Recibe la misma respuesta y el
+  cobro ocurre una vez." La clave nace con la intencion del usuario, no con cada intento.
+- Leer lo propio (ddia-05): "Tras crear la venta, el mismo usuario la ve en su listado." Si el listado lee de una
+  replica o de una cache, el AC dice el atraso: "la ve en menos de 5 s".
+- Evento repetido o fuera de orden (ddia-11): "El consumidor recibe `venta.creada` dos veces y registra una venta.
+  Si la version 2 llega despues de la 3, la descarta."
+- Copia derivada (ddia-12): "El buscador muestra el producto nuevo en menos de 30 s." Mas un AC [invariante] cuyo
+  comando compara la copia con la base y no encuentra diferencias.
+- Cambio de esquema o de contrato (ddia-04): un AC [invariante] cuyo comando prueba que la version desplegada lee
+  y escribe con el esquema nuevo.
+- Job o backfill (ddia-10): "El backfill lee las ventas hasta el corte del 2026-12-01. Correrlo dos veces deja los
+  mismos totales." Y como se revierte: "revertir borra solo las filas del lote 42".
+- Integracion sin respuesta (ddia-08), como [negativo]: "El proveedor no responde y la venta queda pendiente.
+  Reintentar con la misma clave no cobra dos veces."
+- Rendimiento (ddia-01), como [rendimiento]: "El 99 % de las busquedas responde en menos de 300 ms con 200
+  peticiones por segundo." El comando mide del lado del cliente. -->
+
 ## Diseno
 
 <Solo si la feature toca mas de un servicio o modulo; si no, borra esta seccion.>
 
 - Interfaces: <lo que cada servicio expone o consume por este cambio, sin detalles internos>
-- Dependencias: <quien llama a quien, y que pasa si el otro lado falla o responde dos veces>
+- Dependencias: <quien llama a quien, y que pasa si el otro lado falla, no responde, responde tarde, responde
+  dos veces o entrega fuera de orden>
 - Alternativa descartada: <la otra forma de hacerlo y por que no>
 
 ## Decisiones abiertas
@@ -95,7 +119,8 @@ nunca por adelantado.
 
 ## Riesgos
 
-Qué se puede romper. Cruzalo con `hub.py impacto`.
+Qué se puede romper. Cruzalo con `hub.py impacto`. Un dato que escribio un job o una migracion no
+se deshace con `git revert`: di como se revierte.
 ```
 
 ## Reglas del formato
