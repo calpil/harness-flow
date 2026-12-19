@@ -44,6 +44,12 @@ def main() -> None:
     ap.add_argument("--arquitectura", choices=("microservices", "serverless", "hibrida"),
                     help="perfil arquitectonico del proyecto (microservices | serverless | hibrida); "
                          "si se omite, el arnes pide preguntarlo al usuario la primera vez")
+    ap.add_argument("--dominio-critico", dest="dominio_critico",
+                    help="palabras, separadas por coma, que hacen critica a una feature (por defecto pago, cobro, folio). "
+                         "Ej.: folio,caf,timbre,firma,sii")
+    ap.add_argument("--rutas-criticas", dest="rutas_criticas",
+                    help="globs, separados por coma, de codigo de dominio critico: una feature que los toca lo es. "
+                         "Ej.: 'pkg-ventas-core/sii/**,pkg-ventas-core/domain/**'")
     donde = ap.add_mutually_exclusive_group()
     donde.add_argument("--firebase", help="proyecto de Firebase donde vive el estado; por defecto el de "
                                           "HARNESS_FIREBASE, ~/.harness-flow/config.toml o calpil")
@@ -68,7 +74,7 @@ def main() -> None:
         d.mkdir(parents=True, exist_ok=True)
 
     backlog = h / "feature_list.json"
-    rules_init = dict(DEFAULT_RULES, require_playbook=True)   # proyecto nuevo: playbooks y sus gates activos
+    rules_init = dict(DEFAULT_RULES, require_playbook=True, **_dominio_critico(a))   # proyecto nuevo: gates activos
     if a.arquitectura:
         rules_init["arquitectura_proyecto"] = a.arquitectura
     if backlog.exists():
@@ -128,6 +134,16 @@ def main() -> None:
     print("     Siguiente: rol producto, PRD inicial y SDD de arquitectura:")
     print("       producto.py borrador --doc prd   (y despues --doc sdd)")
     print("     Cada F-n aprobada entra al backlog con  add.py --name '<nombre>' --candidata F-n")
+
+
+def _dominio_critico(a) -> dict:
+    """Las reglas de dominio critico que se pidieron al crear el proyecto (formal.py)."""
+    out = {}
+    if a.dominio_critico is not None:
+        out["dominio_critico"] = [x.strip() for x in a.dominio_critico.split(",") if x.strip()]
+    if a.rutas_criticas:
+        out["rutas_criticas"] = [x.strip() for x in a.rutas_criticas.split(",") if x.strip()]
+    return out
 
 
 def _en_carpeta_temporal(root: Path) -> bool:
@@ -192,7 +208,7 @@ def _init_firestore(a, root: Path) -> None:
             "confluence_space": a.confluence_space, "issue_type": a.jira_issue_type,
         }, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
     archivos.update(locales)
-    rules_init = dict(DEFAULT_RULES, require_playbook=True)   # proyecto nuevo: playbooks y sus gates activos
+    rules_init = dict(DEFAULT_RULES, require_playbook=True, **_dominio_critico(a))   # proyecto nuevo: gates activos
     if a.arquitectura:
         rules_init["arquitectura_proyecto"] = a.arquitectura
     try:

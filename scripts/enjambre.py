@@ -101,32 +101,80 @@ def _arbol(f: dict) -> Path | None:
     return Path(wt) if wt and Path(wt).is_dir() and "multi_repo" not in f else None
 
 
+def _repo_de(arbol: Path) -> str:
+    """El repo al que pertenece un arbol (su directorio git comun): dos worktrees del mismo repo dan lo mismo."""
+    code, top = git(["rev-parse", "--path-format=absolute", "--git-common-dir"], arbol)
+    return str(Path(top.strip()).resolve()) if code == 0 and top.strip() else str(arbol.resolve())
+
+
+def cambios_por_repo(data: dict, f: dict) -> dict[str, tuple[str, set[str]]] | None:
+    """repo -> (nombre para mostrar, archivos que la feature cambio ahi). None si no se puede medir.
+
+    Una feature de un repo se mide en su worktree; una multi-repo, fila por fila de su registro
+    (`base_sha`..`source_sha`).
+    """
+    out: dict[str, tuple[str, set[str]]] = {}
+    if "multi_repo" in f:
+        for fila in (f.get("multi_repo") or {}).get("repos") or []:
+            repo = Path(str(fila.get("repo") or ""))
+            if not repo.is_dir():
+                return None
+            code, nombres = git(["diff", "--name-only", str(fila.get("base_sha")), str(fila.get("source_sha"))], repo)
+            if code != 0:
+                return None
+            out[_repo_de(repo)] = (str(fila.get("microservicio")), {x for x in nombres.splitlines() if x.strip()})
+        return out or None
+    arbol = _arbol(f)
+    if arbol is None:
+        return None
+    base = f.get("base_branch") or (data.get("rules") or {}).get("rama_base") or "develop"
+    archivos = _cambios(arbol, base)[0]
+    if archivos is None:
+        return None
+    return {_repo_de(arbol): ("", archivos)}
+
+
 def choques(p: dict, data: dict) -> tuple[list[tuple[dict, dict, list[str]]], list[str]]:
     """([(feature a, feature b, archivos en comun)], features en curso que no se pudieron medir)."""
-    base = (data.get("rules") or {}).get("rama_base") or "develop"
     medidas, sin_medir = [], []
     for f in data.get("features", []):
         if f.get("status") not in EN_CURSO:
             continue
-        arbol = _arbol(f)
-        archivos = _cambios(arbol, f.get("base_branch") or base)[0] if arbol else None
-        if archivos is None:
+        por_repo = cambios_por_repo(data, f)
+        if por_repo is None:
             sin_medir.append(f"#{f['id']}")
             continue
-        code, top = git(["rev-parse", "--git-common-dir"], arbol)
-        repo = str((arbol / top.strip()).resolve()) if code == 0 else str(arbol)
-        medidas.append((f, repo, {a for a in archivos if not a.startswith(NO_CUENTAN)}))
+        medidas.append((f, por_repo))
     out = []
-    for i, (fa, ra, xa) in enumerate(medidas):
-        for fb, rb, xb in medidas[i + 1:]:
-            comunes = sorted(xa & xb) if ra == rb else []
+    for i, (fa, xa) in enumerate(medidas):
+        for fb, xb in medidas[i + 1:]:
+            comunes = []
+            for repo in xa.keys() & xb.keys():
+                nombre = xa[repo][0] or xb[repo][0]
+                comunes += [f"{nombre}/{a}" if nombre else a
+                            for a in xa[repo][1] & xb[repo][1] if not a.startswith(NO_CUENTAN)]
             if comunes:
-                out.append((fa, fb, comunes))
+                out.append((fa, fb, sorted(comunes)))
     return out, sin_medir
 
 
 def base_atrasada(p: dict, data: dict, f: dict) -> list[str]:
     """Archivos que la rama base cambio desde que salio la feature y que la feature tambien cambia."""
+    if "multi_repo" in f:
+        out = []
+        for fila in (f.get("multi_repo") or {}).get("repos") or []:
+            repo = Path(str(fila.get("repo") or ""))
+            fuente, destino = str(fila.get("source_sha")), str(fila.get("target_branch"))
+            if not repo.is_dir():
+                continue
+            code, mb = git(["merge-base", fuente, destino], repo)
+            if code != 0 or not mb.strip():
+                continue
+            _, mios = git(["diff", "--name-only", mb.strip(), fuente], repo)       # vacio si la fuente ya esta integrada
+            _, suyos = git(["diff", "--name-only", mb.strip(), destino], repo)
+            comunes = {x for x in mios.splitlines() if x.strip()} & {x for x in suyos.splitlines() if x.strip()}
+            out += [f"{fila.get('microservicio')}/{a}" for a in sorted(comunes) if not a.startswith(NO_CUENTAN)]
+        return out
     arbol = _arbol(f)
     if arbol is None:
         return []
@@ -167,7 +215,7 @@ def cmd_choques(a) -> None:
     data = load_backlog(p)
     pares, sin_medir = choques(p, data)
     if sin_medir:
-        print(f"[i]  sin medir (sin worktree o multi-repo): {', '.join(sin_medir)}")
+        print(f"[i]  sin medir (sin worktree o sin registro de repos): {', '.join(sin_medir)}")
     if not pares:
         print("[ok] las features en curso no cambian archivos en comun")
         return

@@ -319,8 +319,6 @@ def problemas_rendimiento(p: dict, f: dict, spec_text: str) -> list[str]:
 # --- la base de la feature ------------------------------------------------
 
 def _arbol_y_base(p: dict, data: dict, f: dict) -> tuple[Path | None, str | None, str]:
-    if "multi_repo" in f:
-        return None, None, "la feature abarca varios repos: la base no se mide sola, se revisa a mano"
     wt = f.get("worktree")
     if not wt or not Path(wt).is_dir():
         return None, None, "sin worktree no hay rama separada de la base: no se puede medir"
@@ -332,20 +330,47 @@ def _arbol_y_base(p: dict, data: dict, f: dict) -> tuple[Path | None, str | None
     return arbol, mb.strip(), ""
 
 
+def _filas_multi(f: dict) -> tuple[list[dict], str]:
+    """Las filas del registro multi-repo con lo que hace falta para medir su base, o el motivo por el que no."""
+    filas = (f.get("multi_repo") or {}).get("repos") or []
+    out = []
+    for fila in filas:
+        repo, wt = Path(str(fila.get("repo") or "")), Path(str(fila.get("worktree") or ""))
+        if not (repo.is_dir() and wt.is_dir() and fila.get("base_sha") and fila.get("source_sha")):
+            return [], f"el registro multi-repo de {fila.get('microservicio')} no tiene repo, worktree y SHAs utilizables"
+        out.append({"nombre": str(fila["microservicio"]), "repo": repo, "worktree": wt,
+                    "base": str(fila["base_sha"]), "fuente": str(fila["source_sha"])})
+    return out, "" if out else "la feature no tiene repos registrados (worktree.py register)"
+
+
 class Bases:
     """Arboles con el codigo de la base de la feature, creados una vez por verify.
 
     `con_tests`: los archivos de test que la rama cambio se copian sobre la base. Es la
     forma de saber si un test nuevo falla con el codigo viejo: en la base ese test no
     existe, y "no existe" no es estar en rojo. Si la rama no cambio tests, es la base sola.
+
+    Feature de un repo: el arbol es ese repo en su commit base, y el comando corre ahi.
+    Feature multi-repo: se arma una copia de la raiz del proyecto donde cada repo
+    registrado esta en SU `base_sha` y lo demas es un enlace a lo real. El comando corre
+    desde esa raiz, como en verify, y las rutas a los worktrees de la feature que el
+    comando nombre se cambian por las de la copia.
     """
 
     def __init__(self, p: dict, data: dict, f: dict):
         self.p, self.data, self.f = p, data, f
-        self.arbol, self.mb, self.motivo = _arbol_y_base(p, data, f)
         self.tmp: Path | None = None
         self._dirs: dict[bool, Path | None] = {}
         self._tests: list[str] | None = None
+        self._creados: list[tuple[Path, Path]] = []            # (repo, arbol temporal) para quitarlos al cerrar
+        self.filas: list[dict] = []
+        if "multi_repo" in f:
+            self.filas, self.motivo = _filas_multi(f)
+            self.arbol, self.mb = (Path(p["root"]) if self.filas else None), None
+        else:
+            self.arbol, self.mb, self.motivo = _arbol_y_base(p, data, f)
+
+    # --- feature de un repo ---
 
     def _tests_de_la_rama(self) -> list[str]:
         if self._tests is None:
@@ -355,20 +380,17 @@ class Bases:
                            if n.strip() and TEST_RE.search(n)]
         return self._tests
 
-    def _dir(self, con_tests: bool) -> tuple[Path | None, str]:
-        if self.arbol is None:
-            return None, self.motivo
+    def _dir_un_repo(self, con_tests: bool) -> tuple[Path | None, str]:
         con_tests = con_tests and bool(self._tests_de_la_rama())
         if con_tests in self._dirs:
             d = self._dirs[con_tests]
             return d, "" if d else "no pude crear el arbol de la base"
-        if self.tmp is None:
-            self.tmp = Path(tempfile.mkdtemp(prefix=f"harness-base-{self.f['id']}-"))
         destino = self.tmp / ("base-con-tests" if con_tests else "base")
         code, out = git(["worktree", "add", "--detach", str(destino), self.mb], self.arbol)
         if code != 0:
             self._dirs[con_tests] = None
             return None, f"no pude crear el arbol de la base: {out.strip()[:200]}"
+        self._creados.append((self.arbol, destino))
         if con_tests:
             for rel in self._tests_de_la_rama():
                 code, contenido = _mostrar(self.arbol, rel)
@@ -379,11 +401,70 @@ class Bases:
         self._dirs[con_tests] = destino
         return destino, ""
 
+    # --- feature multi-repo ---
+
+    def _tests_de_fila(self, fila: dict) -> list[str]:
+        _, nombres = git(["diff", "--name-only", "--diff-filter=AMR", fila["base"], fila["fuente"]], fila["repo"])
+        return [n for n in nombres.splitlines() if n.strip() and TEST_RE.search(n)]
+
+    def _dir_multi(self, con_tests: bool) -> tuple[Path | None, str]:
+        con_tests = con_tests and any(self._tests_de_fila(x) for x in self.filas)
+        if con_tests in self._dirs:
+            d = self._dirs[con_tests]
+            return d, "" if d else "no pude armar la raiz con los repos en su base"
+        raiz = Path(self.p["root"])
+        destino = self.tmp / ("raiz-con-tests" if con_tests else "raiz")
+        destino.mkdir(parents=True)
+        nombres = {x["nombre"] for x in self.filas}
+        for entrada in raiz.iterdir():                       # lo que la feature no toca se ve tal como esta
+            if entrada.name not in nombres:
+                (destino / entrada.name).symlink_to(entrada.resolve(), target_is_directory=entrada.is_dir())
+        for fila in self.filas:
+            arbol = destino / fila["nombre"]
+            code, out = git(["worktree", "add", "--detach", str(arbol), fila["base"]], fila["repo"])
+            if code != 0:
+                self._dirs[con_tests] = None
+                return None, f"no pude crear la base de {fila['nombre']}: {out.strip()[:200]}"
+            self._creados.append((fila["repo"], arbol))
+            if con_tests:
+                for rel in self._tests_de_fila(fila):
+                    r = subprocess.run(["git", "show", f"{fila['fuente']}:{rel}"], cwd=str(fila["repo"]), capture_output=True)
+                    if r.returncode == 0:
+                        (arbol / rel).parent.mkdir(parents=True, exist_ok=True)
+                        (arbol / rel).write_bytes(r.stdout)
+            enlazar_dependencias(self.data, fila["repo"], arbol)
+        self._dirs[con_tests] = destino
+        return destino, ""
+
+    def _comando_en_la_copia(self, cmd: str, copia: Path) -> str:
+        """El comando con las rutas de los worktrees y de la raiz real cambiadas por las de la copia."""
+        raiz = Path(self.p["root"])
+        cambios = []
+        for fila in self.filas:
+            for ruta in {str(fila["worktree"]), str(fila["worktree"].resolve()), str(fila["repo"]), str(fila["repo"].resolve())}:
+                cambios.append((ruta, str(copia / fila["nombre"])))
+        for ruta in {str(raiz), str(raiz.resolve())}:
+            cambios.append((ruta + "/", str(copia) + "/"))
+        for vieja, nueva in sorted(cambios, key=lambda x: -len(x[0])):      # la ruta mas larga primero
+            cmd = cmd.replace(vieja, nueva)
+        return cmd
+
+    # --- comun ---
+
+    def _dir(self, con_tests: bool) -> tuple[Path | None, str]:
+        if self.arbol is None:
+            return None, self.motivo
+        if self.tmp is None:
+            self.tmp = Path(tempfile.mkdtemp(prefix=f"harness-base-{self.f['id']}-"))
+        return self._dir_multi(con_tests) if self.filas else self._dir_un_repo(con_tests)
+
     def correr(self, cmd: str, timeout: int, con_tests: bool) -> tuple[int | None, str]:
         """(exit, salida) del comando sobre la base, o (None, motivo) si no se puede medir."""
         destino, motivo = self._dir(con_tests)
         if destino is None:
             return None, motivo
+        if self.filas:
+            cmd = self._comando_en_la_copia(cmd, destino)
         try:
             r = subprocess.run(cmd, shell=True, cwd=str(destino), capture_output=True, text=True,
                                encoding="utf-8", errors="replace", timeout=timeout)
@@ -392,13 +473,12 @@ class Bases:
             return 124, f"TIMEOUT tras {timeout}s"
 
     def cerrar(self) -> None:
-        for d in self._dirs.values():
-            if d is not None:
-                git(["worktree", "remove", "--force", str(d)], self.arbol)
+        for repo, arbol in self._creados:
+            git(["worktree", "remove", "--force", str(arbol)], repo)
         if self.tmp is not None:
             shutil.rmtree(self.tmp, ignore_errors=True)
-        if self.arbol is not None:
-            git(["worktree", "prune"], self.arbol)
+        for repo in {r for r, _ in self._creados}:
+            git(["worktree", "prune"], repo)
 
 
 def _mostrar(arbol: Path, rel: str) -> tuple[int, bytes]:

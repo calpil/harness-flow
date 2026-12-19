@@ -653,6 +653,27 @@ class TerceraTandaEnLosGatesTests(Proyecto):
         brief = correr("contexto.py", "brief", "--feature", "1", cwd=self.root).stdout
         self.assertIn("DOMINIO CRITICO", brief)
 
+    def test_un_diff_que_toca_una_ruta_critica_exige_las_propiedades_aunque_el_nombre_no_lo_diga(self):
+        wt = self.listo_para_revisar(rules_extra={"rutas_criticas": ["src/folios/**"]})
+        self.commitear(wt, {"src/valor.txt": "2\n"})
+        self.assertEqual(0, self.revisar("approved").returncode, "sin tocar la ruta critica no pide nada")
+        self.commitear(wt, {"src/folios/rango.txt": "1-100\n"})
+        r = self.revisar("approved", "\nSegunda ronda.\n")
+        self.assertNotEqual(0, r.returncode)
+        self.assertIn("su diff toca src/folios/rango.txt, que es ruta critica", r.todo)
+        self.assertIn("`## Propiedades`", r.todo)
+        self.assertIn("gate.py enmienda", r.todo)
+
+    def test_el_proyecto_puede_nacer_con_su_dominio_critico_declarado(self):
+        nuevo = self.tmp / "nuevo"
+        nuevo.mkdir()
+        r = correr("init.py", "--project", "demo", "--local", "--dominio-critico", "folio, caf ,timbre",
+                   "--rutas-criticas", "pkg-x-core/sii/**,**/folio*.go", cwd=nuevo)
+        self.assertEqual(0, r.returncode, r.todo)
+        rules = json.loads((nuevo / "harness" / "feature_list.json").read_text(encoding="utf-8"))["rules"]
+        self.assertEqual((["folio", "caf", "timbre"], ["pkg-x-core/sii/**", "**/folio*.go"]),
+                         (rules["dominio_critico"], rules["rutas_criticas"]))
+
     def test_soltar_una_feature_exige_la_nota_de_relevo_al_dia(self):
         self.proyecto("feature", spec(self.AC), rules_extra={"require_sync_remoto": False})
         self.aprobado()

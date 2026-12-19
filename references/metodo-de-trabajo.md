@@ -54,6 +54,8 @@ Los seis tipos y lo que exige cada uno están en [`playbooks/README.md`](playboo
 
 "Sobre la base con los tests de la rama" significa: un árbol temporal con el código del commit del que salió la feature, al que se copian los archivos de test que la rama cambió. Un test nuevo que pasa ahí no depende del cambio. Duplica el tiempo de `verify` en los AC que mide; `rules.tdd_rojo: false` lo apaga.
 
+En una **feature multi-repo** se arma una copia de la raíz del proyecto donde cada repo registrado está en su `base_sha` y lo demás es un enlace a lo real. El comando del AC corre desde esa raíz, igual que en `verify`, y las rutas a los worktrees de la feature que el comando nombre se cambian por las de la copia. La base al día, los choques entre ramas y la nota de relevo también se miden repo por repo.
+
 ## Diseño e interrogatorio
 
 Una feature cruza servicios si declara dos o más microservicios o es multi-repo. Entonces el spec trae:
@@ -184,7 +186,13 @@ Las capturas se toman con el viewport, las fuentes y los datos fijos. Cambiar un
 
 ## Dominio crítico
 
-Una feature es de dominio crítico si su nombre o sus servicios nombran una palabra de `rules.dominio_critico` (por defecto pago, pagos, cobro, cobros, folio, folios; `[]` lo apaga), o si el usuario la marcó (`formal.py marcar --feature <id> --critica|--no-critica --motivo "..." --yes`).
+Una feature es de dominio crítico si:
+
+- su nombre, sus servicios, el objetivo de su spec o un AC nombran una palabra de `rules.dominio_critico` (por defecto pago, pagos, cobro, cobros, folio, folios; `[]` apaga la detección por palabras);
+- su diff toca una ruta de `rules.rutas_criticas`, una lista de globs como `pkg-ventas-core/sii/**`. El nombre de una feature puede callar lo que su código toca: `revision` lo mide sobre el diff y, si el spec se aprobó sin propiedades, pide una enmienda;
+- o el usuario la marcó (`formal.py marcar --feature <id> --critica|--no-critica --motivo "..." --yes`), que manda sobre lo anterior.
+
+Las dos listas son del proyecto. Se pueden declarar al crearlo: `init.py --project X --dominio-critico folio,caf,timbre --rutas-criticas 'pkg-x-core/sii/**'`.
 
 En esas features, y solo en esas:
 

@@ -32,7 +32,24 @@ def _arbol(f: dict) -> Path | None:
 
 
 def estado_del_arbol(f: dict) -> tuple[str | None, list[str]]:
-    """(HEAD del worktree, archivos sin commitear). (None, []) si no hay worktree en esta maquina."""
+    """(HEAD del worktree, archivos sin commitear). (None, []) si no hay worktree en esta maquina.
+
+    En una feature multi-repo, el HEAD es el de cada repo registrado (`nombre=sha`, unidos) y cada
+    archivo sin commitear lleva el nombre de su repo.
+    """
+    filas = (f.get("multi_repo") or {}).get("repos") or []
+    if filas:
+        heads, sucio = [], []
+        for fila in sorted(filas, key=lambda x: str(x.get("microservicio"))):
+            wt = Path(str(fila.get("worktree") or ""))
+            if not wt.is_dir():
+                continue
+            code, head = git(["rev-parse", "HEAD"], wt)
+            _, cambios = git(["status", "--porcelain"], wt)
+            if code == 0:
+                heads.append(f"{fila.get('microservicio')}={head.strip()[:12]}")
+            sucio += [f"{fila.get('microservicio')}/{ln[3:]}" for ln in cambios.splitlines() if ln.strip()]
+        return (" ".join(heads) or None), sucio
     arbol = _arbol(f)
     if arbol is None:
         return None, []
@@ -48,8 +65,8 @@ def problema(f: dict) -> str | None:
         return (f"#{f['id']} no tiene nota de relevo: relevo.py dejar --feature {f['id']} --hecho \"...\" --sigue \"...\"")
     head, sucio = estado_del_arbol(f)
     if head and r.get("head") and head != r["head"]:
-        return (f"la nota de relevo de #{f['id']} es de otro commit ({str(r['head'])[:8]}; el worktree esta en "
-                f"{head[:8]}): dejala de nuevo")
+        return (f"la nota de relevo de #{f['id']} es de otro commit ({str(r['head'])[:40]}; el worktree esta en "
+                f"{head[:40]}): dejala de nuevo")
     if sucio and not r.get("sin_commit"):
         return (f"#{f['id']} tiene {len(sucio)} archivo(s) sin commitear que la nota de relevo no menciona: "
                 "commitealos o deja la nota de nuevo con --con-cambios-sin-commit")
@@ -65,7 +82,8 @@ def lineas(f: dict) -> list[str]:
     if r.get("bloqueo"):
         L.append(f"  bloqueo: {r['bloqueo']}")
     if r.get("head"):
-        L.append(f"  commit del worktree: {str(r['head'])[:10]} (rama {f.get('branch') or '-'})")
+        L.append(f"  commit del worktree: {str(r['head']) if '=' in str(r['head']) else str(r['head'])[:10]} "
+                 f"(rama {f.get('branch') or '-'})")
     if r.get("sin_commit"):
         L.append(f"  [!] quedaron {len(r['sin_commit'])} archivo(s) SIN commitear en {r.get('host')}: "
                  + ", ".join(r["sin_commit"][:6]) + " (no viajan a otra maquina)")
@@ -87,7 +105,7 @@ def cmd_dejar(a) -> None:
                    "head": head, "sin_commit": sucio, "estado": f.get("status"),
                    "por": getpass.getuser(), "host": socket.gethostname(), "at": now_iso()}
     save_backlog(p, data)
-    print(f"[ok] relevo de #{f['id']} guardado" + (f" (commit {head[:8]})" if head else ""))
+    print(f"[ok] relevo de #{f['id']} guardado" + (f" (commit {head if '=' in head else head[:8]})" if head else ""))
     if sucio:
         print(f"[!]  quedan {len(sucio)} archivo(s) sin commitear en esta maquina")
 

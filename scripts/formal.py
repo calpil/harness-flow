@@ -5,9 +5,13 @@
   formal.py marcar --feature <id> (--critica | --no-critica) --motivo "<por que>" --yes
   formal.py guia
 
-Una feature es de dominio critico si su nombre o sus microservicios nombran una de
-las palabras de `rules.dominio_critico` (por defecto: pago, pagos, cobro, cobros,
-folio, folios; una lista vacia apaga la deteccion), o si el usuario la marco a mano.
+Una feature es de dominio critico si:
+- su nombre, sus microservicios, el objetivo de su spec o un AC nombran una palabra de
+  `rules.dominio_critico` (por defecto: pago, pagos, cobro, cobros, folio, folios; una
+  lista vacia apaga la deteccion por palabras);
+- su diff toca una ruta de `rules.rutas_criticas` (globs como `pkg-ventas-core/sii/**`): el
+  nombre de una feature puede callar lo que su codigo toca; o
+- el usuario la marco a mano (`formal.py marcar`), que manda sobre lo anterior.
 
 En esas features, y solo en esas (decision del usuario, 2026-12-19):
 - el spec trae `## Propiedades` con lo que nunca puede pasar (`- P-1: un folio no se asigna dos veces`);
@@ -67,15 +71,52 @@ def palabras_de(rules: dict | None) -> tuple[str, ...]:
     return tuple(_plano(x) for x in v if x.strip())
 
 
-def es_critica(data: dict, f: dict) -> tuple[bool, str]:
-    """(es de dominio critico, por que)."""
+def rutas_de(rules: dict | None) -> tuple[str, ...]:
+    v = (rules or {}).get("rutas_criticas", [])
+    if not isinstance(v, list) or not all(isinstance(x, str) and x.strip() for x in v):
+        raise ValueError(f"rules.rutas_criticas invalido ({v!r}): una lista de globs, como 'pkg-ventas-core/sii/**'")
+    return tuple(x.strip() for x in v)
+
+
+def _texto_del_spec(spec_text: str) -> str:
+    """El objetivo y los AC: lo que el spec dice que la feature hace (no las notas ni la plantilla)."""
+    m = re.search(r"^##\s+Objetivo y cambio m[ií]nimo\b[^\n]*\n(.*?)(?=^##\s|\Z)", spec_text or "", re.M | re.S | re.I)
+    objetivo = re.sub(r"<!--.*?-->|<[^>\n]*>", "", m.group(1), flags=re.S) if m else ""
+    return objetivo + "\n" + "\n".join(spec_ac_lineas(spec_text or "").values())
+
+
+def _nombra(texto: str, palabras: tuple[str, ...]) -> str | None:
+    plano = _plano(texto)
+    return next((w for w in palabras if re.search(rf"(?<![a-z]){re.escape(w)}(?![a-z])", plano)), None)
+
+
+def _ruta_critica(archivos: list[str], globs: tuple[str, ...]) -> tuple[str, str] | None:
+    import fnmatch
+    for a in archivos:
+        for g in globs:
+            # con o sin el nombre del repo delante: 'sii/**' y 'pkg-ventas-core/sii/**' valen las dos
+            if fnmatch.fnmatchcase(a, g) or fnmatch.fnmatchcase(a, "*/" + g) or fnmatch.fnmatchcase(a.split("/", 1)[-1], g):
+                return a, g
+    return None
+
+
+def es_critica(data: dict, f: dict, spec_text: str | None = None, archivos: list[str] | None = None) -> tuple[bool, str]:
+    """(es de dominio critico, por que). `spec_text` y `archivos` (los que cambia el diff) suman senales."""
     marca = f.get("critica")
     if isinstance(marca, dict) and isinstance(marca.get("valor"), bool):
         return marca["valor"], f"marcada por {marca.get('por')}: {marca.get('motivo')}"
-    texto = _plano(" ".join([str(f.get("name") or ""), *micros_declarados(f)]))
-    for w in palabras_de(data.get("rules")):
-        if re.search(rf"(?<![a-z]){re.escape(w)}(?![a-z])", texto):
-            return True, f"su nombre o sus servicios nombran '{w}'"
+    palabras = palabras_de(data.get("rules"))
+    w = _nombra(" ".join([str(f.get("name") or ""), *micros_declarados(f)]), palabras)
+    if w:
+        return True, f"su nombre o sus servicios nombran '{w}'"
+    if spec_text:
+        w = _nombra(_texto_del_spec(spec_text), palabras)
+        if w:
+            return True, f"el objetivo o un AC de su spec nombran '{w}'"
+    if archivos:
+        toca = _ruta_critica(archivos, rutas_de(data.get("rules")))
+        if toca:
+            return True, f"su diff toca {toca[0]}, que es ruta critica ({toca[1]})"
     return False, ""
 
 
@@ -92,9 +133,12 @@ def acs_formales(spec_text: str) -> dict[str, str | None]:
     return {ac: cmds.get(ac) for ac, linea in spec_ac_lineas(spec_text).items() if FORMAL_RE.search(linea)}
 
 
-def problemas_spec(data: dict, f: dict, spec_text: str) -> list[str]:
-    """Lo que el dominio critico exige del spec. Vacio si la feature no es critica o cumple."""
-    critica, por_que = es_critica(data, f)
+def problemas_spec(data: dict, f: dict, spec_text: str, archivos: list[str] | None = None) -> list[str]:
+    """Lo que el dominio critico exige del spec. Vacio si la feature no es critica o cumple.
+
+    Con `archivos` (los del diff) tambien cuenta lo que la feature toca: es lo que mira `gate.py revision`.
+    """
+    critica, por_que = es_critica(data, f, spec_text, archivos)
     if not critica:
         return []
     out = []
@@ -115,18 +159,25 @@ def cmd_estado(a) -> None:
     p = paths()
     data = load_backlog(p)
     f = get_feature(data, a.feature)
-    critica, por_que = es_critica(data, f)
+    sp = spec_path(p, f)
+    texto_spec = sp.read_text(encoding="utf-8") if sp.exists() else None
+    try:
+        import impacto
+        archivos, _ = impacto.cambiados(p, data, f)
+    except Exception:
+        archivos = []
+    critica, por_que = es_critica(data, f, texto_spec, archivos)
     if not critica:
-        print(f"[i]  #{f['id']} no es de dominio critico (palabras: {', '.join(palabras_de(data.get('rules'))) or 'ninguna'})")
+        print(f"[i]  #{f['id']} no es de dominio critico (palabras: {', '.join(palabras_de(data.get('rules'))) or 'ninguna'}; "
+              f"rutas: {', '.join(rutas_de(data.get('rules'))) or 'ninguna'})")
         return
     print(f"[!]  #{f['id']} es de DOMINIO CRITICO: {por_que}")
     print("     Siempre la aprueba una persona, y su spec declara y comprueba sus propiedades.")
-    sp = spec_path(p, f)
     if sp.exists():
-        texto = sp.read_text(encoding="utf-8")
+        texto = texto_spec
         for pid, txt in propiedades(texto).items():
             print(f"     {pid}: {txt}")
-        faltas = problemas_spec(data, f, texto)
+        faltas = problemas_spec(data, f, texto, archivos)
         for x in faltas:
             print(f"[!!] {x}")
         if faltas:

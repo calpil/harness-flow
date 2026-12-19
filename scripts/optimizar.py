@@ -64,8 +64,17 @@ def medir(cmd: str, cwd: Path, repeticiones: int, metrica: str | None, timeout: 
             "ruido": round((max(valores) - min(valores)) / 2, 6) if valores else None, "errores": errores}
 
 
-def _arbol(f: dict) -> Path:
-    wt = f.get("worktree")
+def _arbol(f: dict, micro: str | None = None) -> Path:
+    filas = (f.get("multi_repo") or {}).get("repos") or []
+    if filas:
+        micro = micro or (f.get("optimizacion") or {}).get("repo") or (str(filas[0]["microservicio"]) if len(filas) == 1 else None)
+        fila = next((x for x in filas if str(x.get("microservicio")) == micro), None)
+        if fila is None:
+            sys.exit(f"[!!] #{f['id']} abarca varios repos: di en cual se mide con --repo "
+                     f"({', '.join(str(x.get('microservicio')) for x in filas)})")
+        wt = fila.get("worktree")
+    else:
+        wt = f.get("worktree")
     if not wt or not Path(wt).is_dir():
         sys.exit(f"[!!] #{f['id']} no tiene worktree en esta maquina: la optimizacion se mide en el arbol de la feature")
     return Path(wt)
@@ -133,7 +142,7 @@ def cmd_iniciar(a) -> None:
     if f.get("optimizacion") and not a.reiniciar:
         sys.exit(f"[!!] #{f['id']} ya tiene una optimizacion en curso; cambiar el comando a mitad de camino hace "
                  "incomparables los intentos. Si de verdad empiezas de nuevo: --reiniciar")
-    arbol = _arbol(f)
+    arbol = _arbol(f, a.repo)
     timeout = int((data.get("rules") or {}).get("verify_timeout_segundos", 900))
     base = medir(a.comando, arbol, a.repeticiones, a.metrica, timeout)
     if base["errores"]:
@@ -141,7 +150,7 @@ def cmd_iniciar(a) -> None:
                  + "     Un comando que falla a veces no sirve de vara: arreglalo antes de optimizar.")
     _, head = git(["rev-parse", "HEAD"], arbol)
     f["optimizacion"] = {"comando": a.comando, "metrica": a.metrica, "mayor_es_mejor": bool(a.mayor_es_mejor),
-                         "objetivo": a.objetivo, "repeticiones": a.repeticiones,
+                         "objetivo": a.objetivo, "repeticiones": a.repeticiones, "repo": a.repo,
                          "base": dict(base, head=head.strip(), at=now_iso()), "intentos": []}
     save_backlog(p, data)
     print(f"[ok] linea de base de #{f['id']}: mediana {base['mediana']} (ruido ±{base['ruido']}, "
@@ -208,6 +217,7 @@ def main() -> None:
     s.add_argument("--objetivo", type=float)
     s.add_argument("--repeticiones", type=int, default=5)
     s.add_argument("--reiniciar", action="store_true")
+    s.add_argument("--repo", help="en una feature multi-repo: el microservicio donde se mide")
     s.set_defaults(fn=cmd_iniciar)
     s = sub.add_parser("intento")
     s.add_argument("--feature", required=True)

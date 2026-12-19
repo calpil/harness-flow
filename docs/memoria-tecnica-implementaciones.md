@@ -1631,6 +1631,18 @@ Todo va bajo la marca `playbook` de la feature, salvo la autonomía, que tiene s
 
 **Verificación.** `tests/test_metodo_extra.py`: 33 tests de las piezas por separado; ocho mutaciones, una por pieza, hacen fallar un test cada una. `tests/test_playbooks.py`: 56 tests, 12 nuevos para la conexión con los gates; otras ocho mutaciones sobre las condiciones nuevas de `gate.py`, `worktree.py` y `playbook.py` fallan todas.
 
+### Ajustes al probarlo sobre un proyecto serverless real
+
+Al revisar si el método servía para un proyecto de funciones Go con un core compartido (8 repos bajo una raíz que no es un repo), aparecieron tres huecos. Se corrigieron el mismo día.
+
+| Hueco | Causa | Arreglo |
+| --- | --- | --- |
+| El core compartido se detectaba como `golang-hexagonal` con 40 % | La detección de `golang-serverless-core` exigía que el repo ya tuviera `contracts/` y `platform/`: mezclaba qué stack es con si cumple su layout | `detection.module_any`: la identidad sale del módulo que declara `go.mod` (`pkg-*-core`), no del nombre de la carpeta, que en un worktree es otro. `files_all` deja de ser requisito cuando el módulo ya dice qué es. El layout lo mide `arquitectura.py`: en el repo real, 32 archivos en 12 unidades salieron como heredados, y el verificador correcto encontró un driver SQL que el de hexagonal no miraba |
+| Una feature multi-repo no medía TDD en rojo, reproducción, invariantes ni base al día | `playbook.Bases` y `enjambre` solo sabían de un worktree | Una copia de la raíz con cada repo en su `base_sha` y el resto enlazado; las rutas a los worktrees que el comando nombre se reescriben. `base_atrasada`, `choques`, la nota de relevo y `optimizar.py --repo` trabajan fila por fila del registro |
+| El dominio crítico solo miraba el nombre de la feature | "Reintento de envío" no nombra un folio aunque el código lo toque | También cuentan el objetivo y los AC del spec, y `rules.rutas_criticas` (globs) contra el diff en `revision`. `init.py` acepta `--dominio-critico` y `--rutas-criticas` |
+
+**Verificación.** `tests/test_stack_core_compartido.py` (5), cuatro tests de multi-repo y uno de dominio crítico en `test_metodo_extra.py`, y dos en `test_playbooks.py`. Nueve mutaciones, una por condición nueva, hacen fallar al menos un test cada una. Los 156 tests de stacks y arquitectura existentes siguen en verde.
+
 ## 48. Estado de Verificación y Métricas de Calidad
 
 * **Medición del Hito 42** (2026-12-10), en una sola corrida con el toolchain de frontend:

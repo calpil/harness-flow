@@ -74,6 +74,22 @@ def listar_stacks_disponibles() -> list[dict[str, Any]]:
 # 1. Detección de Stack
 # ---------------------------------------------------------------------------
 
+def _modulo_go_que_calza(repo: Path, patrones: list[str]) -> str | None:
+    """El ultimo tramo del modulo de go.mod si calza con algun patron (`pkg-*-core`), o None."""
+    if not patrones:
+        return None
+    try:
+        texto = (repo / "go.mod").read_text(encoding="utf-8", errors="ignore")
+    except OSError:
+        return None
+    m = re.search(r"^module\s+(\S+)", texto, re.M)
+    if not m:
+        return None
+    nombre = m.group(1).rstrip("/").split("/")[-1]
+    nombre = nombre[:-4] if nombre.endswith(".git") else nombre
+    return nombre if any(fnmatch.fnmatchcase(nombre, pat) for pat in patrones) else None
+
+
 def evaluar_stack_manifest(manifest: dict[str, Any], repo: Path) -> tuple[int, list[str]]:
     """Evalúa un manifest de stack contra un repositorio devolviendo (confianza, indicadores)."""
     detection = manifest.get("detection", {})
@@ -108,11 +124,22 @@ def evaluar_stack_manifest(manifest: dict[str, Any], repo: Path) -> tuple[int, l
         if not matched_any:
             return 0, []
 
-    # 3. Files all: todos deben existir si se declaran
+    # 2b. Identidad por el modulo que declara go.mod (`detection.module_any`). Que stack ES un repo
+    #     no depende de que ya cumpla su layout: un core compartido `pkg-<dominio>-core` que todavia
+    #     no tiene contracts/ ni platform/ es un core sin normalizar, no un servicio hexagonal. Se lee
+    #     del modulo y no del nombre de la carpeta, que en un worktree es otro.
+    modulo = _modulo_go_que_calza(repo, detection.get("module_any", []))
+    if modulo:
+        indicators.append(f"go.mod declara el modulo {modulo}")
+        score += 30
+
+    # 3. Files all: todos deben existir si se declaran, salvo que el modulo ya diga que stack es
     files_all = detection.get("files_all", [])
     if files_all:
         for f in files_all:
             if not ((repo / f).exists() or list(repo.glob(f))):
+                if modulo:
+                    continue                       # falta el layout de la norma: lo mide arquitectura, no la deteccion
                 return 0, []
             indicators.append(f)
             score += 20

@@ -2223,7 +2223,7 @@ def _lineas_playbook(p: dict, data: dict, f: dict, stext: str) -> list[str]:
         L += ["RETOMAS ESTA FEATURE: lee la nota de quien la dejo antes de tocar nada.", *[f"  {x}" for x in nota], ""]
     try:
         import formal
-        critica, por_que = formal.es_critica(data, f)
+        critica, por_que = formal.es_critica(data, f, stext)
         if critica:
             L += [f"[!] DOMINIO CRITICO ({por_que}): el spec declara `## Propiedades` y un AC [formal] las comprueba; "
                   "la aprueba y la integra siempre una persona (formal.py guia).", ""]

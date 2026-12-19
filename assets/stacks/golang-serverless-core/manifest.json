@@ -14,6 +14,7 @@
       "contracts",
       "platform"
     ],
+    "module_any": ["pkg-*-core"],
     "extensions": [
       ".go"
     ],

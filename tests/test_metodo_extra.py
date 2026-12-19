@@ -27,7 +27,9 @@ import formal  # noqa: E402
 import impacto  # noqa: E402
 import limpieza  # noqa: E402
 import optimizar  # noqa: E402
+import enjambre  # noqa: E402
 import paridad  # noqa: E402
+import playbook  # noqa: E402
 import relevo  # noqa: E402
 
 
@@ -416,6 +418,100 @@ class ParidadTests(unittest.TestCase):
         self.assertRaises(paridad.NoSoportado, paridad.leer_png, self.tmp / "no.png")
 
 
+# --- features que cruzan repos ----------------------------------------------------
+
+class MultiRepoTests(unittest.TestCase):
+    """Una raiz que no es un repo, con dos repos adentro y una feature que cambia los dos."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="harness-multi-")).resolve()
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.root = self.tmp / "proyecto"
+        escribir(self.root / "docs" / "nota.md", "nota\n")
+        self.filas = []
+        for nombre in ("alpha", "beta"):
+            repo = self.root / nombre
+            repo.mkdir()
+            sh("git", "init", "-q", "-b", "develop", cwd=repo)
+            sh("git", "config", "user.email", "t@example.invalid", cwd=repo)
+            sh("git", "config", "user.name", "Tester", cwd=repo)
+            escribir(repo / "valor.txt", "1\n")
+            escribir(repo / "otro.txt", "a\nb\nc\nd\ne\nf\n")
+            sh("git", "add", "-A", cwd=repo)
+            sh("git", "commit", "-q", "-m", "base", cwd=repo)
+            base = sh("git", "rev-parse", "HEAD", cwd=repo)
+            wt = self.tmp / "wt" / nombre
+            sh("git", "worktree", "add", "-q", "-b", "feature/1-x", str(wt), "develop", cwd=repo)
+            escribir(wt / "valor.txt", "2\n")
+            escribir(wt / "tests" / "check.sh", "grep -qx 2 valor.txt\n")
+            sh("git", "add", "-A", cwd=wt)
+            sh("git", "commit", "-q", "-m", "feature", cwd=wt)
+            self.filas.append({"microservicio": nombre, "repo": str(repo), "worktree": str(wt), "base_sha": base,
+                               "source_sha": sh("git", "rev-parse", "HEAD", cwd=wt), "target_branch": "develop",
+                               "target_sha": base})
+        self.p = {"root": self.root, "docs": self.root / "docs"}
+        self.data = {"rules": {"rama_base": "develop"}, "features": []}
+        self.f = {"id": 1, "name": "cruza", "kind": "bug", "status": "in_progress", "tdd_rojo": True,
+                  "microservicios": ["alpha", "beta"], "multi_repo": {"version": 1, "feature": "1", "repos": self.filas}}
+
+    def test_el_comando_corre_sobre_una_copia_de_la_raiz_con_cada_repo_en_su_base(self):
+        bases = playbook.Bases(self.p, self.data, self.f)
+        try:
+            correr = lambda cmd, con_tests=False: bases.correr(cmd, 60, con_tests)[0]  # noqa: E731
+            self.assertEqual(0, correr("grep -qx 1 alpha/valor.txt && grep -qx 1 beta/valor.txt"), "los dos repos en su base")
+            self.assertNotEqual(0, correr("grep -qx 2 alpha/valor.txt"))
+            wt_alpha = self.filas[0]["worktree"]
+            self.assertNotEqual(0, correr(f"grep -qx 2 {wt_alpha}/valor.txt"),
+                                "la ruta al worktree de la feature se cambia por la de la copia")
+            self.assertEqual(0, correr("test -f docs/nota.md"), "lo que la feature no toca se ve tal como esta")
+            self.assertNotEqual(0, correr("test -f alpha/tests/check.sh"), "sin los tests de la rama, el test nuevo no existe")
+            self.assertEqual(0, correr("test -f alpha/tests/check.sh", con_tests=True))
+            self.assertNotEqual(0, correr("cd alpha && sh tests/check.sh", con_tests=True), "el test nuevo falla sobre el codigo viejo")
+        finally:
+            bases.cerrar()
+        for fila in self.filas:
+            self.assertEqual(2, len(sh("git", "worktree", "list", cwd=Path(fila["repo"])).splitlines()),
+                             "no quedan arboles temporales registrados en el repo")
+            self.assertEqual("", sh("git", "status", "--porcelain", cwd=Path(fila["repo"])))
+
+    def test_verify_mide_la_reproduccion_de_un_bug_que_cruza_repos(self):
+        spec = ("# Spec\n\n## Criterios de aceptacion\n\n"
+                "- AC-1 [reproduccion]: alpha publica 2. `verificar: cd alpha && sh tests/check.sh`\n"
+                "- AC-2 [invariante]: beta conserva su otro archivo. `verificar: test -f beta/otro.txt`\n"
+                "- AC-3: el archivo existe. `verificar: test -f beta/valor.txt`\n")
+        fallos, lineas, avisos = playbook.verificar(self.p, self.data, self.f, spec, 60)
+        self.assertEqual([], avisos, "ya no queda 'sin medir' por ser multi-repo")
+        texto = "\n".join(lineas)
+        self.assertIn("[ok] AC-1 [reproduccion] falla en la base, como debe", texto)
+        self.assertIn("[ok] AC-2 [invariante] pasa en la base", texto)
+        self.assertIn("[!!] AC-3 PASA sobre el codigo de la base", texto)
+        self.assertEqual(1, fallos)
+
+    def test_la_base_atrasada_y_los_choques_se_miden_repo_por_repo(self):
+        self.assertEqual([], enjambre.base_atrasada(self.p, self.data, self.f))
+        alpha = Path(self.filas[0]["repo"])
+        escribir(alpha / "valor.txt", "9\n")                                  # otra feature cerro sobre el mismo archivo
+        sh("git", "commit", "-qam", "otra", cwd=alpha)
+        self.assertEqual(["alpha/valor.txt"], enjambre.base_atrasada(self.p, self.data, self.f))
+        otra_wt = self.tmp / "wt" / "alpha-2"
+        sh("git", "worktree", "add", "-q", "-b", "feature/2-y", str(otra_wt), self.filas[0]["base_sha"], cwd=alpha)
+        escribir(otra_wt / "valor.txt", "3\n")
+        sh("git", "commit", "-qam", "dos", cwd=otra_wt)
+        g = {"id": 2, "name": "sola", "status": "in_progress", "worktree": str(otra_wt), "base_branch": self.filas[0]["base_sha"]}
+        pares, sin_medir = enjambre.choques(self.p, dict(self.data, features=[self.f, g]))
+        self.assertEqual([(1, 2, ["alpha/valor.txt"])], [(a["id"], b["id"], c) for a, b, c in pares])
+        self.assertEqual([], sin_medir)
+
+    def test_la_nota_de_relevo_guarda_el_commit_de_cada_repo(self):
+        head, sucio = relevo.estado_del_arbol(self.f)
+        self.assertRegex(head, r"^alpha=[0-9a-f]{12} beta=[0-9a-f]{12}$")
+        self.assertEqual([], sucio)
+        escribir(Path(self.filas[1]["worktree"]) / "nuevo.txt", "x\n")
+        self.assertEqual(["beta/nuevo.txt"], relevo.estado_del_arbol(self.f)[1])
+        f = dict(self.f, relevo={"hecho": "x", "sigue": "y", "head": head, "sin_commit": []})
+        self.assertIn("sin commitear que la nota de relevo no menciona", relevo.problema(f))
+
+
 # --- dominio critico ------------------------------------------------------------
 
 class FormalTests(unittest.TestCase):
@@ -436,6 +532,28 @@ class FormalTests(unittest.TestCase):
         f = {"id": 1, "name": "pagos", "critica": {"valor": False, "motivo": "es solo el texto de ayuda", "por": "u"}}
         self.assertFalse(formal.es_critica(data, f)[0])
         self.assertEqual([], formal.problemas_spec(data, f, "# Spec\n"))
+
+    def test_el_spec_y_el_diff_tambien_dicen_si_una_feature_es_critica(self):
+        """El nombre puede callar lo que la feature toca: 'Reintento de envio' no dice folio."""
+        f = {"id": 1, "name": "Reintento de envio", "microservicios": ["fn-envios-api"]}
+        data = {"rules": {"dominio_critico": ["folio", "caf", "timbre"], "rutas_criticas": ["pkg-x-core/sii/**", "**/folio*.go"]}}
+        self.assertFalse(formal.es_critica(data, f)[0])
+        spec = ("# Spec\n\n## Objetivo y cambio minimo\n\nReintentar el envio sin pedir un CAF nuevo.\n\n"
+                "## Criterios de aceptacion\n\n- AC-1: reintenta. `verificar: true`\n")
+        self.assertEqual((True, "el objetivo o un AC de su spec nombran 'caf'"), formal.es_critica(data, f, spec))
+        limpio = spec.replace("sin pedir un CAF nuevo", "tres veces") + "\n## Riesgos\n\nNo toca el timbre.\n"
+        self.assertFalse(formal.es_critica(data, f, limpio)[0], "solo cuentan el objetivo y los AC, no las notas")
+        critica, por_que = formal.es_critica(data, f, limpio, ["pkg-x-core/sii/envio.go"])
+        self.assertTrue(critica)
+        self.assertIn("su diff toca pkg-x-core/sii/envio.go", por_que)
+        self.assertTrue(formal.es_critica(data, f, limpio, ["fn-envios-api/internal/folio_caf.go"])[0])
+        self.assertTrue(formal.es_critica({"rules": {"rutas_criticas": ["sii/**"]}}, f, limpio, ["pkg-x-core/sii/envio.go"])[0],
+                        "el glob vale con o sin el nombre del repo delante")
+        self.assertFalse(formal.es_critica(data, f, limpio, ["pkg-x-core/pdf/plantilla.go"])[0])
+        marcada = dict(f, critica={"valor": False, "motivo": "solo cambia el texto del log", "por": "u"})
+        self.assertFalse(formal.es_critica(data, marcada, spec, ["pkg-x-core/sii/envio.go"])[0], "la marca del usuario manda")
+        self.assertRaises(ValueError, formal.es_critica, {"rules": {"rutas_criticas": "sii/**"}}, f, limpio, ["a.go"])
+        self.assertEqual(2, len(formal.problemas_spec(data, f, limpio, ["pkg-x-core/sii/envio.go"])))
 
     def test_una_feature_critica_declara_propiedades_y_las_comprueba_con_un_comando(self):
         data, f = {"rules": {}}, {"id": 1, "name": "cobro idempotente"}

@@ -257,7 +257,7 @@ def puede_aprobar_solo(p: dict, data: dict, f: dict, spec_text: str) -> list[str
     if n != "autonomo":
         faltan = falta_para_subir(data)
         out.append(f"el proyecto esta en nivel {n}, no autonomo" + (": falta " + "; ".join(faltan) if faltan else ""))
-    critica, por_que = formal.es_critica(data, f)
+    critica, por_que = formal.es_critica(data, f, spec_text)
     if critica:
         out.append(f"#{f['id']} es de dominio critico ({por_que}): siempre la aprueba una persona")
     out += problemas_aprobacion(p, f, spec_text)
@@ -332,7 +332,7 @@ def cmd_briefing(a) -> None:
         sys.exit(f"[!!] no existe {sp}")
     texto = sp.read_text(encoding="utf-8")
     import formal
-    critica, por_que = formal.es_critica(data, f)
+    critica, por_que = formal.es_critica(data, f, texto)
     print("=" * 72)
     print("CONTEXTO PARA EL APROBADOR AISLADO (no escribio este spec ni lo va a implementar)")
     print("=" * 72)

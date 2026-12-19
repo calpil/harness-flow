@@ -120,7 +120,7 @@ Nunca revisas tu propio código.
 | `enjambre.py plan\|choques\|base` | Features en paralelo sin servicio en común; `revision` exige la base al día en archivos compartidos |
 | `impacto.py --feature <id>` / `relevo.py dejar\|ver` | Radio de impacto (el review responde en `## Radio de impacto`); nota de relevo que `worktree.py liberar` exige |
 | `optimizar.py iniciar\|intento` / `paridad.py feature` | AC `[rendimiento]` medido con comando fijo e intentos; AC `[visual]` contra imagen base |
-| `formal.py estado\|marcar\|guia` / `aprendizaje.py auditar` | Dominio crítico (pagos, folios): `## Propiedades` + AC `[formal]`; lección repetida exige guardrail |
+| `formal.py estado\|marcar\|guia` / `aprendizaje.py auditar` | Dominio crítico por nombre, spec o diff (`rules.dominio_critico`, `rules.rutas_criticas`): `## Propiedades` + AC `[formal]`; lección repetida exige guardrail |
 | `autonomia.py estado\|briefing\|informe\|incidente` | Nivel por proyecto (`rules.autonomia`); `approve-spec --autonomo` solo en nivel autónomo; `close --yes` siempre humano |
 | `postmerge_medido.py` / `postmerge_frontend.py` / `postmerge_terraform.py` | Regresiones nuevas post-merge por `(paquete, test)` o Terraform fmt/validate/test |
 

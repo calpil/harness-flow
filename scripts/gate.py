@@ -1258,6 +1258,15 @@ def cmd_revision(args) -> None:
                 import optimizar
                 faltas += optimizar.problemas(f)
             import impacto
+            import formal
+            try:
+                tocados, _ = impacto.cambiados(p, data, f)
+                criticas = formal.problemas_spec(data, f, stext, tocados)
+            except ValueError as exc:
+                criticas = [str(exc)]
+            if criticas:
+                # El spec se aprobo sin saber que el codigo iba a tocar dominio critico: se enmienda.
+                faltas += [f"{x} (gate.py enmienda: el spec se aprobo sin esto)" for x in criticas]
             dependientes, sin_medir_impacto = impacto.medir(p, data, f)
             if dependientes is None:
                 avisos_normas.append(f"radio de impacto sin medir: {sin_medir_impacto}")
