@@ -302,5 +302,72 @@ class PlantillasRealesNestTests(unittest.TestCase):
                 self.assertEqual({}, arquitectura.heredados_por_unidad(lay, rutas))
 
 
+class RevisionStacksNestTests(Base):
+    """Hallazgos de la revision del 2026-12-19: skills copiadas, falso positivo, stack desplazado, scaffold."""
+
+    def test_skills_de_layered_no_ensenan_arquitectura_hexagonal(self):
+        prohibidos = ("adapter/in", "adapter/out", "use-case port", "inbound application port",
+                      "Prisma", "npm run architecture", "hexagon")
+        carpeta = stack.STACKS_DIR / LAYERED / "skills"
+        for skill_md in sorted(carpeta.glob("*/SKILL.md")):
+            texto = skill_md.read_text(encoding="utf-8")
+            if skill_md.parent.name == "architecture-review":
+                # Nombra la arquitectura hexagonal solo para prohibir mezclarla.
+                texto = texto.replace("**NO** mezclar arquitectura hexagonal (`domain/`, `application/`, `adapter/`)", "")
+            for palabra in prohibidos:
+                with self.subTest(skill=skill_md.parent.name, palabra=palabra):
+                    self.assertNotIn(palabra.lower(), texto.lower())
+
+    def test_skills_de_bff_no_nombran_prisma(self):
+        for skill_md in sorted((stack.STACKS_DIR / BFF / "skills").glob("*/SKILL.md")):
+            with self.subTest(skill=skill_md.parent.name):
+                self.assertNotIn("prisma", skill_md.read_text(encoding="utf-8").lower())
+
+    def test_bff_compara_capas_por_segmento_y_no_por_subcadena(self):
+        mod = verificador(BFF)
+        repo = repo_bff_valido(self.tmp / "bff-segmentos")
+        dominio = repo / "src" / "bff-proxy" / "domain"
+        escribir(dominio / "platform-fee.ts", "export class PlatformFee {}\n")
+        escribir(dominio / "application-status.ts", "export class ApplicationStatus {}\n")
+        escribir(dominio / "quote.ts", 'import { PlatformFee } from "./platform-fee";\n'
+                                       'import { ApplicationStatus } from "./application-status";\n')
+        escribir(repo / "src" / "bff-proxy" / "adapter" / "in" / "http" / "outbox.controller.ts",
+                 'import { X } from "../../outbox/x";\n')
+        errors, _ = mod.check_nestjs_bff_architecture(repo)
+        self.assertEqual([], errors)
+
+        escribir(dominio / "bad.ts", 'import { L } from "../../platform/logger";\n')
+        errors, _ = mod.check_nestjs_bff_architecture(repo)
+        self.assertTrue(any("bad.ts" in e and "capas externas" in e for e in errors), errors)
+
+    def test_contrato_con_stack_general_avisa_el_especifico(self):
+        repo = repo_layered_valido(self.tmp / "api-capas")
+        self.assertEqual(LAYERED, self.detectado(repo))
+        stack.normalizar_repositorio(repo, HEX, rules={})   # normalizado antes de existir nestjs-layered
+        self.assertEqual(HEX, self.detectado(repo))
+        info = stack.stack_desplazado(repo)
+        self.assertEqual({"declarado": HEX, "sugerido": LAYERED}, {k: info[k] for k in ("declarado", "sugerido")})
+        self.assertIn("prisma-migrate", info["huerfanas"])
+        diag = stack.verificar_cumplimiento(repo, rules={})
+        self.assertTrue(any(f"--stack {LAYERED}" in w for w in diag["warnings"]), diag["warnings"])
+
+        hexagonal = self.tmp / "api-hex"
+        escribir(hexagonal / "nest-cli.json", "{}\n")
+        escribir(hexagonal / "src" / "main.ts", "export {};\n")
+        escribir(hexagonal / "src" / "orders" / "domain" / "order.ts", "export class Order {}\n")
+        stack.normalizar_repositorio(hexagonal, HEX, rules={})
+        self.assertIsNone(stack.stack_desplazado(hexagonal))
+
+    def test_scaffold_de_bff_y_layered_pasa_su_propio_verificador(self):
+        for sid in (BFF, LAYERED):
+            with self.subTest(stack=sid):
+                repo = self.tmp / f"scaffold-{sid}"
+                repo.mkdir()
+                creados = stack.ejecutar_scaffolding(repo, sid)
+                self.assertIn("src/main.ts", creados)
+                errors, _ = getattr(verificador(sid), "check_nestjs_" + sid.split("-")[1] + "_architecture")(repo)
+                self.assertEqual([], errors)
+
+
 if __name__ == "__main__":
     unittest.main()

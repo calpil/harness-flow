@@ -214,6 +214,22 @@ def detectar_stack_directorio(repo: Path) -> dict[str, Any]:
         }
         return {**elegido, "candidates": [dict(elegido)]}
 
+    candidatos = _candidatos_heuristicos(repo, manifests)
+    if not candidatos:
+        return {
+            "stack": "generico",
+            "name": "Generico / Sin Stack CALPIL identificado",
+            "confidence": 0,
+            "indicators": [],
+            "path": str(repo),
+            "candidates": [],
+        }
+    # Una copia: el ganador dentro de su propia lista de candidatos hacia caer `detectar --json`.
+    return {**candidatos[0], "candidates": candidatos}
+
+
+def _candidatos_heuristicos(repo: Path, manifests: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Stacks que califican por los archivos del repo, el mejor primero; ignora el AGENTS.md."""
     candidatos = []
     for man in manifests:
         conf, ind = evaluar_stack_manifest(man, repo)
@@ -225,16 +241,8 @@ def detectar_stack_directorio(repo: Path) -> dict[str, Any]:
                 "indicators": ind,
                 "path": str(repo),
             })
-
     if not candidatos:
-        return {
-            "stack": "generico",
-            "name": "Generico / Sin Stack CALPIL identificado",
-            "confidence": 0,
-            "indicators": [],
-            "path": str(repo),
-            "candidates": [],
-        }
+        return []
 
     # Un stack mas especifico de la misma familia declara a cual desplaza
     # (`detection.supersedes`): si ambos califican, gana el especifico. Sin esto
@@ -246,8 +254,49 @@ def detectar_stack_directorio(repo: Path) -> dict[str, Any]:
 
     # Confianza descendente; un empate lo decide el id, no el orden del disco.
     candidatos.sort(key=lambda x: (-x["confidence"], str(x["stack"])))
-    # Una copia: el ganador dentro de su propia lista de candidatos hacia caer `detectar --json`.
-    return {**candidatos[0], "candidates": candidatos}
+    return candidatos
+
+
+def stack_desplazado(repo: Path) -> dict[str, Any] | None:
+    """{declarado, sugerido, huerfanas} si el contrato declara un stack que otro mas especifico desplaza.
+
+    El AGENTS.md que genero el arnes manda sobre la heuristica (`stack_declarado`). Un
+    repo normalizado antes de que existiera el stack especifico (`nestjs-layered`,
+    `nestjs-bff`, `fn-golang`...) quedo con el general en su contrato, y seguia para
+    siempre con las reglas, las skills y el verificador del general. Solo se sugiere
+    el stack que declara `supersedes` del declarado: cualquier otra diferencia puede
+    ser una eleccion del usuario. `huerfanas`: skills del declarado que el sugerido no
+    trae y que quedarian instaladas tras el cambio.
+    """
+    repo = repo.resolve()
+    declarado = stack_declarado(repo)
+    if not declarado:
+        return None
+    manifests = listar_stacks_disponibles()
+    # Solo se evaluan los que desplazan al declarado: la deteccion completa recorre el
+    # repo con globs recursivos y esto corre por repo en cada arranque de sesion.
+    especificos = [m for m in manifests if declarado in m.get("detection", {}).get("supersedes", [])]
+    if not especificos:
+        return None
+    candidatos = _candidatos_heuristicos(repo, especificos)
+    if not candidatos:
+        return None
+    sugerido = candidatos[0]["stack"]
+    man = next(m for m in especificos if m.get("id") == sugerido)
+    viejas = next((m for m in manifests if m.get("id") == declarado), {}).get("normative", {}).get("skills", [])
+    nuevas = set(man.get("normative", {}).get("skills", []))
+    return {"declarado": declarado, "sugerido": sugerido, "huerfanas": sorted(set(viejas) - nuevas)}
+
+
+def aviso_stack_desplazado(repo: Path, info: dict[str, Any]) -> str:
+    """La linea que dice que el repo calza con un stack mas especifico y como adoptarlo."""
+    texto = (f"el AGENTS.md declara `{info['declarado']}`, pero el codigo calza con `{info['sugerido']}`, "
+             f"mas especifico (lo desplaza). Si el usuario lo adopta: stack.py normalizar --repo "
+             f"{shlex.quote(str(repo))} --stack {info['sugerido']} y commit")
+    if info.get("huerfanas"):
+        texto += (f"; quedan instaladas skills de {info['declarado']} que {info['sugerido']} no trae "
+                  f"({', '.join(info['huerfanas'])}): borralas de .claude/, .agents/ y .gemini/skills")
+    return texto
 
 
 def familia_de(stack_id: str) -> set[str]:
@@ -336,11 +385,26 @@ def repos_sin_declarar(root: Path) -> list[dict[str, Any]]:
     front) es codigo del proyecto, pero es otro repo: el arnes no escribe en el
     ni lo mide sin que el usuario lo declare en harness/grafos.json. Lo que si
     hace es decirlo, para que no quede sin norma en silencio.
+
+    Un stack de workspace declara en `detection.carpetas_de_repos` donde viven sus
+    repos (`services` en `architecture-serverless`): los clones de esa carpeta
+    (`services/pkg-*-core`, `services/*fn-*`) estan un nivel mas abajo y antes no
+    se listaban. En un monorepo esas carpetas no son clones y no se listan.
     """
-    gobernados = {Path(d["path"]) for d in detectar_todos_los_destinos(root)}
+    destinos = detectar_todos_los_destinos(root)
+    gobernados = {Path(d["path"]) for d in destinos}
+    stack_de = {Path(d["path"]): d["stack"] for d in destinos}
+    manifests = {m.get("id"): m for m in listar_stacks_disponibles()}
     hallados: list[dict[str, Any]] = []
     for d in sorted(gobernados):
-        for sub in _subrepos(d) if d.is_dir() else []:
+        if not d.is_dir():
+            continue
+        carpetas = manifests.get(stack_de.get(d), {}).get("detection", {}).get("carpetas_de_repos", [])
+        candidatos = list(_subrepos(d))
+        for rel in carpetas if isinstance(carpetas, list) else []:
+            if isinstance(rel, str) and (d / rel).is_dir():
+                candidatos += [s for s in _subrepos(d / rel) if s not in candidatos]
+        for sub in candidatos:
             if not _es_clon_propio(sub) or sub.resolve() in gobernados:
                 continue
             det = detectar_stack_directorio(sub)
@@ -528,6 +592,11 @@ def verificar_cumplimiento(repo: Path, stack_id: str | None = None,
     manifest = cargar_manifest(stack_id)
     findings: list[str] = []
     warnings: list[str] = []
+    desplazado = stack_desplazado(repo)
+    if desplazado and desplazado["declarado"] != stack_id:
+        desplazado = None
+    if desplazado:
+        warnings.append(aviso_stack_desplazado(repo, desplazado))
 
     # A. Chequeo de Rules Multi-LLM (.claude/rules/, .agents/rules/, .gemini/rules/ y AGENTS.md)
     rules_claude = repo / ".claude" / "rules"
@@ -725,6 +794,7 @@ def verificar_cumplimiento(repo: Path, stack_id: str | None = None,
         "hosts_active": hosts_active,
         "findings": findings,
         "warnings": warnings,
+        "stack_desplazado": desplazado,
     }
 
 
@@ -2454,6 +2524,7 @@ func ServiceAPI(w http.ResponseWriter, r *http.Request) {
 }
 """, encoding="utf-8")
             creados.append(str(fn_go.relative_to(repo)))
+        _go_mod_minimo(repo, stack_id, creados)
 
     elif stack_id == "golang-serverless-core":
         carpetas = [
@@ -2482,12 +2553,16 @@ service cloud.firestore {
 }
 """, encoding="utf-8")
             creados.append(str(fs_rules.relative_to(repo)))
+        _go_mod_minimo(repo, stack_id, creados)
 
     elif stack_id == "architecture-serverless":
+        # El nucleo y una funcion con el scaffold de su propio stack: con solo carpetas
+        # vacias el verificador del workspace fallaba ("No se encontraron funciones") y el
+        # arranque siguiente creaba la #0 por un servicio recien nacido.
+        for sub, sub_stack in (("services/pkg-app-core", "golang-serverless-core"),
+                               ("services/fn-app-api", "fn-golang")):
+            creados += [f"{sub}/{c}" for c in ejecutar_scaffolding(repo / sub, sub_stack)]
         carpetas = [
-            repo / "services" / "pkg-app-core" / "contracts",
-            repo / "services" / "pkg-app-core" / "platform",
-            repo / "services" / "pkg-app-core" / "adapters" / "inmemory",
             repo / "infra" / "modules" / "cloud-run-function",
             repo / "infra" / "modules" / "observability",
             repo / "infra" / "stacks" / "workload" / "tests",
@@ -2517,6 +2592,7 @@ service cloud.firestore {
             if not c.exists():
                 c.mkdir(parents=True, exist_ok=True)
                 creados.append(str(c.relative_to(repo)))
+        _nest_composition_root(repo, creados)
 
     elif stack_id == "nestjs-layered":
         carpetas = [
@@ -2527,8 +2603,51 @@ service cloud.firestore {
             if not c.exists():
                 c.mkdir(parents=True, exist_ok=True)
                 creados.append(str(c.relative_to(repo)))
+        _nest_composition_root(repo, creados)
 
     return creados
+
+
+def _go_mod_minimo(repo: Path, stack_id: str, creados: list[str]) -> None:
+    """`go.mod` con el nombre de la carpeta y la version minima del stack, si falta.
+
+    Sin el, la carpeta no se reconoce como repo Go y el verificador no mide las
+    dependencias transitivas. Las dependencias las resuelve `go mod tidy`.
+    """
+    gomod = repo / "go.mod"
+    if gomod.exists():
+        return
+    minima = str(cargar_manifest(stack_id).get("security_audit", {}).get("minimum_version") or "")
+    version = ".".join(minima.split(".")[:2])
+    gomod.write_text(f"module {repo.name}\n" + (f"\ngo {version}\n" if version else ""), encoding="utf-8")
+    creados.append(str(gomod.relative_to(repo)))
+
+
+def _nest_composition_root(repo: Path, creados: list[str]) -> None:
+    """`nest-cli.json`, `src/main.ts` y `src/app.module.ts`, si faltan.
+
+    Los verificadores NestJS exigen el composition root: sin el, el scaffold de
+    `crear-servicio` fallaba su propio verificador y el arranque siguiente creaba la #0.
+    """
+    archivos = {
+        "nest-cli.json": ('{\n  "$schema": "https://json.schemastore.org/nest-cli",\n'
+                          '  "collection": "@nestjs/schematics",\n  "sourceRoot": "src"\n}\n'),
+        "src/app.module.ts": "import { Module } from '@nestjs/common';\n\n@Module({})\nexport class AppModule {}\n",
+        "src/main.ts": ("import { NestFactory } from '@nestjs/core';\n"
+                        "import { AppModule } from './app.module';\n\n"
+                        "async function bootstrap(): Promise<void> {\n"
+                        "  const app = await NestFactory.create(AppModule);\n"
+                        "  app.setGlobalPrefix('api/v1');\n"
+                        "  await app.listen(process.env.PORT ?? 3000);\n"
+                        "}\n\n"
+                        "void bootstrap();\n"),
+    }
+    for rel, contenido in archivos.items():
+        destino = repo / rel
+        if not destino.exists():
+            destino.parent.mkdir(parents=True, exist_ok=True)
+            destino.write_text(contenido, encoding="utf-8")
+            creados.append(rel)
 
 
 # ---------------------------------------------------------------------------
@@ -2623,6 +2742,11 @@ def auto_normalizar_y_asegurar_cumplimiento(
                 f"({', '.join(diag['copias_sin_declarar'][:3])}{'...' if n > 3 else ''}). Se conservan, pero "
                 "stack.py verificar no pasa: el usuario las declara (stack.py declarar-edicion --yes --por) "
                 "o se adopta la plantilla (stack.py normalizar --reemplazar).")
+
+        desplazado = diag.get("stack_desplazado")
+        if desplazado:
+            resultado["nivel_1_acciones"].append(
+                f"[!] {target_path.name}: {aviso_stack_desplazado(target_path, desplazado)}.")
 
         # -------------------------------------------------------------
         # Nivel 2: Código Fuente / Arquitectura (check-architecture.py)
@@ -3085,6 +3209,9 @@ def main() -> None:
                 print(f"    Stack: {t['stack']} ({t['name']}) [Confianza: {t['confidence']}%]")
                 if t["indicators"]:
                     print(f"    Indicadores: {', '.join(t['indicators'])}")
+                desplazado = stack_desplazado(Path(t["path"]))
+                if desplazado:
+                    print(f"    [!] {aviso_stack_desplazado(Path(t['path']), desplazado)}")
             for t in repos_sin_declarar(repo_path):
                 print(f"  [!] sin declarar en harness/grafos.json: {t['path']} ({t['stack']}); "
                       "no se normaliza ni se mide")

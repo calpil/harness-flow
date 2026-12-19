@@ -23,11 +23,11 @@ Before running the gate, identify:
 ## Procedimiento ejecutable
 
 1. Identify the intended release scope and changed capabilities/contracts.
-2. Run `npm run validate` (which must include `npm run architecture`) and required integration/e2e checks for the changed boundaries; any architecture-gate failure is a release blocker.
+2. Run `npm test`, `python3 scripts/check-architecture.py` (and `npm run validate` when the repository defines it) plus the required integration/e2e checks for the changed boundaries; any architecture-gate failure is a release blocker.
 3. Verify `package-lock.json` consistency and reproducible dependency install.
 4. Build the production artifact/image through the repository-supported path when available.
 5. Check that no secrets, tokens, real `.env` values, debug logging or local-only switches are committed.
-6. Confirm `prisma db push` is not used for shared environments and the required Prisma migrations exist (`npm run migrate:status`).
+6. Confirm `synchronize` stays `false`, every entity change ships with its TypeORM migration in `src/platform/database/migrations/` (no pending migrations according to the TypeORM CLI `migration:show`) and production keeps `DB_SSL=true`.
 7. Confirm public API changes are intentional/backward-compatible or have an explicit migration/version plan.
 8. Confirm health endpoints, runtime configuration and workload metadata remain valid.
 9. Treat SAST/SCA/image/deployment gates as authoritative; report failures rather than bypassing them.
@@ -48,11 +48,11 @@ Report one line per gate:
 - Do not deploy, tag, publish, commit or push unless separately requested.
 - SAST/SCA/image/deployment gates are authoritative: a failure is reported, never bypassed.
 - An architecture-gate failure is a release blocker.
-- `prisma db push` is never used for shared environments: schema changes ship as Prisma migrations.
+- `synchronize: true` is never used in any environment: schema changes ship as TypeORM migrations.
 
 ## Verificación / Definition of Done
 
-- `npm run validate` (including `npm run architecture`) is green.
+- `npm test` and `python3 scripts/check-architecture.py` are green (and `npm run validate` when it exists).
 - `package-lock.json` is consistent and the install is reproducible.
 - Required migrations exist and no secret or local-only switch is committed.
 - Blockers and warnings are listed with their evidence.

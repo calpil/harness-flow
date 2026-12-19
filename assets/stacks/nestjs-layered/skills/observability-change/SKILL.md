@@ -49,7 +49,7 @@ Add metrics or spans only for a concrete SLO, capacity or diagnostic question. A
 - Preserve correlation/request context across supported boundaries.
 - Log stable event names/fields rather than prose-only messages where possible.
 - Never log access tokens, secrets, credentials, authorization headers or unnecessary personal data.
-- Expected domain failures are not automatically error-level incidents.
+- Expected business failures (semantic exceptions thrown by a service) are not automatically error-level incidents.
 
 ## Verificación / Definition of Done
 
@@ -61,6 +61,6 @@ The agent's final message must report:
 
 1. Operational question answered and the signal added or changed.
 2. Evidence that no sensitive data is emitted by the new signal.
-3. Files changed, grouped by layer (`domain`, `application`, `adapter/in`, `adapter/out`, module wiring).
-4. Commands actually run and their result, including `npm run architecture` when the change is architecture-relevant.
+3. Files changed, grouped by feature module and layer (`*.controller.ts`, `*.service.ts`, `*.entity.ts` + migration, `*.dto.ts`, `*.module.ts` wiring, `src/platform/`).
+4. Commands actually run and their result, including `python3 scripts/check-architecture.py` when the change is architecture-relevant.
 5. Checks that could not be run, with the exact command or environment needed to complete them.

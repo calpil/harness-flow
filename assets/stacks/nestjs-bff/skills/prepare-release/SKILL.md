@@ -27,7 +27,7 @@ Before running the gate, identify:
 3. Verify `package-lock.json` consistency and reproducible dependency install.
 4. Build the production artifact/image through the repository-supported path when available.
 5. Check that no secrets, tokens, real `.env` values, debug logging or local-only switches are committed.
-6. Confirm `prisma db push` is not used for shared environments and the required Prisma migrations exist (`npm run migrate:status`).
+6. When the release touches Redis stores or the optional persistence, confirm key formats, TTLs and schemas stay backward compatible or ship with an explicit migration plan.
 7. Confirm public API changes are intentional/backward-compatible or have an explicit migration/version plan.
 8. Confirm health endpoints, runtime configuration and workload metadata remain valid.
 9. Treat SAST/SCA/image/deployment gates as authoritative; report failures rather than bypassing them.
@@ -48,7 +48,7 @@ Report one line per gate:
 - Do not deploy, tag, publish, commit or push unless separately requested.
 - SAST/SCA/image/deployment gates are authoritative: a failure is reported, never bypassed.
 - An architecture-gate failure is a release blocker.
-- `prisma db push` is never used for shared environments: schema changes ship as Prisma migrations.
+- Shared Redis or persistence stores are never changed by hand: key-format or schema changes ship with an explicit migration plan.
 
 ## Verificación / Definition of Done
 

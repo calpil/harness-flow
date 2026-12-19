@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Validador normativo de arquitectura Serverless Hexagonal Ligero Polyrepo (CALPIL).
 
-Detecta automáticamente el núcleo compartido (`services/pkg-*-core`) y todas las
-funciones (`services/*fn-*`), verificando:
+Detecta automáticamente TODOS los núcleos compartidos (`services/pkg-*-core`) y todas las
+funciones (`services/*fn-*`, el mismo patrón que la detección del stack, o cualquier módulo
+de `services/` con `function.go`), verificando:
 1. Pureza de `pkg-*-core/contracts/**`: Go puro sin net/http, chi, SQL ni SDKs GCP/Firebase
    (directo + transitivo vía `go list`).
 2. Núcleo no monolítico: sin `function.go` ni `internal/{domain,application}` en `pkg-*-core`,
@@ -17,6 +18,7 @@ funciones (`services/*fn-*`), verificando:
 from __future__ import annotations
 
 import argparse
+import fnmatch
 import re
 import shutil
 import subprocess
@@ -59,7 +61,20 @@ ENTRYPOINT_RE = re.compile(r'\bfunctions\.(HTTP|CloudEvent)\s*\(')
 MODULE_RE = re.compile(r'^module\s+(\S+)', re.MULTILINE)
 CORE_NON_CONTRACT_RE = re.compile(r'/pkg-[^/]+-core(?:\.git)?/(?:platform|adapters)(?:/|$)')
 OPEN_WRITE_RE = re.compile(r'\ballow\s+(?:read\s*,\s*)?write\s*:\s*if\s+true\b')
-FN_DIR_RE = re.compile(r'^(?:[a-z0-9]+-)?fn-')
+# El mismo patron que `detection.requires_any` y `layout.normalizado` del manifest.
+FN_DIR_GLOB = "*fn-*"
+CORE_DIR_GLOB = "pkg-*-core"
+
+
+def es_funcion(carpeta: Path) -> bool:
+    """Una función del workspace: `services/*fn-*`, o un módulo de `services/` con `function.go`.
+
+    Antes se exigía `^(prefijo-)?fn-`: `acme-billing-fn-x` calzaba en la detección y en el
+    layout, pero el verificador no la miraba y daba verde sin medirla.
+    """
+    if not carpeta.is_dir() or fnmatch.fnmatch(carpeta.name, CORE_DIR_GLOB):
+        return False
+    return fnmatch.fnmatch(carpeta.name, FN_DIR_GLOB) or (carpeta / "function.go").is_file()
 
 
 def read_go_module(mod_dir: Path) -> str:
@@ -151,12 +166,22 @@ def check_no_sql_prod(root_dir: Path, mod_dir: Path, errors: list[str]) -> None:
                 errors.append(f"{rel}: driver SQL/ORM prohibido en arquitectura serverless ('{imp}')")
 
 
-def check_pkg_core(root_dir: Path, services_dir: Path, errors: list[str], warnings: list[str]) -> tuple[str, str]:
-    core_dirs = sorted(p for p in services_dir.glob("pkg-*-core") if p.is_dir())
+def check_pkg_core(root_dir: Path, services_dir: Path, errors: list[str],
+                   warnings: list[str]) -> list[tuple[str, str]]:
+    """Mide TODOS los núcleos `services/pkg-*-core`; devuelve (nombre, módulo Go) de cada uno.
+
+    Antes solo el primero en orden alfabético: un segundo núcleo con contracts impuros o
+    `allow write: if true` pasaba en verde sin medirse.
+    """
+    core_dirs = sorted(p for p in services_dir.glob(CORE_DIR_GLOB) if p.is_dir())
     if not core_dirs:
         errors.append("No se encontró módulo compartido services/pkg-*-core")
-        return "", ""
-    core_dir = core_dirs[0]
+        return []
+    return [(c.name, check_un_core(root_dir, c, errors, warnings)) for c in core_dirs]
+
+
+def check_un_core(root_dir: Path, core_dir: Path, errors: list[str], warnings: list[str]) -> str:
+    """Mide un núcleo compartido y devuelve su módulo Go ('' si no tiene go.mod)."""
     rel_core = core_dir.relative_to(root_dir)
     core_mod = read_go_module(core_dir)
 
@@ -179,7 +204,7 @@ def check_pkg_core(root_dir: Path, services_dir: Path, errors: list[str], warnin
     contracts_dir = core_dir / "contracts"
     if not contracts_dir.is_dir():
         errors.append(f"{rel_core}/contracts ausente")
-        return core_dir.name, core_mod
+        return core_mod
 
     for go_file in sorted(contracts_dir.rglob("*.go")):
         if go_file.name.endswith("_test.go"):
@@ -209,10 +234,11 @@ def check_pkg_core(root_dir: Path, services_dir: Path, errors: list[str], warnin
                         if dep not in vistos:
                             vistos.add(dep)
                             errors.append(f"{ruta}: dependencia transitiva prohibida en contracts: '{dep}'")
-    return core_dir.name, core_mod
+    return core_mod
 
 
-def check_function_module(root_dir: Path, fn_dir: Path, core_mod: str, errors: list[str], warnings: list[str]) -> None:
+def check_function_module(root_dir: Path, fn_dir: Path, core_mods: list[str], errors: list[str],
+                          warnings: list[str]) -> None:
     rel_fn = fn_dir.relative_to(root_dir)
     fn_mod = read_go_module(fn_dir)
 
@@ -242,7 +268,9 @@ def check_function_module(root_dir: Path, fn_dir: Path, core_mod: str, errors: l
                     errors.append(f"{go_file.relative_to(root_dir)}: {layer} no puede importar adapter ('{imp}')")
                 if layer == "domain" and "/internal/application" in imp:
                     errors.append(f"{go_file.relative_to(root_dir)}: domain no puede importar application ('{imp}')")
-                if (core_mod and (imp.startswith(core_mod + "/platform") or imp.startswith(core_mod + "/adapters"))) or CORE_NON_CONTRACT_RE.search(imp):
+                de_un_core = any(imp.startswith(m + "/platform") or imp.startswith(m + "/adapters")
+                                 for m in core_mods if m)
+                if de_un_core or CORE_NON_CONTRACT_RE.search(imp):
                     errors.append(f"{go_file.relative_to(root_dir)}: {layer} no puede importar platform/adapters del core ('{imp}')")
 
     if fn_mod and (fn_dir / "internal").is_dir():
@@ -287,14 +315,14 @@ def check_serverless_architecture(root_dir: Path) -> tuple[list[str], list[str],
         warnings.append("Directorio 'services/' ausente: límites Go de núcleo compartido y funciones NO se midieron.")
         return errors, warnings, "", 0
 
-    core_name, core_mod = check_pkg_core(root_dir, services_dir, errors, warnings)
-    fn_dirs = sorted(p for p in services_dir.iterdir() if p.is_dir() and FN_DIR_RE.match(p.name))
+    cores = check_pkg_core(root_dir, services_dir, errors, warnings)
+    fn_dirs = sorted(p for p in services_dir.iterdir() if es_funcion(p))
     if not fn_dirs:
         errors.append("No se encontraron funciones services/*fn-*")
     for fn_dir in fn_dirs:
-        check_function_module(root_dir, fn_dir, core_mod, errors, warnings)
+        check_function_module(root_dir, fn_dir, [m for _, m in cores], errors, warnings)
 
-    return errors, warnings, core_name, len(fn_dirs)
+    return errors, warnings, ", ".join(n for n, _ in cores), len(fn_dirs)
 
 
 def main() -> None:

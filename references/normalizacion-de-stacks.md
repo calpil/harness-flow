@@ -70,6 +70,24 @@ No entran:
   la raíz es otro repo. El arnés no escribe en él ni lo mide. Lo lista con
   `[!]` en el arranque de sesión y en `stack.py detectar`. Para normalizarlo:
   decláralo en `harness/grafos.json`, o corre `stack.py normalizar --repo <ruta>`.
+- **Los clones de la carpeta de repos de un workspace.** Un stack de workspace
+  declara en `detection.carpetas_de_repos` dónde viven sus repos:
+  `architecture-serverless` declara `services`. En un polyrepo,
+  `services/pkg-*-core` y `services/*fn-*` son clones un nivel más abajo; se
+  listan con `[!]` igual que los de arriba, con su stack (`golang-serverless-core`,
+  `fn-golang`). En un monorepo esas carpetas no tienen `.git` propio: no se listan
+  y las gobierna la norma del workspace.
+
+### Un contrato que declara un stack general
+
+El `AGENTS.md` que generó el arnés manda sobre la heurística. Un repo normalizado
+antes de que existiera un stack específico (`nestjs-layered`, `nestjs-bff`,
+`fn-golang`, `golang-serverless-core`) quedó con el general en su contrato.
+Cuando el código calza con un stack que declara `supersedes` del declarado,
+`stack.py verificar`, `stack.py detectar` y el arranque de sesión lo avisan con
+el comando para adoptarlo (`stack.py normalizar --repo <r> --stack <específico>`
+y commit) y con las skills del general que quedarían instaladas sin estar en el
+específico. Es un aviso, no un hallazgo: cambiar de stack lo decide el usuario.
 
 Detección: un stack puede declarar `detection.requires_any` en su manifest. Si
 ninguno de esos archivos existe, el repo no es de ese stack. Android lo usa: un

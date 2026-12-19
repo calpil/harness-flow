@@ -370,5 +370,52 @@ class PlantillasRealesServerlessTests(unittest.TestCase):
                 self.assertEqual({}, arquitectura.heredados_por_unidad(lay, rutas))
 
 
+class RevisionStacksServerlessTests(Base):
+    """Hallazgos de la revision del 2026-12-19: verdes sin medir y clones polyrepo en silencio."""
+
+    def test_workspace_mide_todos_los_nucleos(self):
+        mod = verificador(SERVERLESS)
+        ws = repo_workspace_serverless(self.tmp / "ws-dos-cores")
+        segundo = repo_core_valido(ws / "services" / "pkg-zeta-core")
+        escribir(segundo / "contracts" / "bad.go", 'package contracts\nimport "net/http"\n')
+        escribir(segundo / "firestore.rules", "allow read, write: if true;\n")
+        errors, _, core_name, _ = mod.check_serverless_architecture(ws)
+        self.assertIn("pkg-zeta-core", core_name)
+        self.assertTrue(any("pkg-zeta-core/contracts/bad.go" in e for e in errors), errors)
+        self.assertTrue(any("pkg-zeta-core/firestore.rules" in e for e in errors), errors)
+
+    def test_workspace_mide_funciones_con_prefijo_de_varios_segmentos(self):
+        mod = verificador(SERVERLESS)
+        ws = repo_workspace_serverless(self.tmp / "ws-prefijo")
+        fn = repo_fn_valido(ws / "services" / "acme-billing-fn-facturas")
+        escribir(fn / "internal" / "domain" / "bad.go", 'package domain\nimport "net/http"\n')
+        errors, _, _, fn_count = mod.check_serverless_architecture(ws)
+        self.assertEqual(2, fn_count)
+        self.assertTrue(any("acme-billing-fn-facturas/internal/domain/bad.go" in e for e in errors), errors)
+
+    def test_clones_de_services_se_listan_sin_declarar_y_el_monorepo_no(self):
+        ws = repo_workspace_serverless(self.tmp / "ws-polyrepo")
+        mono = repo_workspace_serverless(self.tmp / "ws-monorepo")
+        for repo in (ws / "services" / "pkg-app-core", ws / "services" / "fn-pagos-api", ws, mono):
+            subprocess.run(["git", "init", "-q", str(repo)], check=True)
+        hallados = {Path(d["path"]).name: d["stack"] for d in stack.repos_sin_declarar(ws)}
+        self.assertEqual(CORE, hallados.get("pkg-app-core"), hallados)
+        self.assertEqual(FN, hallados.get("fn-pagos-api"), hallados)
+        nombres_mono = {Path(d["path"]).name for d in stack.repos_sin_declarar(mono)}
+        self.assertFalse({"pkg-app-core", "fn-pagos-api"} & nombres_mono, nombres_mono)
+
+    def test_scaffold_de_cada_stack_serverless_pasa_su_propio_verificador(self):
+        for sid in (FN, CORE, SERVERLESS):
+            with self.subTest(stack=sid):
+                repo = self.tmp / f"scaffold-{sid}"
+                repo.mkdir()
+                stack.ejecutar_scaffolding(repo, sid)
+                r = subprocess.run([sys.executable, str(stack.STACKS_DIR / sid / "scripts" / "check-architecture.py"),
+                                    "--repo", str(repo)], capture_output=True, text=True)
+                self.assertEqual(0, r.returncode, r.stdout + r.stderr)
+                self.assertEqual(sid, self.detectado(repo))
+        self.assertTrue((self.tmp / f"scaffold-{FN}" / "go.mod").is_file())
+
+
 if __name__ == "__main__":
     unittest.main()

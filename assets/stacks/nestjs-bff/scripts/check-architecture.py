@@ -61,6 +61,27 @@ def _resolver_relativo(archivo: Path, imp: str, root_dir: Path) -> str | None:
         return None
 
 
+def _segmentos(ruta: str) -> list[str]:
+    """Segmentos de una ruta de import, en minusculas, sin `.` ni `..`.
+
+    Las capas se comparan por segmento entero: buscar `/platform` o `/application` como
+    subcadena marcaba `./platform-fee` o `./application-status` (value objects del propio
+    dominio) como acoples a otra capa.
+    """
+    return [s for s in ruta.lower().split("/") if s not in ("", ".", "..")]
+
+
+def _tiene_capa(ruta: str, *capas: str) -> bool:
+    segs = _segmentos(ruta)
+    return any(c in segs for c in capas)
+
+
+def _tiene_tramo(ruta: str, *tramo: str) -> bool:
+    """True si la ruta contiene esos segmentos seguidos (`adapter`, `out`); `adapter/outbox` no."""
+    segs, n = _segmentos(ruta), len(tramo)
+    return any(tuple(segs[i:i + n]) == tramo for i in range(len(segs) - n + 1))
+
+
 def _capability_de(rel_posix: str) -> tuple[str, str] | None:
     m = re.match(r"^src/([^/]+)/(.+)$", rel_posix)
     if not m:
@@ -111,8 +132,7 @@ def check_nestjs_bff_architecture(root_dir: Path) -> tuple[list[str], list[str]]
                 if _es_paquete_prohibido(imp):
                     errors.append(f"{rel}: domain no debe importar framework/infra ('{imp}')")
                 dest = _resolver_relativo(f, imp, root_dir) or imp
-                dest_l = dest.lower()
-                if any(tok in dest_l for tok in ("/application", "/adapter", "/infrastructure", "/platform")):
+                if _tiene_capa(dest, "application", "adapter", "infrastructure", "platform"):
                     errors.append(f"{rel}: domain no debe acoplarse a capas externas ('{imp}')")
 
         # 2. Aislamiento de application
@@ -121,18 +141,16 @@ def check_nestjs_bff_architecture(root_dir: Path) -> tuple[list[str], list[str]]
                 if _es_paquete_prohibido(imp):
                     errors.append(f"{rel}: application no debe importar framework/infra ('{imp}')")
                 dest = _resolver_relativo(f, imp, root_dir) or imp
-                dest_l = dest.lower()
-                if any(tok in dest_l for tok in ("/adapter", "/infrastructure", "/platform")):
+                if _tiene_capa(dest, "adapter", "infrastructure", "platform"):
                     errors.append(f"{rel}: application no debe importar adaptadores ni platform ('{imp}')")
 
         # 3. adapter/in no salta application hacia adapter/out o ports/out
         elif "adapter" in parts_lower and "in" in parts_lower:
             for imp in imports:
                 dest = _resolver_relativo(f, imp, root_dir) or imp
-                dest_l = dest.lower()
-                if "/adapter/out" in dest_l:
+                if _tiene_tramo(dest, "adapter", "out"):
                     errors.append(f"{rel}: adapter/in no debe llamar directamente a adapter/out ('{imp}')")
-                elif "/application/ports/out" in dest_l:
+                elif _tiene_tramo(dest, "application", "ports", "out"):
                     errors.append(f"{rel}: adapter/in no debe depender de puertos de salida ('{imp}')")
 
         # 4. adapter/out sin @nestjs/swagger

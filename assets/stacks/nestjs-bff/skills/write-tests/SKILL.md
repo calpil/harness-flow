@@ -37,7 +37,7 @@ For bug fixes, reproduce the defect with a failing regression test first when pr
 
 ### Choose the correct test boundary
 
-Tests must reinforce the hexagon rather than bypass it. A test setup that requires domain/application code to import NestJS, Prisma or adapters is evidence of a boundary problem, not a reason to weaken the architecture. HTTP tests stub inbound application ports; application tests fake outbound ports; persistence tests exercise outbound adapters.
+Tests must reinforce the hexagon rather than bypass it. A test setup that requires domain/application code to import NestJS, Redis/HTTP clients or adapters is evidence of a boundary problem, not a reason to weaken the architecture. HTTP tests stub inbound application ports; application tests fake outbound ports; persistence tests exercise outbound adapters.
 
 #### Domain unit test
 Use for invariants, state transitions, value rules and deterministic business behavior.
@@ -71,11 +71,11 @@ Use for routing, request validation, transport mapping, authorization boundary, 
 - If the change affects the public HTTP contract, include/adjust OpenAPI contract verification (for example via `npm run openapi:check` or focused structural OpenAPI tests) in the same change.
 
 #### Persistence integration test
-Use when correctness depends on PostgreSQL/Prisma behavior: mappings, SQL semantics, constraints, transactions, locking, migrations or query shape.
+Use when correctness depends on the real store behind an outbound adapter (Redis service registry, cache or optional persistence): serialization, TTL, key format, transactions or query shape.
 
-- Exercise the real persistence adapter against PostgreSQL using the repository's existing integration-test harness.
-- Do not replace PostgreSQL with SQLite when PostgreSQL semantics are material.
-- Do not mock Prisma in a test whose purpose is to prove a Prisma mapping/query.
+- Exercise the real outbound adapter against its store using the repository's existing integration-test harness, and keep the `in-memory-*` double with the same semantics.
+- Do not replace the real store with a weaker one when its semantics (TTL, atomicity, SQL) are material.
+- Do not mock the Redis or database client in a test whose purpose is to prove the adapter's mapping or query.
 - Isolate test data and clean it deterministically.
 - Prove both mapping directions when custom mapping exists.
 - Include relevant uniqueness/foreign-key/transaction rollback behavior.
@@ -171,7 +171,7 @@ Bad examples:
 
 - mocking the domain entity in a domain test;
 - mocking `ValidationPipe` in an HTTP contract test;
-- mocking Prisma in a PostgreSQL mapping test;
+- mocking the Redis or database client in an outbound adapter integration test;
 - mocking so many collaborators that no production behavior remains.
 
 Prefer a small in-memory fake when stateful behavior makes assertions clearer than a collection of `jest.fn()` calls. Use `jest.fn()` when call/argument verification itself is meaningful and simple.

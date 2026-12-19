@@ -29,7 +29,7 @@ Preserve an existing public contract unless the request explicitly changes it.
 
 ## Procedimiento ejecutable
 
-Hexagonal boundary: the controller is an **inbound adapter**. It may depend on an inbound application port/use-case contract, but it must never call `adapter/out`, Prisma repositories/adapters or external SDKs directly.
+Hexagonal boundary: the controller is an **inbound adapter**. It may depend on an inbound application port/use-case contract, but it must never call `adapter/out`, Redis or persistence stores, downstream HTTP clients or external SDKs directly.
 
 1. Inspect the nearest endpoint and existing use-case contract.
 2. Reuse an existing use case when it already represents the behavior. Do not push orchestration into the controller.

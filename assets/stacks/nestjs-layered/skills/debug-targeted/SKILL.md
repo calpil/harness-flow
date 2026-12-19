@@ -24,7 +24,7 @@ Before patching, collect:
 
 1. Capture the exact failing command/request, error and first relevant project frame.
 2. Reproduce with the smallest deterministic case available.
-3. Classify the failure boundary: HTTP/bootstrap, application, domain, persistence, external integration, configuration or delivery.
+3. Classify the failure boundary: HTTP/bootstrap, controller, service, persistence (TypeORM entity, query or migration), external integration, configuration or delivery.
 4. Maintain one primary hypothesis at a time and inspect only direct evidence needed to test it.
 5. Find the earliest point where actual behavior diverges from expected behavior; fix the owner of that behavior.
 6. Add a regression test that fails for the original defect when practical.

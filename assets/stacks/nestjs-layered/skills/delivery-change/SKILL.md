@@ -61,6 +61,6 @@ The agent's final message must report:
 
 1. Delivery concern changed and the files touched.
 2. Platform values that were required and are not defined in the repository (never invented).
-3. Files changed, grouped by layer (`domain`, `application`, `adapter/in`, `adapter/out`, module wiring).
-4. Commands actually run and their result, including `npm run architecture` when the change is architecture-relevant.
+3. Files changed, grouped by feature module and layer (`*.controller.ts`, `*.service.ts`, `*.entity.ts` + migration, `*.dto.ts`, `*.module.ts` wiring, `src/platform/`).
+4. Commands actually run and their result, including `python3 scripts/check-architecture.py` when the change is architecture-relevant.
 5. Checks that could not be run, with the exact command or environment needed to complete them.

@@ -28,6 +28,9 @@
     "anti_indicators": [
       "function.go",
       "cmd/server/main.go"
+    ],
+    "carpetas_de_repos": [
+      "services"
     ]
   },
   "normative": {

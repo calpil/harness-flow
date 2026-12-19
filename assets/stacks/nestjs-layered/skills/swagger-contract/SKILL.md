@@ -45,10 +45,10 @@ Also apply this skill whenever `add-api-endpoint` is used.
 
 Do not apply Swagger concerns to changes that are purely:
 
-* domain logic;
-* application use cases with no HTTP contract impact;
+* business logic inside a service;
+* service changes with no HTTP contract impact;
 * persistence;
-* outbound adapters;
+* TypeORM entities, repositories and migrations;
 * internal refactoring that leaves the public HTTP contract unchanged.
 
 Do not add Swagger dependencies to non-HTTP layers.
@@ -82,7 +82,7 @@ Never modify runtime behavior merely to make documentation convenient.
 4. Document the success response and every relevant error response, including authentication and authorization.
 5. Run the OpenAPI check and regenerate the committed OpenAPI output or the SDK when the repository uses them.
 6. Add or update structural OpenAPI tests for the changed boundary.
-7. Run `npm run architecture` when Swagger imports or DTO placement changed, then the required validation.
+7. Run `python3 scripts/check-architecture.py` when Swagger imports or DTO placement changed, then the required validation.
 
 ### Check generated contract
 
@@ -170,12 +170,12 @@ manual backend contract
 If Swagger imports or DTO placement changed architecture-sensitive code, run:
 
 ```bash
-npm run architecture
+python3 scripts/check-architecture.py
 ```
 
 or the repository's current architecture validation command.
 
-No `@nestjs/swagger` import may leak into domain/application/outbound layers.
+No `@nestjs/swagger` import may leak into services, entities or `src/platform/database/`.
 
 ### Required validation
 
@@ -355,7 +355,7 @@ Use appropriate response decorators such as:
 
 Specify the actual response DTO when a body exists.
 
-Do not use domain entities as Swagger models merely for convenience.
+Do not use TypeORM entities as Swagger models merely for convenience.
 
 ### Error responses
 
@@ -379,7 +379,7 @@ Common responses may include:
 504 Gateway Timeout
 ```
 
-Only document statuses that can actually occur through the endpoint/application boundary.
+Only document statuses that can actually occur through the endpoint/service boundary.
 
 Do not blindly copy every possible status onto every endpoint.
 
@@ -487,7 +487,6 @@ Do not force binary data through JSON schemas.
 Allowed conceptually:
 
 ```text
-adapter/in/http
 controllers
 HTTP request DTOs
 HTTP response DTOs
@@ -498,19 +497,18 @@ Swagger configuration
 Forbidden:
 
 ```text
-domain
-application
-application ports
-adapter/out
-persistence
-external-service adapters
+services (*.service.ts)
+TypeORM entities (*.entity.ts)
+repositories
+src/platform/database
+external-service clients
 ```
 
-Never decorate domain entities with Swagger decorators.
+Never decorate TypeORM entities with Swagger decorators.
 
-Never make application-layer models depend on Swagger.
+Never make services depend on Swagger.
 
-Map application/domain results into HTTP response DTOs where needed.
+Map service results into HTTP response DTOs where needed.
 
 ## Verificación / Definition of Done
 

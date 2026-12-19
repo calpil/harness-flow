@@ -37,7 +37,7 @@ State the concrete capability missing today. Check whether Node 24, NestJS, an e
 - maintenance/release posture and known security concerns from available project tooling;
 - transitive/runtime footprint;
 - licensing/organizational policy when relevant;
-- whether it leaks framework/vendor types into domain/application contracts;
+- whether it leaks vendor types into controller DTOs or into service signatures that other feature modules consume;
 - whether it duplicates an existing capability;
 - lockfile/install reproducibility.
 
@@ -57,6 +57,6 @@ The agent's final message must report:
 
 1. Dependency and version added, removed or updated, and the capability that justifies it.
 2. Result of the evaluation: compatibility, maintenance, security, license and footprint.
-3. Files changed, grouped by layer (`domain`, `application`, `adapter/in`, `adapter/out`, module wiring).
-4. Commands actually run and their result, including `npm run architecture` when the change is architecture-relevant.
+3. Files changed, grouped by feature module and layer (`*.controller.ts`, `*.service.ts`, `*.entity.ts` + migration, `*.dto.ts`, `*.module.ts` wiring, `src/platform/`).
+4. Commands actually run and their result, including `python3 scripts/check-architecture.py` when the change is architecture-relevant.
 5. Checks that could not be run, with the exact command or environment needed to complete them.
