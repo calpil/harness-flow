@@ -56,7 +56,8 @@ def pendientes(p: dict, data: dict, f: dict, spec_text: str, paso: str) -> list[
     if paso == "leader":
         out += arena.problemas_decisiones(f, spec_text)
         if con_playbook and spec_text:
-            out += playbook.problemas_spec(p, f, spec_text)
+            import formal
+            out += playbook.problemas_spec(p, f, spec_text) + formal.problemas_spec(data, f, spec_text)
         return out
     if paso in ("implementer", "revisor"):
         if f.get("anti_relleno"):
@@ -72,6 +73,16 @@ def pendientes(p: dict, data: dict, f: dict, spec_text: str, paso: str) -> list[
                 out.append(f"la base cambio {len(atras)} archivo(s) que la feature tambien cambia: "
                            + ", ".join(atras[:4]))
             out += playbook.problemas_rendimiento(p, f, spec_text)
+            if playbook.etiquetadas(spec_text, "rendimiento"):
+                import optimizar
+                out += optimizar.problemas(f)
+            if paso == "revisor":
+                import impacto
+                deps, _ = impacto.medir(p, data, f)
+                codigo = [d for d in deps or [] if not d["es_test"]]
+                if codigo:
+                    out.append(f"{len(codigo)} archivo(s) fuera del diff dependen de lo cambiado: el review responde "
+                               f"por ellos en `## Radio de impacto` (impacto.py --feature {f['id']})")
             try:
                 sin = playbook.skills_sin_leer(p, data, f, spec_text, normas.consultadas(p["root"], f["id"]))
                 if sin:

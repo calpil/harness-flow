@@ -1597,7 +1597,41 @@ La primera vez fue con Alfa: `origin/develop` traía 28 commits de otra máquina
 
 ---
 
-## 47. Estado de Verificación y Métricas de Calidad
+## 47. Hito 45: Impacto, Relevo y Autonomía
+
+**Problema.** El Hito 43 dejó el método de trabajo con sus gates, pero quedaban huecos que ningún gate medía: lo que un cambio rompe fuera de su diff, el trabajo que se pierde al pasar una feature de una máquina a otra, las lecciones que se repiten sin dejar de repetirse, y las optimizaciones y cambios de interfaz que se daban por buenos con un texto. Y toda aprobación seguía dependiendo de una persona, sin un camino para dejar de depender donde la evidencia lo permitiera.
+
+**Decisiones del usuario (2026-12-19).** Integrar diez piezas más, con gate donde se pueda medir. La verificación formal va solo en dominio crítico (pagos, folios). La meta de la autonomía es llegar a trabajar sin intervención humana: el nivel sube y baja solo con las métricas, en todos los tipos de tarea; en el nivel autónomo un aprobador aislado reemplaza el SÍ; y siempre decide una persona en producción y datos, PRD/SDD y reglas, dominio crítico e integrar a la rama base.
+
+| Pieza | Script | Gate |
+| --- | --- | --- |
+| Radio de impacto | `impacto.py` | `revision`: el review responde por cada archivo en `## Radio de impacto` |
+| Nota de relevo | `relevo.py` | `worktree.py liberar` la exige al día |
+| Lecciones repetidas | `aprendizaje.py` | `close` no acepta otra vez una lección repetida y sin guardrail |
+| Optimización medida | `optimizar.py` | `revision`, con un AC `[rendimiento]` |
+| Paridad visual | `paridad.py` | `verify`, con un AC `[visual]` |
+| Dominio crítico | `formal.py` | `approve-spec`: `## Propiedades` y un AC `[formal]` |
+| Autonomía | `autonomia.py` | `approve-spec --autonomo`, `add.py --autonomo` y `close --yes` |
+| Feature Map al día | `mapa_al_dia.py` | Ninguno: `estado.py` avisa |
+| Por qué está así | `porque.py` | Ninguno: solo lee |
+| Limpieza de worktrees | `limpieza.py` | Ninguno: nunca quita trabajo sin integrar |
+
+Todo va bajo la marca `playbook` de la feature, salvo la autonomía, que tiene su propia regla (`rules.autonomia`).
+
+**Autonomía: cómo se resolvió un cruce.** El usuario pidió que el nivel se mueva solo y, a la vez, que las reglas del proyecto sean siempre humanas. Quedó así: habilitar la autonomía es una regla que escribe una persona; dentro de eso, el nivel es un valor calculado que nadie sube a mano. Sin la regla, el nivel es asistido aunque el registro diga otra cosa.
+
+**Decisiones de implementación.**
+- **La medida de confianza son los cierres.** Una feature cuenta como limpia si se aprobó en el primer review, no tuvo enmiendas, cerró con `verify` en verde y no tiene incidentes. `gate.py revision` anota cada ronda (`revisiones`) para poder medirlo.
+- **El aprobador se calibra antes de mandar.** En nivel supervisado su veredicto va antes que el de la persona y se anota si coinciden. Solo con 9 coincidencias en 10 el proyecto pasa a autónomo.
+- **El veredicto vale para un spec.** `docs/aprobacion-<id>.md` lleva una huella de los AC y del objetivo. El sello de `approve-spec` no la cambia; editar un AC sí.
+- **Integrar es humano.** Con la autonomía habilitada, `close` exige `--yes`. Es también donde la persona ve lo que se aprobó sin ella.
+- **El dominio crítico es explícito.** Se detecta por palabras en el nombre o los servicios (`rules.dominio_critico`), y el usuario puede marcar o desmarcar una feature. No se acepta como comprobación un test con ejemplos a mano.
+- **Paridad visual sin librerías.** `paridad.py` lee PNG de 8 bits con `zlib`, para no sumar una dependencia al entorno del arnés.
+- **El radio de impacto no bloquea sin grafo.** Si el proyecto no tiene grafo, `revision` lo avisa y sella.
+
+**Verificación.** `tests/test_metodo_extra.py`: 33 tests de las piezas por separado; ocho mutaciones, una por pieza, hacen fallar un test cada una. `tests/test_playbooks.py`: 56 tests, 12 nuevos para la conexión con los gates; otras ocho mutaciones sobre las condiciones nuevas de `gate.py`, `worktree.py` y `playbook.py` fallan todas.
+
+## 48. Estado de Verificación y Métricas de Calidad
 
 * **Medición del Hito 42** (2026-12-10), en una sola corrida con el toolchain de frontend:
   * Con la configuración en tres vías y `init` en Firestore por defecto: 1.828 tests, 1.828 pasaron, en 35 minutos.

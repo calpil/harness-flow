@@ -3,7 +3,7 @@
 
   playbook.py --feature <id> [--paso leader|implementer|revisor|cierre]
   playbook.py --tipo bug [--paso implementer]
-  playbook.py --actividad entrega|seguimiento-pr|optimizacion|incidente
+  playbook.py --actividad entrega|seguimiento-pr|optimizacion|incidente|diagnostico-proceso-vivo|diagnostico-traza|prototipo
   playbook.py lista
 
 El texto vive en references/playbooks/<tipo>.md (y actividades/<nombre>.md). Lo que
@@ -17,7 +17,9 @@ se puede medir lo exigen los gates (decision del usuario, 2026-12-19):
 - bug: ademas un AC `[reproduccion]`. refactor: un AC `[invariante]`.
 - investigacion: `## Pregunta` en el spec; el informe docs/investigacion-<id>.md con
   pregunta, respuesta y evidencia; el diff solo toca docs/ y harness/.
-- un AC `[rendimiento]` exige `## Medicion` (antes y despues) en la evidencia.
+- un AC `[rendimiento]` exige `## Medicion` (antes y despues) y el registro de optimizar.py.
+- un AC `[visual]` exige las capturas dentro del umbral contra su imagen base (paridad.py).
+- dominio critico (pagos, cobros, folios): `## Propiedades` y un AC `[formal]` (formal.py).
 - la skill del stack de cada repo para el tipo y el paso, y las de principios, leidas.
 
 Se activa por proyecto con `rules.require_playbook: true` (init.py lo deja activo en
@@ -40,12 +42,13 @@ from comun import (ac_comandos, enlazar_dependencias, get_feature, git,  # noqa:
 
 TIPOS = ("feature", "bug", "refactor", "task", "normalizacion", "investigacion")
 PASOS = ("leader", "implementer", "revisor", "cierre")
-ACTIVIDADES = ("entrega", "seguimiento-pr", "optimizacion", "incidente")
+ACTIVIDADES = ("entrega", "seguimiento-pr", "optimizacion", "incidente", "diagnostico-proceso-vivo",
+               "diagnostico-traza", "prototipo")
 RAMA = {"bug": "bugfix/", "refactor": "refactor/", "investigacion": "spike/"}
 DIR = Path(__file__).resolve().parents[1] / "references" / "playbooks"
 CON_ROJO = ("feature", "bug")              # tipos donde cada AC con comando empieza en rojo
 
-ETIQUETA_RE = re.compile(r"\[(reproduccion|invariante|rendimiento)\]", re.I)
+ETIQUETA_RE = re.compile(r"\[(reproduccion|invariante|rendimiento|visual|formal)\]", re.I)
 # La skill de la plantilla del stack que toca a cada tipo y paso. Se exige la que el stack
 # del repo trae; un stack sin esa skill no la pide.
 SKILLS_STACK = {
@@ -468,10 +471,19 @@ def verificar(p: dict, data: dict, f: dict, spec_text: str, timeout: int) -> tup
             plan.append((ac, "invariante", cmds.get(ac)))
         elif tipo == "bug" and "reproduccion" in tags:
             plan.append((ac, "reproduccion", cmds.get(ac)))
-        elif rojo and ac in cmds:
-            plan.append((ac, "rojo", cmds[ac]))
+        elif rojo and ac in cmds and "visual" not in tags:
+            plan.append((ac, "rojo", cmds[ac]))        # el comando de un AC [visual] solo captura: lo mide paridad
+    visuales = etiquetadas(spec_text, "visual")
+    if visuales:
+        import paridad
+        try:
+            faltas_v, detalle_v = paridad.problemas(p, data, f)
+        except ValueError as exc:
+            faltas_v, detalle_v = [str(exc)], []
+        fallos += len(faltas_v)
+        lineas += [f"[ok] paridad visual: {x}" for x in detalle_v] + [f"[!!] paridad visual: {x}" for x in faltas_v]
     if not plan:
-        return 0, [], []
+        return fallos, lineas, avisos
     bases = Bases(p, data, f)
     try:
         for ac, modo, cmd in plan:

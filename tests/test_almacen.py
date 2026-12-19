@@ -956,12 +956,13 @@ class FlujoTests(Base):
         self.assertEqual({"feature-map.json", "guardrails.json", "progress/history.md"}, set(e.listado()))
 
     def test_add_y_approve_spec_escriben_en_firestore_con_historial(self):
-        self.ok("add.py", "--name", "cobro idempotente", "--kind", "task", "--yes", "--peso",
-                "el cobro repetido hoy se cobra dos veces")
+        # El nombre no es de dominio critico (pagos, cobros, folios): este test mide el historial en Firestore.
+        self.ok("add.py", "--name", "exportar el listado", "--kind", "task", "--yes", "--peso",
+                "el listado hoy solo se puede copiar a mano")
         spec = next((self.raiz / "docs").glob("spec-feature-1-*.md"))
         # Un proyecto creado con init.py nace con el playbook activo: el spec dice su objetivo.
         spec.write_text("# Spec\n\nEstado: draft\n\n## Objetivo y cambio minimo\n\n"
-                        "Un cobro repetido no se cobra dos veces; basta una clave de idempotencia.\n\n"
+                        "El listado se descarga como CSV; basta un boton que use la consulta que ya existe.\n\n"
                         "## Criterios de aceptacion\n\n"
                         "- AC-1 [costura: servicio]: dado X, cuando Y, entonces Z. `verificar: true`\n\n"
                         "## Fuera de alcance\n\nNada.\n", encoding="utf-8")

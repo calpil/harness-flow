@@ -36,6 +36,15 @@ eval "$(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/entorno.py" --shell)" && "$PY" "$
 
 La lectura queda registrada en la feature. `close` avisa si falta; no bloquea.
 
+### Antes de cerrar: quien decide
+
+Si el proyecto tiene la autonomia habilitada (`autonomia.py estado`), `gate.py close` exige `--yes`: integrar a la
+rama base lo decide siempre una persona. Muestrale que cierra y, si el spec se aprobo sin una persona, el veredicto
+del aprobador (`docs/aprobacion-<id>.md`); solo con su SI repite con `--yes`.
+
+Una leccion que ya cerro tres features no se acepta otra vez: se convierte en un guardrail o el usuario declara que
+no se puede medir (`aprendizaje.py auditar`).
+
 ### Antes de verify: la base al dia
 
 Si la rama base cambio archivos que la feature tambien cambia, el review se hizo sobre una base vieja:

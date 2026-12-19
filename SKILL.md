@@ -118,6 +118,10 @@ Nunca revisas tu propio código.
 | `interrogar.py briefing\|check --feature <id>` | Subagente aislado cuestiona el spec; `approve-spec` exige las objeciones respondidas si cruza servicios |
 | `decision.py anotar\|lista --feature <id>` | Bitácora `DI-n`; el review responde por las que se apartan del spec o del SDD |
 | `enjambre.py plan\|choques\|base` | Features en paralelo sin servicio en común; `revision` exige la base al día en archivos compartidos |
+| `impacto.py --feature <id>` / `relevo.py dejar\|ver` | Radio de impacto (el review responde en `## Radio de impacto`); nota de relevo que `worktree.py liberar` exige |
+| `optimizar.py iniciar\|intento` / `paridad.py feature` | AC `[rendimiento]` medido con comando fijo e intentos; AC `[visual]` contra imagen base |
+| `formal.py estado\|marcar\|guia` / `aprendizaje.py auditar` | Dominio crítico (pagos, folios): `## Propiedades` + AC `[formal]`; lección repetida exige guardrail |
+| `autonomia.py estado\|briefing\|informe\|incidente` | Nivel por proyecto (`rules.autonomia`); `approve-spec --autonomo` solo en nivel autónomo; `close --yes` siempre humano |
 | `postmerge_medido.py` / `postmerge_frontend.py` / `postmerge_terraform.py` | Regresiones nuevas post-merge por `(paquete, test)` o Terraform fmt/validate/test |
 
 **Rutas protegidas** (`docs/prd/**`, `docs/sdd.md`, `docs/constitution.md`, `.env`): son del USUARIO; ningún agente las edita directo (solo `documentacion.py sync` en el bloque `harness-flow:features` o `producto.py aprobar --yes`).

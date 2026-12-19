@@ -43,6 +43,37 @@ def _subir_si_ya_vive_en_firestore() -> None:
         print("\n".join(almacen.lineas_resumen(res, estado, raiz)), file=sys.stderr)
 
 
+def _lineas_metodo(p, data, abiertas) -> None:
+    """Lo del metodo de trabajo que conviene saber al empezar: autonomia, relevos pendientes y el Feature Map."""
+    try:
+        import autonomia
+        if autonomia.habilitada(data.get("rules")):
+            print()
+            print("\n".join("   " + x for x in autonomia.lineas_estado(data)))
+    except Exception as exc:
+        print(f"\n   [!] autonomia: {exc}")
+    try:
+        import relevo
+        con_nota = [f for f in abiertas if f.get("relevo")]
+        if con_nota:
+            print("\n   Notas de relevo (lo que dejo quien pauso la feature):")
+            for f in con_nota:
+                print("\n".join("     " + x for x in relevo.lineas(f)))
+    except Exception:
+        pass
+    try:
+        import feature_map
+        mapa = feature_map.cargar_mapa(p)
+        if mapa and (mapa.get("features") or {}):
+            aud = mapa.get("auditoria") or {}
+            if not aud.get("at"):
+                print("\n   [i] el Feature Map nunca se audito contra el codigo: mapa_al_dia.py auditar")
+            elif aud.get("con_problemas"):
+                print(f"\n   [!] el Feature Map tiene {aud['con_problemas']} entrada(s) que ya no coinciden con el codigo "
+                      f"(auditado {str(aud['at'])[:10]}): mapa_al_dia.py auditar")
+    except Exception:
+        pass
+
 def main(argv: list[str] | None = None) -> None:
     offline = False
     por = None
@@ -263,6 +294,7 @@ def main(argv: list[str] | None = None) -> None:
     for f in abiertas:
         _fila(p, f, data_vista, yo=yo)
 
+    _lineas_metodo(p, data_vista, abiertas)
     print("\nSiguiente paso sugerido:")
     en_curso = [f for f in abiertas if f.get("status") == "in_progress"
                 and not sync_remoto.es_de_otro_dev(f, yo)]

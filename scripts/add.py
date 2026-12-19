@@ -95,6 +95,9 @@ def main() -> None:
                     help="el usuario pidio o aprobo esta ficha (no hace falta para la primera ficha "
                          "de una candidata F-n ni para una normalizacion con el trinquete adoptado)")
     ap.add_argument("--peso", help="con --yes: por que es una ficha y no una enmienda de una feature abierta")
+    ap.add_argument("--autonomo", action="store_true",
+                    help="sin una persona: solo en un proyecto en nivel autonomo (autonomia.py), fuera del dominio "
+                         "critico, y con --peso")
     a = ap.parse_args()
 
     p = paths()
@@ -131,6 +134,21 @@ def main() -> None:
                   + ": esta feature sera otra parte de la misma candidata")
 
     decidida = _ya_decidida(p, a, candidata_cubierta)
+    if a.autonomo and not a.yes and not decidida:
+        import autonomia
+        import formal
+        try:
+            nivel_aut = autonomia.nivel(data)
+            critica, por_que = formal.es_critica(data, {"name": a.name, "microservicios": a.microservicio})
+        except ValueError as exc:
+            sys.exit(f"[!!] {exc}")
+        if nivel_aut != "autonomo":
+            sys.exit(f"[!!] add.py --autonomo: el proyecto esta en nivel {nivel_aut}, no autonomo. Una ficha nueva "
+                     "la decide el usuario: --yes --peso '<por que>'.")
+        if critica:
+            sys.exit(f"[!!] add.py --autonomo: es de dominio critico ({por_que}): la decide siempre una persona.")
+        _peso(a.peso)                      # sin una persona, el peso de la ficha queda escrito igual
+        decidida = True
     if not a.yes and not decidida:
         _negar_sin_si(data, a)
     peso = None if decidida and not a.peso else _peso(a.peso)

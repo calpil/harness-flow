@@ -489,11 +489,16 @@ def cmd_check_spec(args) -> None:
 # --- approve-spec ----------------------------------------------------------
 
 def cmd_approve_spec(args) -> None:
-    if not args.yes:
+    autonomo = bool(getattr(args, "autonomo", False))
+    if args.yes and autonomo:
+        sys.exit("[!!] --yes es el SI de una persona y --autonomo el veredicto del aprobador: va uno de los dos")
+    if not args.yes and not autonomo:
         sys.exit("[!!] approve-spec requiere --yes.\n"
                  "     Ningun agente aprueba por su cuenta: MUESTRALE el spec al\n"
                  "     usuario, PREGUNTALE si lo aprueba, y solo con su SI corre\n"
-                 "     este comando con --yes.")
+                 "     este comando con --yes.\n"
+                 "     (En un proyecto en nivel autonomo: approve-spec --autonomo, con el veredicto del\n"
+                 "     aprobador aislado. autonomia.py estado dice el nivel.)")
     p = paths()
     data = load_backlog(p)
     f = get_feature(data, args.feature)
@@ -568,7 +573,11 @@ def cmd_approve_spec(args) -> None:
         sys.exit(f"[!!] {exc}")
     faltas = arena.problemas_decisiones(f, text)
     if con_playbook:
-        faltas = playbook.problemas_spec(p, f, text) + faltas
+        import formal
+        try:
+            faltas = playbook.problemas_spec(p, f, text) + formal.problemas_spec(data, f, text) + faltas
+        except ValueError as exc:
+            sys.exit(f"[!!] {exc}")
     if faltas:
         sys.exit(f"[!!] el spec de #{f['id']} ({f.get('kind') or 'feature'}) no se sella todavia:\n"
                  + "".join(f"     - {x}\n" for x in faltas)
@@ -587,9 +596,29 @@ def cmd_approve_spec(args) -> None:
                       "cada uno entra como AC o en el plan, o se resuelve en la rama; close se niega "
                       "mientras sigan abiertos (hallazgo.py list --feature " + str(f["id"]) + ")")
     avisos += _avisos_skills_del_paso(p, f, "leader")
-    quien = _firmante(args.por)
+    # Autonomia (autonomia.py): en nivel autonomo el veredicto del aprobador aislado reemplaza el SI;
+    # en supervisado va antes que la persona, para contrastar los dos.
+    import autonomia
+    try:
+        nivel_aut = autonomia.nivel(data)
+    except ValueError as exc:
+        sys.exit(f"[!!] {exc}")
+    if autonomo:
+        impide = autonomia.puede_aprobar_solo(p, data, f, text)
+        if impide:
+            sys.exit(f"[!!] approve-spec --autonomo: el aprobador no puede reemplazar a una persona en #{f['id']}:\n"
+                     + "".join(f"     - {x}\n" for x in impide)
+                     + "     Muestrale el spec al usuario y, con su SI, aprueba con --yes.")
+    elif nivel_aut != "asistido":
+        falta_veredicto = autonomia.problemas_aprobacion(p, f, text)
+        if falta_veredicto:
+            sys.exit(f"[!!] el proyecto esta en nivel {nivel_aut}: antes del SI de la persona va el veredicto del "
+                     "aprobador aislado, para contrastarlos:\n"
+                     + "".join(f"     - {x}\n" for x in falta_veredicto))
+    quien = "aprobador (autonomia)" if autonomo else _firmante(args.por)
     cuando = now_iso()
-    text = _sellar_spec(text, f"Aprobado: {quien} · {cuando} · sellado por gate.py approve-spec --yes")
+    text = _sellar_spec(text, f"Aprobado: {quien} · {cuando} · sellado por gate.py approve-spec "
+                              + ("--autonomo" if autonomo else "--yes"))
     sp.write_text(text, encoding="utf-8")
 
     primera_aprobacion = not f.get("last_spec_sig")
@@ -611,6 +640,12 @@ def cmd_approve_spec(args) -> None:
         # Playbook del tipo, pasada anti-relleno y TDD en rojo (rules.require_playbook): rigen
         # desde aqui, igual que arriba.
         playbook.marcar(f, data["rules"])
+    if autonomo:
+        f["aprobacion_autonoma"] = True
+        f["aprobador"] = {"veredicto": "aprobar", "huella": autonomia.huella(text), "at": cuando}
+    else:
+        f.pop("aprobacion_autonoma", None)
+        autonomia.anotar_decision_humana(p, f, text, aprobo=True)
     arquitectura.registrar_aprobacion(p, data, f)
     save_backlog(p, data)
     bitacora(p, f"spec #{f['id']} approved por {quien} ({len(acs)} AC)"
@@ -1219,6 +1254,19 @@ def cmd_revision(args) -> None:
             if f.get("kind") == "investigacion":
                 faltas += playbook.problemas_investigacion(p, data, f)
             faltas += playbook.problemas_rendimiento(p, f, stext)
+            if playbook.etiquetadas(stext, "rendimiento"):
+                import optimizar
+                faltas += optimizar.problemas(f)
+            import impacto
+            dependientes, sin_medir_impacto = impacto.medir(p, data, f)
+            if dependientes is None:
+                avisos_normas.append(f"radio de impacto sin medir: {sin_medir_impacto}")
+            else:
+                callados = impacto.sin_respuesta(dependientes, rtext)
+                if callados:
+                    faltas.append("estos archivos quedan fuera del diff y dependen de lo que la feature cambio; el "
+                                  "review responde por cada uno en `## Radio de impacto` (que se comprobo y como): "
+                                  + ", ".join(callados))
             faltas += [f"la decision {d['id']} se aparta del {d['se_aparta']['de']} ({d['se_aparta']['ref']}) y el "
                        f"review no responde por ella: nombra {d['id']} y di si se acepta y por que"
                        for d in decision.sin_respuesta(f, rtext)]
@@ -1253,6 +1301,9 @@ def cmd_revision(args) -> None:
     if contexto:
         f["last_review_context"] = contexto
     f["veredicto"] = args.veredicto
+    if f.get("playbook"):
+        import autonomia
+        autonomia.anotar_revision(f, args.veredicto)      # cada ronda cuenta para el nivel de autonomia
     save_backlog(p, data)
     bitacora(p, f"review #{f['id']} sellado: {args.veredicto} por {quien}")
     import vault
@@ -1522,6 +1573,17 @@ def cmd_close(args) -> None:
     rules = data["rules"]
     f = get_feature(data, args.feature)
     fid = f["id"]
+    import autonomia
+    try:
+        if autonomia.cierre_exige_persona(data) and args.status == "done" and not args.yes:
+            sys.exit(f"[!!] este proyecto tiene la autonomia habilitada (nivel {autonomia.nivel(data)}): integrar a la "
+                     "rama base lo decide siempre una persona.\n"
+                     f"     Muestrale al usuario que cierra la #{fid}"
+                     + (" (su spec se aprobo SIN una persona: docs/aprobacion-" + str(fid) + ".md)"
+                        if f.get("aprobacion_autonoma") else "")
+                     + " y, solo con su SI, repite con --yes.")
+    except ValueError as exc:
+        sys.exit(f"[!!] {exc}")
     offline = getattr(args, "offline", False)
     try:
         remoto_cierre = sync_remoto.validar_feature_libre(
@@ -1691,6 +1753,15 @@ def cmd_close(args) -> None:
 
         if rules.get("require_leccion") and not args.leccion:
             fallos.append("falta --leccion <clase> (o --leccion ninguna --leccion-motivo '<por que>')")
+        if f.get("playbook") and args.status == "done":
+            # Una leccion que ya se repitio y no tiene un chequeo que la mida no se escribe otra vez.
+            import aprendizaje
+            try:
+                repetida = aprendizaje.problema_al_cerrar(p, data, args.leccion)
+            except ValueError as exc:
+                repetida = str(exc)
+            if repetida:
+                fallos.append(repetida)
         if args.leccion == "ninguna" and not args.leccion_motivo:
             fallos.append("--leccion ninguna exige --leccion-motivo")
         if multi and args.leccion == "ninguna":
@@ -1846,6 +1917,14 @@ def cmd_close(args) -> None:
             # ~1,5 MB cada una, y con cientos el backlog pasa los 100 MiB que acepta GitLab (Epsilon, 2026-11-29).
             import archivo_mediciones
             archivo_mediciones.archivar(p, data, excepto=f.get("id"))
+            if args.status == "done":
+                try:
+                    cambio_nivel = autonomia.aplicar(p, data)     # el nivel sube o baja solo, con cada cierre
+                except ValueError:
+                    cambio_nivel = None
+                if cambio_nivel:
+                    print(f"[i]  autonomia del proyecto: {cambio_nivel[0]} -> {cambio_nivel[1]} "
+                          "(autonomia.py estado)")
             save_backlog(p, data)
             docs_sincronizados = []
             if args.status == "done":
@@ -1958,6 +2037,9 @@ def main() -> None:
 
     s = sub.add_parser("approve-spec"); s.add_argument("--feature", required=True)
     s.add_argument("--yes", action="store_true"); s.add_argument("--por")
+    s.add_argument("--autonomo", action="store_true",
+                   help="sin una persona: solo en un proyecto en nivel autonomo, con el veredicto del aprobador "
+                        "aislado (autonomia.py)")
     s.add_argument("--offline", action="store_true",
                    help="emergencia sin red: omite la validacion remota antes de aprobar")
     s.set_defaults(fn=cmd_approve_spec)
@@ -1993,7 +2075,8 @@ def main() -> None:
                    help="cierre YA integrado cuya base preintegracion no se puede medir con el contrato "
                         "vigente; mide el destino sin base (exige --yes y --motivo)")
     s.add_argument("--yes", action="store_true",
-                   help="autorizacion explicita del usuario para --historico (nunca la pasa el agente solo)")
+                   help="autorizacion explicita del usuario: para --historico y, con la autonomia habilitada "
+                        "en el proyecto, para integrar a la rama base (nunca la pasa el agente solo)")
     s.add_argument("--motivo", help="por que no hay base medible; se persiste en cierre_historico")
     s.add_argument("--retirados", help="tests de la base que la feature BORRO (verificados en su delta y citados en el review)")
     s.add_argument("--leccion-motivo", dest="leccion_motivo"); s.add_argument("--nota")

@@ -54,8 +54,10 @@ feature en slices verticales mas chicos antes de aprobar.
 
 <!-- Por tipo (playbook.py --tipo <tipo> --paso leader): un bug lleva un AC [reproduccion] con el comando que hoy
 falla; un refactor, un AC [invariante] con el comando que prueba el comportamiento actual; una guarda de regresion
-en cualquier tipo va como [invariante]; un AC que pide rendimiento va como [rendimiento]. Una investigacion
-reemplaza esta nota por una seccion `## Pregunta`. -->
+en cualquier tipo va como [invariante]; un AC que pide rendimiento va como [rendimiento] (optimizar.py); uno que
+compara la interfaz contra una imagen base va como [visual] (paridad.py). Una investigacion reemplaza esta nota por
+una seccion `## Pregunta`. Una feature de dominio critico (pagos, cobros, folios) agrega `## Propiedades`
+(`- P-1: un folio no se asigna dos veces`) y un AC [formal] cuyo comando las comprueba (formal.py guia). -->
 
 ## Diseno
 

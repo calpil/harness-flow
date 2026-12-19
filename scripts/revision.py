@@ -380,6 +380,20 @@ ronda: escalalo al usuario en el veredicto, con su evidencia.
         print()
     except ValueError:
         pass
+    if f.get("playbook"):
+        try:
+            import impacto
+            dependientes, sin_medir = impacto.medir(p, load_backlog(p), f)
+            if dependientes is None:
+                print(f"RADIO DE IMPACTO: sin medir ({sin_medir}). Revisa a mano quien usa lo que el diff cambia.\n")
+            elif dependientes:
+                print("RADIO DE IMPACTO - codigo FUERA del diff que usa lo que la feature cambio. El review responde por "
+                      "cada archivo en una seccion `## Radio de impacto` (que comprobaste y como); sin eso no se sella "
+                      "un approved:")
+                print("\n".join(impacto.lineas(dependientes)))
+                print()
+        except Exception as exc:
+            print(f"RADIO DE IMPACTO: no se pudo medir ({exc})\n")
     import decision
     if decision.de_la_feature(f):
         print("DECISIONES DE IMPLEMENTACION (decision.py). Por cada una que se aparta del spec o del SDD, el "

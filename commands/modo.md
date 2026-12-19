@@ -70,7 +70,28 @@ De la salida:
   spec, o dices por qué no aplica. No respondas por él ni borres objeciones.
 - **Una decisión que el spec no cubre** (paso implementer): anótala con `decision.py anotar`. Si
   se aparta del spec o del SDD, dilo con `--se-aparta`.
-- **Antes de pedir el review:** `relleno.py check --feature <id>`.
+- **Antes de pedir el review:** `relleno.py check --feature <id>`, y `impacto.py --feature <id>` para saber por qué
+  archivos fuera del diff va a tener que responder el review.
+- **Si pausas la feature o cambias de máquina:** deja la nota de relevo (`relevo.py dejar --feature <id> --hecho "..."
+  --sigue "..."`). `worktree.py liberar` la exige.
+- **Antes de cambiar código que no escribiste:** `porque.py <archivo>` dice qué features lo tocaron y qué se decidió.
+- **Un AC de rendimiento** se trabaja con `optimizar.py`; **uno visual**, con imágenes base y `paridad.py`.
+- **Pagos, cobros o folios:** es dominio crítico. El spec declara `## Propiedades` y un AC `[formal]` las comprueba
+  (`formal.py guia`).
+
+## 4. Autonomía del proyecto
+
+```bash
+eval "$(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/entorno.py" --shell)" && "$PY" "$H/autonomia.py" estado
+```
+
+Dice el nivel del proyecto (asistido, supervisado o autónomo) y qué falta para el siguiente. El nivel sube y baja
+solo con los cierres. En **supervisado** y en **autónomo**, antes de aprobar un spec lanza un subagente aislado con la
+salida completa de `autonomia.py briefing --feature <id>`; él escribe `docs/aprobacion-<id>.md`. Solo en nivel
+**autónomo**, fuera del dominio crítico y con ese veredicto en `aprobar`, el spec se aprueba con
+`gate.py approve-spec --feature <id> --autonomo`. En cualquier otro caso, aprueba el usuario con `--yes`.
+
+Nunca pases tú `--yes` a `gate.py close`: integrar a la rama base lo decide siempre una persona.
 
 ## Límites
 

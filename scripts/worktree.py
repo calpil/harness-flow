@@ -385,6 +385,12 @@ def cmd_liberar(args) -> None:
     data = load_backlog(p)
     f = get_feature(data, args.feature)
     fid = str(f["id"])
+    if f.get("playbook"):
+        # Quien retome la feature, en otra sesion u otra maquina, necesita saber que quedo hecho y que sigue.
+        import relevo
+        falla = relevo.problema(f)
+        if falla:
+            sys.exit(f"[!!] {falla}")
     base = rama_base(data, args)
     offline = getattr(args, "offline", False)
     por = getattr(args, "por", None)

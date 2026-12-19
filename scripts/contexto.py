@@ -2216,7 +2216,20 @@ def _lineas_playbook(p: dict, data: dict, f: dict, stext: str) -> list[str]:
         pasos = playbook.seccion(tipo, "implementer")
     except ValueError as exc:
         return ["", f"[!] {exc}"]
-    L = ["", f"PLAYBOOK {tipo.upper()} (references/playbooks/{tipo}.md):"]
+    L = [""]
+    import relevo
+    nota = relevo.lineas(f)
+    if nota:
+        L += ["RETOMAS ESTA FEATURE: lee la nota de quien la dejo antes de tocar nada.", *[f"  {x}" for x in nota], ""]
+    try:
+        import formal
+        critica, por_que = formal.es_critica(data, f)
+        if critica:
+            L += [f"[!] DOMINIO CRITICO ({por_que}): el spec declara `## Propiedades` y un AC [formal] las comprueba; "
+                  "la aprueba y la integra siempre una persona (formal.py guia).", ""]
+    except ValueError as exc:
+        L += [f"[!] {exc}", ""]
+    L.append(f"PLAYBOOK {tipo.upper()} (references/playbooks/{tipo}.md):")
     L += [f"  {x.strip()}" for x in pasos]
     skills = playbook.lineas_skills(p, data, f, stext, "implementer")
     if skills:
@@ -2230,6 +2243,9 @@ def _lineas_playbook(p: dict, data: dict, f: dict, stext: str) -> list[str]:
                      "(una guarda de regresion se marca [invariante])")
         L.append(f"  revision: sin relleno pendiente (relleno.py check --feature {f['id']}); la base al dia en "
                  "los archivos que compartes; las skills de arriba leidas")
+        L.append(f"  revision: el review responde por el codigo fuera del diff que depende de lo que cambies "
+                 f"(impacto.py --feature {f['id']})")
+        L.append(f"  si pausas o sueltas la feature: relevo.py dejar --feature {f['id']} --hecho \"...\" --sigue \"...\"")
         L.append("  una decision que el spec no cubre: " + normas.comando(
             "decision.py", "anotar", "--feature", str(f["id"]), "--titulo", "<que>", "--porque", "<motivo>")
             + "  (si se aparta del spec o del SDD: --se-aparta spec|sdd --de <AC-n|D-n>)")

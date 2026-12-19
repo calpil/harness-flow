@@ -19,8 +19,17 @@ Se activa por proyecto con `rules.require_playbook: true`. `init.py` lo deja act
 | Enjambre | `enjambre.py plan` y `choques`; un worktree y un subagente por feature | `revision` no aprueba con la base atrasada en archivos compartidos |
 | Skills de stack por tipo | El brief nombra la skill del stack de cada repo para el tipo y el paso | `revision` las exige leídas |
 | Principios de trabajo | Cuatro skills, una por paso | `revision` las exige leídas |
-| Optimización medida | AC `[rendimiento]` y `## Medicion` en la evidencia | `revision` exige el número de antes y el de después |
-| Entrega, seguimiento de PR, incidente | `playbook.py --actividad <nombre>` | Solo guía: no hay nada que un gate pueda medir sin conocer el ambiente |
+| Optimización medida | AC `[rendimiento]`; `optimizar.py` fija el comando y mide cada intento | `revision` exige la línea de base con repeticiones, un intento aceptado y el objetivo cumplido |
+| Radio de impacto | `impacto.py`: el código fuera del diff que usa lo que la feature cambió | `revision` exige que el review responda por cada archivo en `## Radio de impacto` |
+| Pausar y retomar | `relevo.py dejar`: qué quedó hecho y qué sigue, con el commit del worktree | `worktree.py liberar` exige la nota al día |
+| Lecciones convertidas en chequeos | `aprendizaje.py auditar` | `close` no acepta otra vez una lección repetida y sin guardrail |
+| Paridad visual | AC `[visual]`; `paridad.py` compara las capturas con la imagen base | `verify` falla si la diferencia pasa el umbral |
+| Dominio crítico | `formal.py`: `## Propiedades` y un AC `[formal]` | `approve-spec` los exige en pagos, cobros y folios |
+| Autonomía | `autonomia.py`: nivel por proyecto, que sube y baja con la evidencia | `approve-spec --autonomo` y `close --yes` |
+| Feature Map al día | `mapa_al_dia.py auditar` | Ninguno: `estado.py` avisa |
+| Por qué está así | `porque.py <archivo>` | Ninguno: solo lee |
+| Limpieza de worktrees | `limpieza.py worktrees [--aplicar]` | Ninguno: nunca quita algo con trabajo sin integrar |
+| Entrega, seguimiento de PR, incidente, diagnóstico y prototipo | `playbook.py --actividad <nombre>` | Solo guía: no hay nada que un gate pueda medir sin conocer el ambiente |
 
 ## Modo guía
 
@@ -124,6 +133,110 @@ Uno legítimo se declara: `relleno.py declarar --feature <id> --clave <clave> --
 - Las cuatro skills de principios (`principios-enfoque`, `principios-construccion`, `principios-revision`, `principios-entrega`) se leen igual, por su nombre.
 - No reemplazan a las skills de libro ni a las normas del acta: el acta de normas y sus skills siguen como estaban.
 
+## Radio de impacto
+
+`impacto.py --feature <id>` toma los archivos que la feature cambia y busca en el grafo del proyecto las aristas de uso (imports, llamadas, referencias, implementaciones) que llegan a ellos desde archivos que la feature no tocó.
+
+- El briefing del revisor trae la lista, con los más acoplados primero.
+- El review responde en una sección `## Radio de impacto` que nombre cada archivo de código (hasta 12) y diga qué se comprobó. Los tests que ejercitan lo cambiado se listan aparte y no exigen respuesta.
+- Sin grafo no se mide: `revision` lo avisa y sella igual. El grafo se refresca con `contexto.py refrescar`.
+
+## Pausar y retomar
+
+`relevo.py dejar --feature <id> --hecho "..." --sigue "..." [--bloqueo "..."]` guarda la nota en el backlog de la feature, o sea en Firestore: la ve cualquier máquina.
+
+- Guarda el commit del worktree. Con cambios sin commitear se niega, porque lo que no está en un commit no viaja; `--con-cambios-sin-commit` los deja anotados.
+- Una nota de otro commit, o que calla cambios sin commitear, deja de valer.
+- `estado.py` muestra las notas de las features abiertas, y el brief la pone arriba de todo para quien retoma.
+- `worktree.py liberar` exige la nota al día.
+
+## Lecciones convertidas en chequeos
+
+Cada feature cierra con una lección. Cuando la misma clase cierra 3 features (`rules.lecciones_umbral`), `close` deja de aceptarla hasta que quede cubierta:
+
+- con un guardrail promovido desde ella (`guardrails.py promover --desde-skill <clase> ... --yes`), o
+- con la declaración del usuario de que un chequeo no puede medirla (`aprendizaje.py declarar --leccion <clase> --motivo "..." --yes`).
+
+`aprendizaje.py auditar` lista las repetidas y sale con 1 si alguna no está cubierta.
+
+## Optimización medida
+
+```bash
+"$PY" "$H/optimizar.py" iniciar --feature 12 --comando "make bench" --metrica "p95: ([\d.]+)" --objetivo 200 --repeticiones 5
+# un cambio a la vez, y después de cada uno:
+"$PY" "$H/optimizar.py" intento --feature 12 --nota "indice en la consulta del listado"
+"$PY" "$H/optimizar.py" estado  --feature 12 --markdown      # la seccion ## Medicion para la evidencia
+```
+
+- `iniciar` mide la línea de base antes de tocar el código y deja fijos el comando, la métrica y las repeticiones. Un comando que falla a veces no sirve de vara.
+- Un intento se acepta solo si mejora más que el ruido (la mitad del rango entre repeticiones). Si no, hay que revertirlo antes del siguiente.
+- Sin `--metrica` se mide el tiempo de pared del comando.
+
+## Paridad visual
+
+Un AC `[visual]` guarda sus imágenes base en `docs/visual/<id>/base/` y su comando deja las capturas nuevas, con el mismo nombre, en `docs/visual/<id>/actual/`. `verify` compara cada par con `paridad.py`:
+
+- cuenta la fracción de píxeles donde algún canal difiere en más de 8 de 255;
+- falla si pasa el umbral (1 %, o `rules.paridad_umbral`), si el tamaño cambió o si falta una captura;
+- lee PNG de 8 bits sin entrelazar, que es lo que generan Playwright y los navegadores.
+
+Las capturas se toman con el viewport, las fuentes y los datos fijos. Cambiar una imagen base es cambiar el criterio: lo aprueba quien aprueba el spec.
+
+## Dominio crítico
+
+Una feature es de dominio crítico si su nombre o sus servicios nombran una palabra de `rules.dominio_critico` (por defecto pago, pagos, cobro, cobros, folio, folios; `[]` lo apaga), o si el usuario la marcó (`formal.py marcar --feature <id> --critica|--no-critica --motivo "..." --yes`).
+
+En esas features, y solo en esas:
+
+```markdown
+## Propiedades
+
+- P-1: un folio no se asigna dos veces, ni con dos pedidos simultaneos
+- P-2: reintentar un cobro con la misma clave no cobra dos veces
+
+- AC-3 [costura: servicio] [formal]: P-1 y P-2 se cumplen. `verificar: make verificar-modelo`
+```
+
+El comando del AC `[formal]` es un verificador de modelos (TLC sobre TLA+), una prueba (Lean) o, como mínimo, un test de propiedades que genere los casos. `formal.py guia` dice qué cuenta y qué no. Una feature crítica siempre la aprueba y la integra una persona.
+
+## Autonomía
+
+La meta es que el arnés trabaje sin intervención humana donde la evidencia lo sostiene, y que pierda esa libertad igual de rápido.
+
+| Nivel | Quién aprueba un spec o da de alta una ficha |
+| --- | --- |
+| asistido | Una persona, siempre |
+| supervisado | Una persona, después del veredicto de un aprobador aislado. Cada coincidencia o diferencia queda anotada |
+| autónomo | El aprobador aislado, con todos los gates en verde (`approve-spec --autonomo`, `add.py --autonomo`). La persona lo ve después |
+
+- **Lo habilita una persona** por proyecto: `rules.autonomia: true`. Sin eso el nivel es siempre asistido.
+- **El nivel se mueve solo**, con cada cierre:
+
+| Cambio | Condición (umbrales en `rules.autonomia_umbrales`) |
+| --- | --- |
+| asistido → supervisado | 8 de las últimas 10 features con playbook cerraron limpias, sin incidentes |
+| supervisado → autónomo | 9 de 10 limpias, sin incidentes, y el aprobador coincidió con la persona en 9 de 10 veredictos |
+| baja un nivel | Un incidente nuevo (rojo postmerge, revert o rechazo), o menos de 6 limpias en la ventana |
+
+- **Limpia** significa: aprobada en el primer review, sin enmiendas, con `verify` en verde y sin incidentes.
+- **El aprobador** es un subagente que no escribió el spec. Recibe `autonomia.py briefing --feature <id>` y deja `docs/aprobacion-<id>.md` con su veredicto, la huella del spec y cinco criterios (objetivo, alcance, criterios, riesgo, reversible). Aprobar exige los cinco en sí. Si el spec cambia, el veredicto deja de valer.
+- **Un incidente** se anota con `autonomia.py incidente --feature <id> --tipo rojo-postmerge|rechazo|revert --motivo "..."`.
+- **`autonomia.py informe`** lista lo aprobado sin una persona y los cambios de nivel.
+
+Siempre decide una persona, en cualquier nivel:
+- producción y datos: desplegar, borrar datos, migraciones destructivas, mensajes a clientes;
+- el PRD, el SDD y las reglas del proyecto, incluida la que habilita la autonomía;
+- el dominio crítico;
+- integrar a la rama base: con la autonomía habilitada, `gate.py close` exige `--yes`.
+
+## Herramientas de solo lectura y limpieza
+
+- `porque.py <archivo>`: qué features cambiaron el archivo, con su objetivo, sus decisiones (`DA-n`, `DI-n`), sus enmiendas y su lección, y cuáles lo están cambiando ahora.
+- `mapa_al_dia.py auditar [--correr]`: compara cada entrada del Feature Map con el código (archivos clave, rutas, cambios posteriores a su última actualización) y, con `--correr`, ejecuta su `como_verificar`.
+- `limpieza.py worktrees [--aplicar]`: clasifica cada worktree en quitar, revisar, en uso o sin feature. Quita solo los de features cerradas, integradas y limpias, y los de arenas ya decididas. No borra ramas.
+
 ## Activarlo en un proyecto que ya existe
 
 Agrega `"require_playbook": true` a `rules` del backlog. Las features con spec ya aprobado siguen con sus reglas; las que se aprueben después entran con el playbook. Para apagar solo el TDD en rojo: `"tdd_rojo": false`.
+
+La autonomía es otra regla, aparte: `"autonomia": true`. Mientras falte, nada se aprueba sin una persona y `close` no pide `--yes`.

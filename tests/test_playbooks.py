@@ -25,6 +25,7 @@ from unittest import mock
 RAIZ = Path(__file__).resolve().parents[1]
 SCRIPTS = RAIZ / "scripts"
 sys.path.insert(0, str(SCRIPTS))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import comun  # noqa: E402
 import enjambre  # noqa: E402
@@ -32,6 +33,7 @@ import interrogar  # noqa: E402
 import normas  # noqa: E402
 import playbook  # noqa: E402
 import relleno  # noqa: E402
+from test_metodo_extra import png  # noqa: E402
 
 OBJETIVO = "\n## Objetivo y cambio minimo\n\nEl valor publicado pasa a ser 2; basta cambiar el archivo de valor.\n"
 PRINCIPIOS = [s["id"] for s in normas.SKILLS_PRINCIPIO]
@@ -242,13 +244,13 @@ class SpecTests(Proyecto):
         self.aprobado()
 
     def test_una_feature_que_cruza_servicios_necesita_diseno_e_interrogatorio(self):
-        dos = {"microservicios": ["ms-pagos-service", "ms-stock-service"]}
+        dos = {"microservicios": ["ms-envios-service", "ms-stock-service"]}
         self.proyecto("feature", spec("- AC-1: el valor es 2. `verificar: true`\n"), feature_extra=dos)
         r = self.aprobar()
         self.assertNotEqual(0, r.returncode)
         self.assertIn("`## Diseno`", r.todo)
         self.assertIn("interrogatorio (la feature cruza servicios)", r.todo)
-        diseno = ("\n## Diseno\n\n- Interfaces: pagos publica `PagoConfirmado`; stock lo consume.\n"
+        diseno = ("\n## Diseno\n\n- Interfaces: envios publica `EnvioDespachado`; stock lo consume.\n"
                   "- Dependencias: stock depende del evento; si llega dos veces, descuenta una sola.\n"
                   "- Alternativa descartada: llamada HTTP directa, porque acopla la disponibilidad.\n")
         self.spec_path().write_text(spec("- AC-1: el valor es 2. `verificar: true`\n", diseno), encoding="utf-8")
@@ -553,6 +555,17 @@ class RevisionTests(Proyecto):
         escribir(self.root / "docs" / "impl-1.md", "## AC-1\n\nsrc/valor.txt:1\n\n## Medicion\n\n"
                  "Comando: `sh bench.sh`, mediana de 5.\n\n- Antes: 410 ms\n- Despues: 150 ms\n")
         r = self.revisar("approved")
+        self.assertNotEqual(0, r.returncode, "el texto no basta: hace falta la medicion registrada")
+        self.assertIn("exige la optimizacion medida", r.todo)
+        escribir(wt / "bench.sh", "cat ms.txt\n")
+        escribir(wt / "ms.txt", "ms: 410\n")
+        opt = lambda *a: correr("optimizar.py", *a, "--feature", "1", cwd=self.root)  # noqa: E731
+        self.assertEqual(0, opt("iniciar", "--comando", "sh bench.sh", "--metrica", r"ms: (\d+)", "--objetivo", "200",
+                                "--repeticiones", "3").returncode)
+        escribir(wt / "ms.txt", "ms: 150\n")
+        self.assertEqual(0, opt("intento", "--nota", "indice en la consulta").returncode)
+        self.commitear(wt, {"ms.txt": "ms: 150\n"})
+        r = self.revisar("approved")
         self.assertEqual(0, r.returncode, r.todo)
 
     def test_una_investigacion_se_aprueba_solo_con_su_informe_y_sin_codigo(self):
@@ -569,6 +582,217 @@ class RevisionTests(Proyecto):
                  "## Evidencia\n\n`bench.sh` dio 1.200 msg/s con A y 400 con B.\n")
         r = self.revisar("approved")
         self.assertEqual(0, r.returncode, r.todo)
+
+
+class TerceraTandaEnLosGatesTests(Proyecto):
+    """Radio de impacto, paridad visual, dominio critico, relevo, lecciones y autonomia, conectados a los gates."""
+    AC = "- AC-1: el valor es 2. `verificar: grep -qx 2 src/valor.txt`\n"
+
+    def listo_para_revisar(self, acs: str | None = None, **kw) -> Path:
+        self.proyecto("feature", spec(acs or self.AC), **kw)
+        self.aprobado()
+        self.sin_acta_de_normas()
+        wt = self.arrancar()
+        self.leer(*PRINCIPIOS)
+        return wt
+
+    def test_el_review_responde_por_el_codigo_fuera_del_diff_que_usa_lo_cambiado(self):
+        wt = self.listo_para_revisar()
+        escribir(self.root / "graphify-out" / "graph.json", json.dumps({
+            "nodes": [{"id": "v", "source_file": "src/valor.txt"}, {"id": "u", "source_file": "src/uso.ts"},
+                      {"id": "t", "source_file": "src/uso.spec.ts"}],
+            "links": [{"source": "u", "target": "v", "relation": "imports"}, {"source": "t", "target": "v", "relation": "imports"}]}))
+        self.commitear(wt, {"src/valor.txt": "2\n"})
+        r = correr("impacto.py", "--feature", "1", cwd=self.root)
+        self.assertIn("src/uso.ts", r.stdout)
+        self.assertIn("RADIO DE IMPACTO", correr("revision.py", "--feature", "1", "--briefing", cwd=self.root).stdout)
+        r = self.revisar("approved")
+        self.assertNotEqual(0, r.returncode)
+        self.assertIn("`## Radio de impacto`", r.todo)
+        self.assertIn("src/uso.ts", r.todo)
+        self.assertNotIn("uso.spec.ts", r.todo.split("Radio de impacto")[-1], "los tests no exigen respuesta")
+        r = self.revisar("approved", "\n## Radio de impacto\n\n- src/uso.ts: lee el valor como texto; probado con 2.\n")
+        self.assertEqual(0, r.returncode, r.todo)
+        self.assertEqual(["changes_requested", "approved"][1:], [x["veredicto"] for x in self.feature()["revisiones"]][-1:])
+
+    def test_cada_ronda_de_review_queda_registrada_para_el_nivel_de_autonomia(self):
+        wt = self.listo_para_revisar()
+        self.commitear(wt, {"src/valor.txt": "2\n"})
+        self.assertEqual(0, self.revisar("changes_requested").returncode)
+        self.assertEqual(0, self.revisar("approved", "\nSegunda ronda.\n").returncode)
+        self.assertEqual(["changes_requested", "approved"], [x["veredicto"] for x in self.feature()["revisiones"]])
+
+    def test_un_ac_visual_se_mide_contra_su_imagen_base_y_no_en_rojo(self):
+        self.proyecto("feature", spec("- AC-1 [costura: ui] [visual]: la pantalla de inicio no cambia. "
+                                      "`verificar: sh capturar.sh`\n"), rules_extra={"require_feature_map": False})
+        self.aprobado()
+        wt = self.arrancar()
+        destino = self.root / "docs" / "visual" / "1"
+        png(destino / "base" / "inicio.png", 20, 20)
+        png(wt / "captura.png", 20, 20)
+        self.commitear(wt, {"capturar.sh": f"mkdir -p '{destino}/actual' && cp captura.png '{destino}/actual/inicio.png'\n"})
+        r = correr("gate.py", "verify", "--feature", "1", cwd=self.root)
+        self.assertEqual(0, r.returncode, r.todo)
+        self.assertIn("[ok] paridad visual: inicio.png", r.stdout)
+        self.assertNotIn("PASA sobre el codigo de la base", r.stdout, "el comando de un AC [visual] solo captura")
+        png(wt / "captura.png", 20, 20, manchas={(x, y): (0, 0, 0, 255) for x in range(20) for y in range(4)})
+        r = correr("gate.py", "verify", "--feature", "1", cwd=self.root)
+        self.assertNotEqual(0, r.returncode)
+        self.assertIn("[!!] paridad visual: inicio.png: 20.00% de los pixeles difiere", r.stdout)
+
+    def test_una_feature_de_pagos_declara_y_comprueba_sus_propiedades(self):
+        self.proyecto("feature", spec(self.AC), feature_extra={"name": "caso", "microservicios": ["ms-pagos-service"]})
+        r = self.aprobar()
+        self.assertNotEqual(0, r.returncode)
+        self.assertIn("dominio critico", r.todo)
+        self.assertIn("`## Propiedades`", r.todo)
+        self.spec_path().write_text(spec(
+            self.AC + "- AC-2 [costura: servicio] [formal]: P-1 se cumple. `verificar: sh modelo.sh`\n",
+            "\n## Propiedades\n\n- P-1: reintentar un cobro con la misma clave no cobra dos veces\n"), encoding="utf-8")
+        self.aprobado()
+        brief = correr("contexto.py", "brief", "--feature", "1", cwd=self.root).stdout
+        self.assertIn("DOMINIO CRITICO", brief)
+
+    def test_soltar_una_feature_exige_la_nota_de_relevo_al_dia(self):
+        self.proyecto("feature", spec(self.AC), rules_extra={"require_sync_remoto": False})
+        self.aprobado()
+        wt = self.arrancar()
+        self.commitear(wt, {"src/valor.txt": "2\n"})
+        r = correr("worktree.py", "liberar", "--feature", "1", cwd=self.root)
+        self.assertNotEqual(0, r.returncode)
+        self.assertIn("no tiene nota de relevo", r.todo)
+        self.assertEqual(0, correr("relevo.py", "dejar", "--feature", "1", "--hecho", "AC-1 en verde, valor en 2",
+                                   "--sigue", "falta la evidencia en docs/impl-1.md", cwd=self.root).returncode)
+        self.assertIn("RETOMAS ESTA FEATURE", correr("contexto.py", "brief", "--feature", "1", cwd=self.root).stdout)
+        r = correr("worktree.py", "liberar", "--feature", "1", cwd=self.root)
+        self.assertNotIn("nota de relevo", r.todo)
+
+    def test_una_leccion_que_ya_se_repitio_no_se_acepta_otra_vez_al_cerrar(self):
+        wt = self.listo_para_revisar(rules_extra={"require_sync_remoto": False})
+        self.commitear(wt, {"src/valor.txt": "2\n"})
+        data = self.backlog()
+        data["features"] += [{"id": i, "name": f"vieja{i}", "status": "done", "leccion": "el-verde-no-es-evidencia"}
+                             for i in (11, 12, 13)]
+        self.guardar(data)
+        r = correr("gate.py", "close", "--feature", "1", "--status", "done", "--to", "develop",
+                   "--leccion", "el-verde-no-es-evidencia", cwd=self.root)
+        self.assertNotEqual(0, r.returncode)
+        self.assertIn("ya cerro 3 features y se sigue repitiendo", r.todo)
+
+
+class AutonomiaEnLosGatesTests(Proyecto):
+    AC = "- AC-1: el valor es 2. `verificar: grep -qx 2 src/valor.txt`\n"
+
+    def con_nivel(self, nivel: str | None, **kw) -> None:
+        self.proyecto("feature", spec(self.AC), rules_extra=dict({"autonomia": True, "require_sync_remoto": False},
+                                                                 **kw.pop("rules", {})), **kw)
+        if nivel:
+            data = self.backlog()
+            data["autonomia"] = {"nivel": nivel, "desde": "2026-12-01T00:00:00Z"}
+            self.guardar(data)
+
+    def veredicto(self, veredicto: str = "aprobar") -> None:
+        import autonomia
+        texto = self.spec_path().read_text(encoding="utf-8")
+        filas = "".join(f"| {c} | si | lo dice el objetivo del spec y su AC-1 |\n" for c in autonomia.CRITERIOS)
+        if veredicto == "rechazar":
+            filas = filas.replace("| alcance | si |", "| alcance | no |")
+        escribir(self.root / "docs" / "aprobacion-1.md", f"# Aprobacion - Feature #1\n\nHuella: {autonomia.huella(texto)}\n"
+                 f"Veredicto: {veredicto}\n\n| Criterio | Cumple | En que te basas |\n| --- | --- | --- |\n{filas}")
+
+    def interrogatorio(self) -> None:
+        escribir(self.root / "docs" / "interrogatorio-1.md", "| # | Objecion | Severidad | Respuesta |\n| --- | --- | --- | --- |\n"
+                 + "".join(f"| {i} | El AC-1 no cubre el caso {i} del archivo de valor | menor | Queda cubierto por el grep exacto |\n"
+                           for i in (1, 2, 3)))
+
+    def autonomo(self) -> subprocess.CompletedProcess:
+        return correr("gate.py", "approve-spec", "--feature", "1", "--autonomo", cwd=self.root)
+
+    def test_en_nivel_asistido_o_sin_la_regla_nadie_aprueba_sin_una_persona(self):
+        self.con_nivel(None)
+        self.veredicto()
+        self.interrogatorio()
+        r = self.autonomo()
+        self.assertNotEqual(0, r.returncode)
+        self.assertIn("nivel asistido, no autonomo", r.todo)
+        self.aprobado()
+        self.assertNotIn("aprobacion_autonoma", self.feature())
+
+    def test_en_nivel_supervisado_el_aprobador_va_antes_y_queda_contrastado_con_la_persona(self):
+        self.con_nivel("supervisado")
+        r = self.aprobar()
+        self.assertNotEqual(0, r.returncode)
+        self.assertIn("antes del SI de la persona va el veredicto del aprobador", r.todo)
+        self.veredicto("rechazar")
+        self.aprobado()
+        f = self.feature()
+        self.assertEqual(("rechazar", False), (f["aprobador"]["veredicto"], f["aprobador"]["coincide"]))
+        self.assertEqual("T", f["aprobado_por"])
+
+    def test_en_nivel_autonomo_el_veredicto_del_aprobador_reemplaza_el_si(self):
+        self.con_nivel("autonomo")
+        r = self.autonomo()
+        self.assertNotEqual(0, r.returncode)
+        self.assertIn("falta aprobacion-1.md", r.todo)
+        self.veredicto()
+        r = self.autonomo()
+        self.assertIn("interrogatorio:", r.todo, "sin una persona, el interrogatorio va siempre")
+        self.interrogatorio()
+        r = self.autonomo()
+        self.assertEqual(0, r.returncode, r.todo)
+        f = self.feature()
+        self.assertEqual(("aprobador (autonomia)", True), (f["aprobado_por"], f["aprobacion_autonoma"]))
+        self.assertIn("approve-spec --autonomo", self.spec_path().read_text(encoding="utf-8"))
+        self.assertIn("aprobadas sin una persona: 1", correr("autonomia.py", "informe", cwd=self.root).stdout)
+
+    def test_un_rechazo_del_aprobador_o_el_dominio_critico_vuelven_a_la_persona(self):
+        self.con_nivel("autonomo")
+        self.interrogatorio()
+        self.veredicto("rechazar")
+        self.assertIn("rechazo el spec", self.autonomo().todo)
+        self.con_nivel("autonomo", feature_extra={"microservicios": ["ms-pagos-service"]})
+        self.veredicto()
+        r = self.autonomo()
+        self.assertNotEqual(0, r.returncode)
+
+    def test_integrar_a_la_rama_base_lo_decide_siempre_una_persona_y_el_cierre_recalcula_el_nivel(self):
+        self.con_nivel("autonomo")
+        self.veredicto()
+        self.interrogatorio()
+        self.assertEqual(0, self.autonomo().returncode)
+        wt = self.arrancar()
+        self.commitear(wt, {"src/valor.txt": "2\n"})
+        escribir(self.root / "docs" / "impl-1.md", "## AC-1\n\nsrc/valor.txt:1\n")
+        sh("git", "add", "docs/", "harness/", cwd=self.root)          # close no integra sobre un arbol sucio
+        sh("git", "commit", "-q", "-m", "docs: evidencia", cwd=self.root)
+        cerrar = lambda *a: correr("gate.py", "close", "--feature", "1", "--status", "done", "--to", "develop", *a,  # noqa: E731
+                                   cwd=self.root)
+        r = cerrar()
+        self.assertNotEqual(0, r.returncode)
+        self.assertIn("integrar a la rama base lo decide siempre una persona", r.todo)
+        self.assertIn("se aprobo SIN una persona", r.todo)
+        r = cerrar("--yes")
+        self.assertEqual(0, r.returncode, r.todo)
+        self.assertEqual("done", self.feature()["status"])
+
+    def test_un_incidente_baja_el_nivel_y_una_ficha_sin_persona_solo_entra_en_autonomo(self):
+        self.con_nivel("autonomo")
+        nueva = lambda nombre: correr("add.py", "--name", nombre, "--kind", "task", "--autonomo", "--peso",  # noqa: E731
+                                      "es un comportamiento nuevo, no una enmienda", cwd=self.root)
+        r = nueva("ajuste del listado")
+        self.assertEqual(0, r.returncode, r.todo)
+        r = nueva("reintentos del cobro con tarjeta")
+        self.assertNotEqual(0, r.returncode)
+        self.assertIn("dominio critico", r.todo)
+        r = correr("autonomia.py", "incidente", "--feature", "1", "--tipo", "rojo-postmerge", "--motivo",
+                   "la suite de pagos quedo en rojo tras el merge", cwd=self.root)
+        self.assertEqual(0, r.returncode, r.todo)
+        self.assertIn("autonomo -> supervisado", r.stdout)
+        self.assertEqual("supervisado", self.backlog()["autonomia"]["nivel"])
+        r = nueva("otro ajuste del listado")
+        self.assertNotEqual(0, r.returncode)
+        self.assertIn("nivel supervisado, no autonomo", r.todo)
+        self.assertIn("nivel SUPERVISADO", correr("estado.py", cwd=self.root).stdout)
 
 
 class SkillsDeStackTests(Proyecto):
