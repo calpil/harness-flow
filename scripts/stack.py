@@ -2286,6 +2286,40 @@ func main() {
             if not c.exists():
                 c.mkdir(parents=True, exist_ok=True)
                 creados.append(str(c.relative_to(repo)))
+        # Composition root standalone: sin `app.routes.ts` el verificador fallaba.
+        _escribir_si_falta(repo, {
+            "src/app/app.routes.ts": "import { Routes } from '@angular/router';\n\nexport const routes: Routes = [];\n",
+            "src/app/app.config.ts": ("import { ApplicationConfig } from '@angular/core';\n"
+                                      "import { provideRouter } from '@angular/router';\n\n"
+                                      "import { routes } from './app.routes';\n\n"
+                                      "export const appConfig: ApplicationConfig = {\n"
+                                      "  providers: [provideRouter(routes)],\n"
+                                      "};\n"),
+        }, creados)
+
+    elif stack_id == "nextjs-product":
+        # App Router: el layout raiz y la pagina de inicio son Server Components.
+        for c in (repo / "src" / "features", repo / "src" / "shared"):
+            if not c.exists():
+                c.mkdir(parents=True, exist_ok=True)
+                creados.append(str(c.relative_to(repo)))
+        _escribir_si_falta(repo, {
+            "src/app/layout.tsx": ("export default function RootLayout({\n"
+                                   "  children,\n"
+                                   "}: {\n"
+                                   "  children: React.ReactNode;\n"
+                                   "}) {\n"
+                                   "  return (\n"
+                                   "    <html lang=\"es\">\n"
+                                   "      <body>{children}</body>\n"
+                                   "    </html>\n"
+                                   "  );\n"
+                                   "}\n"),
+            "src/app/page.tsx": "export default function Page() {\n  return <main />;\n}\n",
+        }, creados)
+
+    elif stack_id in ("dotnet-layered", "dotnet-mvc"):
+        _scaffold_dotnet_proyecto_unico(repo, stack_id, creados)
 
     elif stack_id == "dotnet-hexagonal":
         carpetas = [
@@ -2642,12 +2676,107 @@ def _nest_composition_root(repo: Path, creados: list[str]) -> None:
                         "}\n\n"
                         "void bootstrap();\n"),
     }
+    _escribir_si_falta(repo, archivos, creados)
+
+
+def _escribir_si_falta(repo: Path, archivos: dict[str, str], creados: list[str]) -> None:
+    """Escribe cada archivo `rel -> contenido` que no exista; lo que ya esta no se toca."""
     for rel, contenido in archivos.items():
         destino = repo / rel
         if not destino.exists():
             destino.parent.mkdir(parents=True, exist_ok=True)
             destino.write_text(contenido, encoding="utf-8")
             creados.append(rel)
+
+
+def _proyecto_dotnet(repo: Path, sufijo: str) -> str:
+    """Nombre de proyecto .NET desde la carpeta: `ms-pagos` + `Api` -> `MsPagosApi`."""
+    base = "".join(p[:1].upper() + p[1:] for p in re.split(r"[^A-Za-z0-9]+", repo.name) if p) or "App"
+    if base[0].isdigit():
+        base = "App" + base
+    return base if base.lower().endswith(sufijo.lower()) else base + sufijo
+
+
+def _scaffold_dotnet_proyecto_unico(repo: Path, stack_id: str, creados: list[str]) -> None:
+    """Un proyecto ASP.NET Core en `src/<Proyecto>/` con su `Program.cs`, para layered y MVC.
+
+    Sin `Program.cs` los dos verificadores fallaban ("Composition root ausente") y el
+    arranque siguiente creaba la #0 por un servicio recien creado. `Directory.Build.props`
+    en la raiz fija el TargetFramework (la minima del stack) y es la marca que la
+    deteccion busca en la raiz. layered nombra el proyecto `*Api` (su senal propia);
+    MVC no puede terminar en `Api`, porque eso lo descarta, y trae sus vistas.
+    """
+    existentes = [p for p in repo.glob("**/Program.cs") if not {"bin", "obj"} & set(p.parts)]
+    if existentes:
+        return
+    minima = str(cargar_manifest(stack_id).get("security_audit", {}).get("minimum_version") or "10.0.0")
+    tfm = "net" + ".".join(minima.split(".")[:2])
+    mvc = stack_id == "dotnet-mvc"
+    proyecto = _proyecto_dotnet(repo, "Web" if mvc else "Api")
+    src = f"src/{proyecto}"
+    carpetas = ([f"{src}/Controllers", f"{src}/Models", f"{src}/Services", f"{src}/Platform", f"{src}/wwwroot"]
+                if mvc else [f"{src}/Platform", "db/migrations"]) + [f"tests/{proyecto}.Tests"]
+    for rel in carpetas:
+        if not (repo / rel).exists():
+            (repo / rel).mkdir(parents=True, exist_ok=True)
+            creados.append(rel)
+    if mvc:
+        program = """var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.AddControllersWithViews();
+
+var app = builder.Build();
+
+if (!app.Environment.IsDevelopment())
+{
+    app.UseHsts();
+}
+
+app.Use(async (context, next) =>
+{
+    context.Response.Headers.Append("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'");
+    context.Response.Headers.Append("X-Content-Type-Options", "nosniff");
+    await next();
+});
+
+app.UseHttpsRedirection();
+app.UseRouting();
+app.UseAuthorization();
+
+app.MapStaticAssets();
+app.MapControllerRoute(
+    name: "default",
+    pattern: "{controller=Home}/{action=Index}/{id?}");
+
+app.Run();
+"""
+    else:
+        program = """var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.AddControllers();
+builder.Services.AddProblemDetails();
+
+var app = builder.Build();
+
+app.UseExceptionHandler();
+app.UseStatusCodePages();
+app.MapControllers();
+
+app.Run();
+"""
+    archivos = {
+        "Directory.Build.props": ("<Project>\n  <PropertyGroup>\n"
+                                  f"    <TargetFramework>{tfm}</TargetFramework>\n"
+                                  "    <Nullable>enable</Nullable>\n"
+                                  "    <ImplicitUsings>enable</ImplicitUsings>\n"
+                                  "  </PropertyGroup>\n</Project>\n"),
+        f"{src}/{proyecto}.csproj": '<Project Sdk="Microsoft.NET.Sdk.Web">\n</Project>\n',
+        f"{src}/Program.cs": program,
+    }
+    if mvc:
+        archivos[f"{src}/Views/_ViewImports.cshtml"] = (
+            f"@using {proyecto}\n@addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers\n")
+    _escribir_si_falta(repo, archivos, creados)
 
 
 # ---------------------------------------------------------------------------

@@ -690,5 +690,42 @@ class TestStackManager(unittest.TestCase):
             os.chdir(cwd_prev)
 
 
+class ScaffoldPasaSuVerificadorTests(unittest.TestCase):
+    """El scaffold de `crear-servicio` (sin plantilla local) pasa el verificador de su stack.
+
+    Antes angular-product, nextjs-product, dotnet-layered, dotnet-mvc y los stacks
+    serverless/NestJS nuevos fallaban su propio verificador ("Composition root ausente"):
+    el arranque siguiente creaba la feature #0 y bloqueaba el backlog por un servicio
+    recien creado.
+    """
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+
+    def test_cada_stack_pasa_su_verificador_recien_creado(self):
+        import subprocess
+        for manifest in sorted(stack.listar_stacks_disponibles(), key=lambda m: m["id"]):
+            sid = manifest["id"]
+            with self.subTest(stack=sid):
+                repo = self.tmp / sid
+                repo.mkdir()
+                stack.ejecutar_scaffolding(repo, sid)
+                r = subprocess.run([sys.executable, str(stack.STACKS_DIR / sid / "scripts" / "check-architecture.py"),
+                                    "--repo", str(repo)], capture_output=True, text=True)
+                self.assertEqual(0, r.returncode, r.stdout + r.stderr)
+
+    def test_dotnet_layered_y_mvc_se_detectan_por_su_scaffold(self):
+        for sid, proyecto in (("dotnet-layered", "src/MsPagosApi"), ("dotnet-mvc", "src/MsPagosWeb")):
+            with self.subTest(stack=sid):
+                repo = self.tmp / sid / "ms-pagos"
+                repo.mkdir(parents=True)
+                creados = stack.ejecutar_scaffolding(repo, sid)
+                self.assertIn(f"{proyecto}/Program.cs", creados)
+                self.assertIn("<TargetFramework>net10.0</TargetFramework>",
+                              (repo / "Directory.Build.props").read_text(encoding="utf-8"))
+                self.assertEqual(sid, stack.detectar_stack_directorio(repo)["stack"])
+
+
 if __name__ == "__main__":
     unittest.main()
