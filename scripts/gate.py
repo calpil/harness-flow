@@ -602,6 +602,9 @@ def cmd_approve_spec(args) -> None:
         # Normas consultadas y escritas (acta por norma, referencia leida, auditoria de
         # dependencias): rige para los specs aprobados desde que existe. Igual que arriba.
         f["normas_en_acta"] = True
+        # Las skills de DDIA (una por capitulo, norma `datos`) entraron el 2026-12-19: se
+        # exigen a los specs aprobados desde entonces (`normas.LIBROS[...]["marca"]`).
+        f["skills_ddia"] = True
         # Skills de libro (un libro por paso): con una norma en `si`, el acta exige todas
         # sus skills leidas. Tambien solo para los specs aprobados desde que existe.
         f["skills_libro"] = True
@@ -1180,7 +1183,7 @@ def cmd_revision(args) -> None:
     # Las skills de libro que el acta exige leidas: todas las de cada norma que va como
     # `si` (decision del usuario). Un spec anterior a la regla acepta la referencia o
     # cualquier skill.
-    skills = normas.skills_del_acta(activadas) if f.get("skills_libro") else None
+    skills = normas.skills_del_acta(activadas, f) if f.get("skills_libro") else None
     exige_consulta = data["rules"].get("require_consulta_normas", True)
     if not isinstance(exige_consulta, bool):
         sys.exit(f"[!!] rules.require_consulta_normas invalido ({exige_consulta!r}): debe ser true o false")

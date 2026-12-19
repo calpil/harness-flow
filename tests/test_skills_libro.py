@@ -1,7 +1,9 @@
 """Los libros entran al arnes como skills de libro, una por paso.
 
-Hoy son tres: Code Complete (McConnell), The Pragmatic Programmer (Hunt y Thomas) y
-Design Patterns (Gamma, Helm, Johnson y Vlissides).
+Hoy son cuatro: Code Complete (McConnell), The Pragmatic Programmer (Hunt y Thomas),
+Design Patterns (Gamma, Helm, Johnson y Vlissides) y Designing Data-Intensive
+Applications (Kleppmann), este ultimo con una skill por capitulo mas la del revisor
+(decision del usuario, 2026-12-19).
 El primero ya estaba resumido en `references/code-complete-mcconnell.md`, pero como
 un solo archivo de 118 KB atado a una norma de cuatro lineas: nada decia que parte
 le toca al leader, cual al implementer, cual al revisor y cual al cierre, y el acta
@@ -10,7 +12,7 @@ se conformaba con cualquier seccion leida. Lo que estos tests fijan:
 1. Hay un registro (`normas.LIBROS`, `normas.SKILLS_LIBRO`) y una skill por paso
    en `skills/`, cada una con su frontmatter, sus reglas, su checklist y sus
    capitulos o secciones. Las de cada libro cubren sus partes una sola vez (35
-   capitulos, 46 secciones, 6 capitulos).
+   capitulos, 46 secciones, 6 capitulos, 12 capitulos).
 2. Cada skill se lee con `normas.py --ref <skill>` (indice, seccion o entera) y la
    lectura queda registrada con el nombre de la skill.
 3. Cada paso recibe las suyas: el borrador del rol producto, el brief (leader e
@@ -21,7 +23,8 @@ se conformaba con cualquier seccion leida. Lo que estos tests fijan:
 5. Cada skill pertenece a una norma. Con esa norma en `si`, `gate.py revision`
    exige leidas TODAS sus skills de libro (decision del usuario). Las activadas
    van marcadas: por esas se empieza. Rige para los specs aprobados desde que
-   existe (`skills_libro`).
+   existe (`skills_libro`); las de DDIA, desde que entraron (`skills_ddia`): a una
+   feature en curso no se le cambia la regla cuando entra un libro.
 6. El sellado del spec y el cierre avisan de la skill de su paso sin leer. No bloquean.
 7. Las skills quedan donde Claude Code y Hermes las cargan como skills nativas.
 8. Los redactores encontraron inconsistencias que el arnes ya tenia. Quedaron
@@ -48,7 +51,8 @@ from test_normas_consulta import REGLAS, REVIEW, SPEC, Repo, escribir, harness  
 
 IDS = [s["id"] for s in normas.SKILLS_LIBRO]
 MARCADA = {"id": 1, "name": "cobro", "status": "in_progress", "normas_en_acta": True, "skills_libro": True,
-           "base_branch": "main"}
+           "skills_ddia": True, "base_branch": "main"}
+DDIA = [s["id"] for s in normas.SKILLS_LIBRO if s["libro"] == "ddia"]
 
 
 def frontmatter(texto: str) -> dict[str, str]:
@@ -63,7 +67,7 @@ def frontmatter(texto: str) -> dict[str, str]:
 
 class RegistroTests(unittest.TestCase):
     def test_las_partes_de_cada_libro_estan_cubiertas_una_sola_vez(self):
-        self.assertEqual({"code-complete": 35, "pragmatic-programmer": 46, "design-patterns": 6},
+        self.assertEqual({"code-complete": 35, "pragmatic-programmer": 46, "design-patterns": 6, "ddia": 12},
                          {k: v["partes"] for k, v in normas.LIBROS.items()})
         for clave, libro in normas.LIBROS.items():
             with self.subTest(libro=clave):
@@ -72,12 +76,38 @@ class RegistroTests(unittest.TestCase):
 
     def test_un_libro_general_tiene_skill_en_cada_paso_y_todos_tienen_la_del_revisor(self):
         """Un catalogo (Design Patterns) no tiene nada que decir del cierre: no se le inventa una skill."""
-        self.assertEqual({"code-complete": True, "pragmatic-programmer": True, "design-patterns": False},
+        self.assertEqual({"code-complete": True, "pragmatic-programmer": True, "design-patterns": False,
+                          "ddia": False},
                          {k: v["general"] for k, v in normas.LIBROS.items()})
         for clave, libro in normas.LIBROS.items():
             for paso in (normas.PASOS if libro["general"] else ("leader", "implementer", "revisor")):
                 with self.subTest(libro=clave, paso=paso):
                     self.assertTrue([s for s in normas.SKILLS_LIBRO if s["libro"] == clave and paso in s["pasos"]])
+
+    def test_ddia_va_por_capitulo_y_su_revisor_junta_la_checklist_de_todo_el_libro(self):
+        """Decision del usuario (2026-12-19): una skill por capitulo, con su numero en el nombre, mas la del revisor."""
+        por_capitulo = [s for s in normas.SKILLS_LIBRO if s["libro"] == "ddia" and s["capitulos"]]
+        self.assertEqual(12, len(por_capitulo))
+        for s in por_capitulo:
+            with self.subTest(skill=s["id"]):
+                self.assertEqual(1, len(s["capitulos"]))
+                self.assertTrue(s["id"].startswith(f"ddia-{s['capitulos'][0]:02d}-"))
+                self.assertNotIn("revisor", s["pasos"], "la del revisor es una sola")
+        revisor = next(s for s in normas.SKILLS_LIBRO if s["id"] == "ddia-revision")
+        self.assertEqual(((), ("revisor",)), (revisor["capitulos"], revisor["pasos"]))
+        self.assertEqual("checklist de todo el libro", normas._partes(revisor))
+        texto = normas.ruta_skill("ddia-revision").read_text(encoding="utf-8")
+        for s in por_capitulo:
+            with self.subTest(nombra=s["id"]):
+                self.assertIn(f"`{s['id']}`", texto, "cada bloque de la checklist nombra la skill que tiene el fondo")
+
+    def test_cada_libro_pone_su_marca_al_aprobar_el_spec(self):
+        """La marca dice desde cuando se exigen las skills de un libro: approve-spec la pone en la primera aprobacion."""
+        self.assertEqual({"skills_libro", "skills_ddia"}, {lib["marca"] for lib in normas.LIBROS.values()})
+        gate = (SCRIPTS / "gate.py").read_text(encoding="utf-8")
+        for marca in {lib["marca"] for lib in normas.LIBROS.values()}:
+            with self.subTest(marca=marca):
+                self.assertIn(f'f["{marca}"] = True', gate)
 
     def test_el_nombre_de_cada_skill_empieza_por_su_libro(self):
         for s in normas.SKILLS_LIBRO:
@@ -148,6 +178,9 @@ class RegistroTests(unittest.TestCase):
         """Las skills de Code Complete son todas de `construccion`; las del otro libro se reparten."""
         self.assertEqual({"construccion"}, {s["norma"] for s in normas.SKILLS_LIBRO if s["libro"] == "code-complete"})
         self.assertEqual({"patrones"}, {s["norma"] for s in normas.SKILLS_LIBRO if s["libro"] == "design-patterns"})
+        self.assertEqual({"datos"}, {s["norma"] for s in normas.SKILLS_LIBRO if s["libro"] == "ddia"})
+        mapa = (normas.REFERENCIAS / "ddia-kleppmann.md").read_text(encoding="utf-8")
+        self.assertIn("Las trece skills son de la norma `datos`", mapa)
         mapa = (normas.REFERENCIAS / "pragmatic-programmer-hunt-thomas.md").read_text(encoding="utf-8")
         for s in normas.SKILLS_LIBRO:
             if s["libro"] == "pragmatic-programmer":
@@ -202,6 +235,23 @@ class LecturaTests(unittest.TestCase):
         self.assertIn("--ref <skill> --completa --feature 7 --raiz /tmp/x", r.stdout)
         self.assertIn("las demas, para profundizar:", r.stdout)
         self.assertNotIn("  - code-complete-revision", r.stdout)
+        for sid in ("ddia-04-codificacion-y-evolucion (cap. 4)", "ddia-10-procesamiento-por-lotes (cap. 10)",
+                    "ddia-12-datos-derivados-y-correccion (cap. 12)"):
+            with self.subTest(skill=sid):
+                self.assertIn(f"  - {sid}", r.stdout)
+        self.assertIn("  Designing Data-Intensive Applications (Kleppmann):", r.stdout)
+
+    def test_el_revisor_recibe_la_de_ddia_como_checklist_de_todo_el_libro(self):
+        r = harness("normas.py", "--skills", "--paso", "revisor", cwd=RAIZ)
+        self.assertEqual(0, r.returncode, r.stderr)
+        self.assertIn("  - ddia-revision (checklist de todo el libro): ", r.stdout)
+        self.assertIn("ddia-07-transacciones (cap. 7)", r.stdout.split("las demas, para profundizar:")[1])
+
+    def test_una_skill_de_ddia_se_lee_por_capitulo(self):
+        r = self.ref("ddia-07-transacciones", "--seccion", "capitulo 7")
+        self.assertEqual(0, r.returncode, r.stderr)
+        self.assertIn("## Capítulo 7", r.stdout)
+        self.assertNotIn("- [ ] ", r.stdout, "trajo la checklist con el fondo")
 
     def test_el_rol_producto_recibe_las_de_antes_de_construir(self):
         for doc in ("prd", "sdd"):
@@ -209,6 +259,8 @@ class LecturaTests(unittest.TestCase):
                 bloque = "\n".join(normas.lineas_para_producto(doc))
                 self.assertIn("  - code-complete-prerrequisitos (caps. 1-4)", bloque)
                 self.assertIn("  - pragmatic-programmer-requisitos-y-enfoque (secs. 3-4, 9-13, 36-40, 45)", bloque)
+                self.assertIn("  - ddia-01-confiable-escalable-mantenible (cap. 1)", bloque)
+                self.assertIn("  - ddia-06-particionado (cap. 6)", bloque)
 
     def test_una_skill_del_segundo_libro_se_lee_por_seccion(self):
         r = self.ref("pragmatic-programmer-paranoia", "--seccion", "seccion 25")
@@ -339,6 +391,110 @@ class ActivadasTests(Repo):
     def test_una_enmienda_en_curso_activa_integracion_y_cambio(self):
         self.assertEqual(["code-complete-integracion-y-cambio"], list(self.activadas(en_enmienda=True)))
 
+    def test_lo_que_una_linea_hace_con_los_datos_activa_su_capitulo_de_ddia(self):
+        casos = (("db/001.sql", "CREATE UNIQUE INDEX pedido_folio ON pedido (folio);", "ddia-03-almacenamiento-e-indices",
+                  "agrega un indice"),
+                 ("db/002.sql", "ALTER TABLE pedido ADD COLUMN total_neto bigint;", "ddia-04-codificacion-y-evolucion",
+                  "cambia un esquema"),
+                 ("internal/cobro/repo.go", "\ttx, err := pool.Begin(ctx)", "ddia-07-transacciones",
+                  "abre una transaccion"),
+                 ("src/cobro.ts", "  await this.db.$transaction(async (tx) => {", "ddia-07-transacciones",
+                  "abre una transaccion"),
+                 ("db/003.sql", "SELECT saldo FROM cuenta WHERE id = $1 FOR UPDATE;", "ddia-07-transacciones",
+                  "bloquea filas"),
+                 ("internal/cobro/cliente.go", "\tctx, cancel := context.WithTimeout(ctx, 2*time.Second)",
+                  "ddia-08-problemas-distribuidos", "pone un timeout"),
+                 ("src/cobro.py", "    lock = pg_advisory_lock(conn, CLAVE)", "ddia-09-consistencia-y-consenso",
+                  "toma un lock distribuido"),
+                 ("internal/cobro/eventos.go", "\treturn p.topic.Publish(ctx, msg)", "ddia-11-procesamiento-de-streams",
+                  "publica o consume eventos"),
+                 ("src/Cobro.cs", "    var clave = req.Headers[\"Idempotency-Key\"];",
+                  "ddia-12-datos-derivados-y-correccion", "idempotencia"))
+        for ruta, linea, skill, que in casos:
+            with self.subTest(skill=skill, linea=linea):
+                self.git("checkout", "-q", "-B", "feature/1", "main")
+                self.cambio(ruta, "// x\n" + linea + "\n")
+                act = self.activadas()
+                self.assertIn(skill, act)
+                self.assertIn(f"{ruta}:2", act[skill])
+                self.assertIn(que, act[skill])
+
+    def test_un_contrato_o_un_job_activan_ddia_por_su_ruta(self):
+        self.cambio("api/cobro.proto", "syntax = \"proto3\";\n")
+        self.cambio("jobs/backfill_folios.py", "def correr():\n    pass\n")
+        act = self.activadas()
+        self.assertEqual("api/cobro.proto cambia un contrato", act["ddia-04-codificacion-y-evolucion"])
+        self.assertEqual("jobs/backfill_folios.py es un job batch o un backfill", act["ddia-10-procesamiento-por-lotes"])
+
+    def test_la_misma_senal_en_un_test_o_en_un_documento_no_activa_ddia(self):
+        self.cambio("internal/cobro/repo_test.go", "package cobro\n\nfunc T() { pool.Begin(ctx); WithTimeout() }\n")
+        self.cambio("docs/notas.md", "usar FOR UPDATE y kafka\n")
+        self.cambio("tests/jobs/test_backfill.py", "def test(): pass\n")
+        self.assertFalse([s for s in self.activadas() if s.startswith("ddia-")])
+
+    def test_un_retiro_de_dinero_no_es_un_reintento_ni_un_release_un_lease(self):
+        """Las senales se escriben para no confundirse con palabras parecidas."""
+        self.cambio("src/cobro.go", "package cobro\n\nfunc F() { retrieve(); release(); readonly := 1 }\n")
+        self.assertFalse([s for s in self.activadas() if s.startswith("ddia-")])
+
+    def test_las_senales_que_propusieron_los_redactores(self):
+        """Una por capitulo con su falso positivo cerca: lo que la dispara y lo que no."""
+        casos = (("db/002.sql", "CREATE TABLE linea_pedido (id bigint PRIMARY KEY);", "ddia-02-modelos-de-datos"),
+                 ("src/pedido.ts", "  @Index(['usuarioId', 'estado'])", "ddia-03-almacenamiento-e-indices"),
+                 ("src/db.py", "DATABASE_REPLICA_URL = os.environ['REPLICA']", "ddia-05-replicacion"),
+                 ("db/003.sql", "UPDATE t SET x = 1, version = version + 1 WHERE id = $1 AND version = $2;",
+                  "ddia-07-transacciones"),
+                 ("db/004.sql", "ALTER TABLE usuario ADD CONSTRAINT usuario_correo_uk UNIQUE (correo);",
+                  "ddia-09-consistencia-y-consenso"),
+                 ("src/Recalculo.cs", "class RecalculoSaldos : BackgroundService", "ddia-10-procesamiento-por-lotes"),
+                 ("src/Facturacion.java", '    @KafkaListener(topics = "pedidos")', "ddia-11-procesamiento-de-streams"),
+                 ("db/005.sql", "UPDATE cuentas SET saldo = saldo - $1 WHERE id = $2;",
+                  "ddia-12-datos-derivados-y-correccion"))
+        for ruta, linea, skill in casos:
+            with self.subTest(skill=skill):
+                self.git("checkout", "-q", "-B", "feature/1", "main")
+                self.cambio(ruta, "-- x\n" + linea + "\n")
+                self.assertIn(f"{ruta}:2", self.activadas().get(skill, ""))
+        no = (("src/ui.ts", "setTimeout(() => this.cerrar(), 300);", "ddia-08-problemas-distribuidos"),
+              ("k8s/deploy.go", "  replicas := 3", "ddia-05-replicacion"),
+              ("db/006.sql", "UPDATE cuentas SET saldo = $1, version = version + 1 WHERE id = $2;",
+               "ddia-12-datos-derivados-y-correccion"))
+        for ruta, linea, skill in no:
+            with self.subTest(no=skill):
+                self.git("checkout", "-q", "-B", "feature/1", "main")
+                self.cambio(ruta, "-- x\n" + linea + "\n")
+                self.assertNotIn(skill, self.activadas())
+
+    def test_una_migracion_por_su_ruta_y_lo_que_cambia_adentro(self):
+        self.cambio("db/migrations/0042_estado.sql", "ALTER TABLE p ADD COLUMN e text;\n"
+                    "UPDATE p SET e = estado WHERE e IS NULL;\nALTER TABLE c ADD COLUMN correo text;\n")
+        self.cambio("internal/outbox/relay.go", "package outbox\n")
+        act = self.activadas()
+        self.assertEqual("db/migrations/0042_estado.sql es una migracion", act["ddia-04-codificacion-y-evolucion"])
+        self.assertEqual("db/migrations/0042_estado.sql:2 cambia datos en una migracion",
+                         act["ddia-10-procesamiento-por-lotes"])
+        self.assertEqual("db/migrations/0042_estado.sql:3 guarda un dato personal",
+                         act["ddia-12-datos-derivados-y-correccion"])
+        self.assertEqual("internal/outbox/relay.go publica o consume eventos", act["ddia-11-procesamiento-de-streams"])
+
+    def test_lo_que_un_ac_declara_activa_su_capitulo(self):
+        casos = (("con p99 bajo 800 ms", "ddia-01-confiable-escalable-mantenible"),
+                 ("y tras crear el pedido el usuario lo ve en la lista", "ddia-05-replicacion"),
+                 ("y el folio es correlativo", "ddia-09-consistencia-y-consenso"),
+                 ("y el job nocturno recalcula el saldo", "ddia-10-procesamiento-por-lotes"),
+                 ("y publica el evento PedidoPagado", "ddia-11-procesamiento-de-streams"))
+        for texto, skill in casos:
+            with self.subTest(skill=skill):
+                escribir(self.spec, SPEC.replace("entonces cobra.", f"entonces cobra {texto}."))
+                self.assertIn("AC-1 declara", self.activadas().get(skill, ""))
+
+    def test_un_ac_que_declara_concurrencia_o_reintento_activa_su_capitulo(self):
+        escribir(self.spec, SPEC.replace("entonces cobra.", "entonces cobra una vez aunque llegue un reintento "
+                                                           "y dos pagos concurrentes."))
+        act = self.activadas()
+        self.assertIn("AC-1 declara 'concurrentes'", act["ddia-07-transacciones"])
+        self.assertIn("AC-1 declara 'reintento'", act["ddia-12-datos-derivados-y-correccion"])
+
     def test_materias_detectadas_sigue_devolviendo_solo_las_normas(self):
         self.cambio("internal/cobro/servicio.go", "package cobro\n")
         self.assertIn("construccion", self.detectadas())
@@ -392,6 +548,16 @@ class EntregaPorPasoTests(Repo):
         self.assertNotIn("las demas, para profundizar", briefing.split("SKILLS DE LIBRO PARA ESTE PASO (revisor)")[1])
         self.assertIn("no sella sin TODAS sus skills leidas", briefing)
 
+    def test_el_briefing_de_un_spec_aprobado_antes_de_ddia_no_exige_sus_skills(self):
+        """A una feature en curso no se le cambia la regla cuando entra un libro."""
+        self.backlog({k: v for k, v in MARCADA.items() if k != "skills_ddia"})
+        briefing = harness("revision.py", "--feature", "1", "--briefing", cwd=self.root).stdout
+        lineas = [ln for ln in briefing.splitlines() if ln.startswith("  - ")]
+        for sk in normas.SKILLS_LIBRO:
+            with self.subTest(skill=sk["id"]):
+                linea = next(ln for ln in lineas if ln.startswith(f"  - {sk['id']} ("))
+                self.assertEqual(sk["libro"] != "ddia", linea.endswith(f"[exigida, norma {sk['norma']}]"))
+
     def test_el_briefing_de_un_spec_anterior_a_la_regla_no_dice_exigida(self):
         briefing = harness("revision.py", "--feature", "1", "--briefing", cwd=self.root).stdout
         self.assertIn("  - code-complete-revision (cap. 21)", briefing)
@@ -424,10 +590,11 @@ class ActaExigeLasSkillsTests(Repo):
         for sid in self.de(*normas_):
             self.assertEqual(0, self.leer(sid, "--seccion", "checklist").returncode, sid)
 
-    def test_el_registro_reparte_las_19_entre_tres_normas(self):
-        self.assertEqual({"construccion": 10, "diseno": 4, "patrones": 5},
-                         {n: len(self.de(n)) for n in ("construccion", "diseno", "patrones")})
-        self.assertEqual(19, len(normas.skills_del_acta()))
+    def test_el_registro_reparte_las_32_entre_cuatro_normas(self):
+        self.assertEqual({"construccion": 10, "diseno": 4, "patrones": 5, "datos": 13},
+                         {n: len(self.de(n)) for n in ("construccion", "diseno", "patrones", "datos")})
+        self.assertEqual(32, len(normas.skills_del_acta()))
+        self.assertEqual(19, len(normas.skills_del_acta({}, {"skills_libro": True})), "sin la marca de DDIA")
 
     def test_la_referencia_leida_ya_no_basta_faltan_todas_las_skills(self):
         r = self.sellar(self.acta())
@@ -454,22 +621,28 @@ class ActaExigeLasSkillsTests(Repo):
         salida = self.sellar(acta).stderr
         self.assertNotIn("la skill code-complete-revision no se leyo", salida)
         for sid in ("code-complete-datos-y-control", "code-complete-codigo-legible",
-                    "pragmatic-programmer-diseno-flexible", "design-patterns-creacionales"):
+                    "pragmatic-programmer-diseno-flexible", "design-patterns-creacionales", "ddia-07-transacciones"):
             with self.subTest(skill=sid):
                 self.assertIn(f"la skill {sid} no se leyo", salida)
 
-    def test_con_las_19_leidas_sella(self):
+    def test_con_las_32_leidas_sella(self):
         acta = self.acta()
         self.leer_todas("construccion", "diseno")
         self.assertIn("design-patterns-revision no se leyo", self.sellar(acta).stderr,
                       "el acta marco `patrones | si`: se leen tambien las cinco de ese libro")
         self.leer_todas("patrones")
+        salida = self.sellar(acta).stderr
+        for sid in DDIA:
+            with self.subTest(skill=sid):
+                self.assertIn(f"'datos': aplica y la skill {sid} no se leyo", salida,
+                              "el acta marco `datos | si`: se leen las trece de DDIA")
+        self.leer_todas("datos")
         r = self.sellar(acta)
         self.assertEqual(0, r.returncode, r.stdout + r.stderr)
 
     def test_una_sola_que_falte_no_sella_y_se_nombra(self):
         acta = self.acta()
-        self.leer_todas("construccion", "diseno", "patrones")
+        self.leer_todas("construccion", "diseno", "patrones", "datos")
         consultas = normas.ruta_consultas(self.root)
         lineas = [ln for ln in consultas.read_text(encoding="utf-8").splitlines()
                   if '"pragmatic-programmer-paranoia"' not in ln]
@@ -494,14 +667,15 @@ class ActaExigeLasSkillsTests(Repo):
 
     def test_patrones_en_no_no_exige_las_de_ese_libro_si_el_diff_no_declara_ninguno(self):
         """El catalogo se lee cuando su norma aplica. Las de un libro general, en toda feature con codigo."""
-        acta = self.acta(patrones="no | - | el diff no declara interfaces, fabricas ni jerarquias")
+        acta = self.acta(patrones="no | - | el diff no declara interfaces, fabricas ni jerarquias",
+                         datos="no | - | el diff no escribe en base de datos ni publica eventos")
         self.leer_todas(*self.CON_CODIGO)
         r = self.sellar(acta)
         self.assertEqual(0, r.returncode, r.stdout + r.stderr)
 
     def test_un_adapter_declarado_no_deja_marcar_patrones_en_no_y_pide_el_catalogo_entero(self):
         self.cambio("internal/cobro/pg.go", "package cobro\n\ntype PgCobroAdapter struct{}\n")
-        self.leer_todas(*self.CON_CODIGO)
+        self.leer_todas(*self.CON_CODIGO, "datos")
         en_no = self.acta(patrones="no | - | no hay patrones")
         self.assertIn("'patrones': dice 'no aplica' y la feature la toca", self.sellar(en_no).stderr)
         salida = self.sellar(self.acta()).stderr
@@ -511,6 +685,27 @@ class ActaExigeLasSkillsTests(Repo):
         self.assertIn("internal/cobro/pg.go:3 declara PgCobroAdapter", salida, "el motivo de la activada")
         self.leer_todas("patrones")
         self.assertEqual(0, self.sellar(self.acta()).returncode)
+
+    def test_datos_en_si_con_sql_en_el_diff_pide_las_trece_de_ddia_y_marca_las_activadas(self):
+        self.cambio("db/001.sql", "ALTER TABLE pedido ADD COLUMN version int NOT NULL DEFAULT 1;\n")
+        self.leer_todas(*self.CON_CODIGO, "patrones")
+        salida = self.sellar(self.acta(datos="no | - | no toca datos")).stderr
+        self.assertIn("'datos': dice 'no aplica' y la feature la toca", salida)
+        salida = self.sellar(self.acta()).stderr
+        self.assertEqual(13, salida.count("'datos': aplica y la skill ddia-"), salida)
+        self.assertIn("la skill ddia-04-codificacion-y-evolucion no se leyo en esta feature (db/001.sql:1 cambia un "
+                      "esquema", salida)
+        self.assertIn("la skill ddia-revision no se leyo en esta feature (es la skill del paso revisor)", salida)
+        self.leer_todas("datos")
+        self.assertEqual(0, self.sellar(self.acta()).returncode)
+
+    def test_un_spec_aprobado_antes_de_ddia_sella_datos_con_la_referencia(self):
+        """La regla nueva no alcanza a la feature en curso: su fila `datos` cae a la referencia de la norma."""
+        self.backlog({k: v for k, v in MARCADA.items() if k != "skills_ddia"})
+        self.leer_todas(*self.CON_CODIGO, "patrones")
+        r = self.sellar(self.acta())
+        self.assertEqual(0, r.returncode, r.stdout + r.stderr)
+        self.assertNotIn("ddia-", r.stdout + r.stderr)
 
     def test_una_norma_con_skills_y_ninguna_pedida_sigue_pidiendo_su_referencia(self):
         """Sin skills en el pedido, la fila no queda libre: cae a la referencia de la norma."""
@@ -553,6 +748,8 @@ class AvisosDelPasoTests(Repo):
                       "pragmatic-programmer-requisitos-y-enfoque", r.stdout)
         f = json.loads((self.root / "harness" / "feature_list.json").read_text())["features"][0]
         self.assertIs(True, f["skills_libro"])
+        self.assertIs(True, f["skills_ddia"])
+        self.assertNotIn("ddia-", r.stdout, "DDIA no es un libro general: el sellado del spec no avisa por el")
 
     def test_con_la_skill_leida_approve_spec_no_avisa(self):
         self.backlog({"id": 1, "name": "cobro", "status": "todo"})
@@ -593,6 +790,24 @@ class InconsistenciasCerradasTests(unittest.TestCase):
                 self.assertTrue([t for t in n["construye"] if construye in t])
                 self.assertIn(audita, "\n".join(normas.lineas_para_revisar()))
                 self.assertIn(construye, "\n".join(normas.lineas_para_construir(con_spec=False)))
+
+    def test_los_cuatro_mayores_de_ddia_tienen_su_linea_para_quien_escribe(self):
+        """Decision del usuario (2026-12-19): entran como mayores, y quien escribe lo sabe antes."""
+        n = self.norma("datos")
+        casos = (("migracion que rompe la version desplegada", "rompa la version desplegada"),
+                 ("invariante que cruza filas sin proteccion", "Un invariante que cruza filas"),
+                 ("repetir duplica", "Repetir no duplica"),
+                 ("transaccion distribuida (XA, JTA, 2PC) entre servicios", "no hay transaccion distribuida"))
+        for audita, construye in casos:
+            with self.subTest(hallazgo=audita):
+                self.assertTrue([x for sev, x in n["audita"] if sev == normas.MAYOR and audita in x])
+                self.assertTrue([x for x in n["construye"] if construye in x])
+                self.assertIn(audita, "\n".join(normas.lineas_para_revisar()))
+                self.assertIn(construye, "\n".join(normas.lineas_para_construir(con_spec=False)))
+        self.assertEqual(7, len(n["audita"]))
+        revision = normas.ruta_skill("ddia-revision").read_text(encoding="utf-8")
+        self.assertIn("De `datos` son siete", revision)
+        self.assertIn("una operación atómica con la guarda en el `WHERE` sí es control", revision.replace("Una", "una"))
 
     def test_las_skills_del_revisor_mandan_esos_hallazgos_a_su_norma(self):
         cc = normas.ruta_skill("code-complete-revision").read_text(encoding="utf-8")

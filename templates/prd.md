@@ -58,7 +58,9 @@ Despues:
 
 <!-- Con nombre y apellido, para que las secciones siguientes los citen
      ("cumple O2"). Los no-objetivos frenan el "ya que estamos".
-       - O1: toda venta cerrada recibe su llamada en menos de 5 segundos
+       - O1: el 99 % de las ventas cerradas recibe su llamada en menos de 5 segundos, con 200 ventas por minuto
+         en el pico (un tiempo prometido es un percentil con umbral y con su carga, no un máximo:
+         skill `ddia-01-confiable-escalable-mantenible`)
        - O2: reversible: interruptor por cliente, se apaga en 1 clic
        - NO1: no vende ni reagenda nada, solo agradece
      Estándar RFC / Design Docs (Gergely Orosz - ver `references/ingenieria-software-gergely-orosz.md`):

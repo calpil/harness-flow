@@ -94,7 +94,10 @@ descubren, decisiones reversibles, bala trazadora, prototipo). La lectura queda
 registrada en la feature; `approve-spec` avisa si falta. En una enmienda el brief
 activa ademas `code-complete-integracion-y-cambio` (control de cambios). Si el
 plan o un AC nombran un patron, una interfaz o una jerarquia, lee antes
-`design-patterns-cuando-entra-un-patron`.
+`design-patterns-cuando-entra-un-patron`. Si un AC escribe en una base, publica
+eventos o expone una mutacion por red (norma `datos`), lee tambien las de DDIA del
+leader: `ddia-01-confiable-escalable-mantenible` (carga, latencia por percentil) y
+`ddia-07-transacciones` (que dice el AC de la escritura concurrente).
 
 Ese brief trae AC, reglas, la seccion **producto** (el PRD y el SDD: la `F-n`
 de la feature, los objetivos `O-n`/`NO-n` y las decisiones `D-n`), lecciones,

@@ -222,8 +222,9 @@ Criterios de aceptacion a verificar ({len(acs)}):""")
     materias = "\n".join(normas.lineas_detectadas(det, sin_medir))
     # Code Complete por paso: la skill del revisor y las que la feature activa. Con un
     # spec aprobado desde que la regla existe, el acta las exige leidas.
+    exigidas = set(normas.skills_del_acta(activadas, f)) if f.get("skills_libro") else False
     skills_libro = "\n".join(normas.lineas_skills(("revisor",), f["id"], p["root"], activadas,
-                                                  exige=bool(f.get("skills_libro"))))
+                                                  exige=exigidas))
     print(f"""
 Archivos que debes leer tu mismo (no confies en este resumen):
   spec:      {sp}

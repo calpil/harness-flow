@@ -92,7 +92,8 @@ detente; no los busques ni los inventes.
     y `--completa` la referencia entera. Leer una seccion queda registrado en la feature. No
     escribas contra una norma que no leiste.
   - **Los libros llegan partidos por paso.** El brief cierra con `SKILLS DE LIBRO PARA ESTE PASO`
-    (Code Complete, The Pragmatic Programmer y Design Patterns): carga la skill que cubre lo que vas a hacer ANTES de
+    (Code Complete, The Pragmatic Programmer, Design Patterns y, cuando tocas datos, DDIA con una skill
+    por capitulo): carga la skill que cubre lo que vas a hacer ANTES de
     hacerlo (una clase o rutina nueva, un modulo y sus dependencias, un manejo de error o un
     recurso, el cuerpo de la rutina, la lista de tests, un test que no pasa, el refactor, un
     comentario), con el comando del brief. `--seccion checklist` trae solo la lista. Las marcadas

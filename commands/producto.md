@@ -129,7 +129,12 @@ capitulos 1 a 4) trae la checklist de lo que el PRD y el SDD deben dejar decidid
 antes de construir. `pragmatic-programmer-requisitos-y-enfoque` (The Pragmatic
 Programmer) trae como se descubren los requisitos con el usuario, las decisiones
 reversibles y la bala trazadora. Si una decision `D-n` del SDD nombra un patron,
-lee antes `design-patterns-cuando-entra-un-patron`.
+lee antes `design-patterns-cuando-entra-un-patron`. Si el SDD decide persistencia,
+eventos o datos derivados (`## Datos e integraciones`), el bloque lista ademas las
+skills de DDIA del rol producto, una por capitulo: empieza por
+`ddia-01-confiable-escalable-mantenible` y lee la del capitulo de cada `D-n` de
+datos (modelo, motor e indices, replicacion, particionado, red y relojes,
+consenso, streams, datos derivados).
 
 ```bash
 eval "$(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/entorno.py" --shell)" && "$PY" "$H/normas.py" --ref code-complete-prerrequisitos --completa && "$PY" "$H/normas.py" --ref pragmatic-programmer-requisitos-y-enfoque --completa

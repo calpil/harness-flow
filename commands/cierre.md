@@ -24,7 +24,10 @@ exactamente lo que no debe pasar.
 Antes de integrar, lee las dos del cierre. `code-complete-integracion-y-cambio`
 (Code Complete, capitulos 27 a 30): integracion incremental, control de cambios,
 que hacer con un rojo nuevo. `pragmatic-programmer-automatizacion-y-entrega` (The
-Pragmatic Programmer): todo versionado, ningun paso manual, trabajo firmado. Sus
+Pragmatic Programmer): todo versionado, ningun paso manual, trabajo firmado. Si
+la feature cambio un esquema o un contrato, corre un job o un backfill, o deriva
+datos a otro sistema, `normas.py --skills --paso cierre --feature <id>` lista
+tambien las de DDIA de ese paso (capitulos 4, 10 y 12). Sus
 checklists son cortas:
 
 ```bash

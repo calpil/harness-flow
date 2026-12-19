@@ -40,14 +40,16 @@ Tres cosas que el acta sola no garantizaba y ahora se miden:
 Un libro entero no cabe en una norma de cuatro lineas. Code Complete, The
 Pragmatic Programmer y Design Patterns entran ademas como SKILLS DE LIBRO (`skills/<libro>-*/SKILL.md`,
 `LIBROS` y `SKILLS_LIBRO`): una por paso del arnes, con sus reglas, su checklist y
-el fondo de cada capitulo o seccion. El
+el fondo de cada capitulo o seccion. Designing Data-Intensive Applications entra
+con una skill por capitulo mas la del revisor (decision del usuario, 2026-12-19). El
 brief, el briefing, el borrador del rol producto y el cierre listan las de su
 paso, con el comando que las imprime y registra la lectura (`--ref <skill>`).
 Cada skill pertenece a una norma. Con esa norma en `si`, el acta exige leidas
 TODAS sus skills de libro (`skills_del_acta`; decision del usuario, 2026-12-09).
 Las que el spec y el diff activan (`skills_activadas`) van marcadas: por esas se
 empieza. Rige para los specs aprobados desde
-que existe (`skills_libro` en el backlog). En Claude Code y en Hermes cargan
+que existe (`skills_libro` en el backlog; las de DDIA, desde que entraron:
+`skills_ddia`). En Claude Code y en Hermes cargan
 tambien como skills nativas; ese camino no deja registro.
 """
 from __future__ import annotations
@@ -73,23 +75,75 @@ NORMAS: list[dict] = [
         "titulo": "Datos confiables (DDIA, Kleppmann)",
         "ref": "patrones-datos-ddia.md",
         "cuando": "el cambio escribe en una base de datos, publica eventos o expone una mutacion por red",
-        "producto": {"sdd": ["Una `D-n` por cada decision de persistencia: que base, que consistencia entre "
-                             "servicios (Outbox o no), como se versionan las filas y como evoluciona el esquema."]},
-        "spec": ["Si un AC muta estado por red o dispara un efecto externo, declara en el AC como se "
-                 "comporta el reintento (idempotencia) y la escritura concurrente."],
+        # Las lineas que siguen a las cuatro primeras de cada lista salen de las skills `ddia-*`, una por
+        # capitulo (decision del usuario, 2026-12-19): el detalle y el porque viven en ellas.
+        "producto": {"sdd": [
+            "Una `D-n` por cada decision de persistencia: que base, que consistencia entre "
+            "servicios (Outbox o no), como se versionan las filas y como evoluciona el esquema.",
+            "El modelo de datos (relacional por defecto; JSONB solo para un arbol que pertenece a una fila) y "
+            "donde vive cada relacion muchos a uno y muchos a muchos.",
+            "Los parametros de carga con su fuente (tasa promedio y de pico, lecturas frente a escrituras, el caso "
+            "extremo) y las fallas que se toleran, cada una con su mecanismo.",
+            "Si hay replicas: que lecturas van a ellas, si son sincronas o asincronas, el RPO, el RTO y como es el "
+            "failover. Particionar entra solo con la cifra que lo obliga.",
+            "El sistema de registro de cada dato y sus copias derivadas (cache, indice, modelo de lectura), con el "
+            "camino ordenado que las alimenta y el atraso que toleran; que invariantes piden una sola verdad "
+            "(unicidad, saldo, stock, un solo ejecutor) y quien los decide.",
+            "La retencion y el borrado de cada dato personal, tambien en logs, eventos y copias derivadas.",
+        ]},
+        "spec": [
+            "Si un AC muta estado por red o dispara un efecto externo, declara en el AC como se "
+            "comporta el reintento (idempotencia) y la escritura concurrente.",
+            "Si un AC lee justo despues de escribir y la lectura puede salir de una replica, una cache o una vista "
+            "derivada, declara si el usuario ve su escritura de inmediato o con cuanto atraso.",
+            "Si un AC consume eventos, declara que pasa si el mismo evento llega dos veces o fuera de orden.",
+            "Si un AC cambia un esquema, un contrato o un evento, el spec lleva un AC `[invariante]` que prueba "
+            "el lado viejo.",
+            "Si un AC corre un job o un backfill, declara el corte, que correrlo de nuevo no duplica y como se "
+            "revierte el dato.",
+        ],
         "construye": [
             "Nunca guardes en la base y despues llames al broker o a una API externa: usa Transactional "
             "Outbox en la MISMA transaccion.",
-            "Una entidad mutable que dos escritores pueden tocar se actualiza con control optimista "
-            "(columna `version`).",
-            "Una mutacion expuesta a la red acepta `Idempotency-Key` cuando el spec declara reintentos.",
-            "Un cambio de esquema va en Expand-Contract: nunca una migracion que rompa la version desplegada.",
+            "Una entidad mutable que dos escritores pueden tocar se actualiza con control de concurrencia: "
+            "operacion atomica con la guarda en el `WHERE`, control optimista (columna `version`, mirando las filas "
+            "afectadas), `FOR UPDATE` o SERIALIZABLE. Read committed, el nivel por defecto de PostgreSQL, no "
+            "evita actualizaciones perdidas.",
+            "Una mutacion expuesta a la red acepta `Idempotency-Key` cuando el spec declara reintentos. La clave "
+            "nace una vez por intencion del usuario y viaja igual en cada reintento.",
+            "Un cambio de esquema va en Expand-Contract: nunca una migracion que rompa la version desplegada "
+            "(borrar, renombrar, cambiar de tipo o volver obligatoria una columna en un solo paso).",
+            "Un invariante que cruza filas (unicidad, cupo, saldo, una sola reserva) lo sostiene una restriccion "
+            "`UNIQUE`/`CHECK`/`EXCLUDE`, un `FOR UPDATE` de la premisa o SERIALIZABLE con reintento: nunca un "
+            "`SELECT` previo que decide y despues inserta.",
+            "Repetir no duplica: el consumidor guarda el id del evento en la misma transaccion que su efecto y "
+            "descarta el repetido; un job o un backfill lee de un corte fijo, se corre de nuevo sin duplicar y "
+            "deja escrito como se revierte.",
+            "Entre servicios no hay transaccion distribuida (XA, JTA, 2PC): Outbox, consistencia eventual y una "
+            "compensacion con su AC.",
+            "Una transaccion abortada por serializacion o por deadlock (`40001`, `40P01`) se reintenta entera, "
+            "con tope y espera, sin efectos externos dentro.",
+            "Un indice sobre una tabla con datos de produccion se crea sin bloquear escrituras "
+            "(`CREATE INDEX CONCURRENTLY` o su equivalente).",
+            "Nunca ordenes eventos de varias maquinas ni resuelvas un conflicto por reloj de pared; las duraciones "
+            "se miden con el reloj monotonico. Un lock o un lease distribuido protege la escritura solo con un "
+            "fencing token o una condicion de `version` en el recurso.",
         ],
         "audita": [
             (BLOQUEANTE, "doble escritura (Dual-Write): persistir y luego invocar un broker o una API "
                          "externa fuera de un Transactional Outbox atomico en la misma TX"),
-            (MAYOR, "updates concurrentes de una entidad mutable sin control optimista (OCC con `version`)"),
+            (MAYOR, "updates concurrentes de una entidad mutable sin control de concurrencia (operacion atomica "
+                    "con guarda, OCC con `version`, `FOR UPDATE` o SERIALIZABLE)"),
             (MAYOR, "mutaciones de red no idempotentes cuando el spec declara reintentos"),
+            (MAYOR, "migracion que rompe la version desplegada: borrar, renombrar, cambiar de tipo o volver "
+                    "obligatoria una columna en un solo paso, sin Expand-Contract"),
+            (MAYOR, "invariante que cruza filas sin proteccion: un `SELECT` previo que decide y despues inserta o "
+                    "escribe (unicidad, cupo, saldo), sin restriccion `UNIQUE`/`CHECK`/`EXCLUDE`, sin `FOR UPDATE` "
+                    "de la premisa y sin SERIALIZABLE"),
+            (MAYOR, "repetir duplica: un consumidor que no descarta el evento repetido (la entrega es al menos una "
+                    "vez) o un job o backfill que duplica al correrlo de nuevo"),
+            (MAYOR, "transaccion distribuida (XA, JTA, 2PC) entre servicios en vez de Outbox y consistencia "
+                    "eventual"),
         ],
     },
     {
@@ -439,23 +493,32 @@ PASOS = ("producto", "leader", "implementer", "revisor", "cierre")
 # (singular, plural). `partes`: cuantas tiene: las skills del libro las cubren una vez.
 # `encabezado`: como empieza el `##` de cada parte en la skill. `mapa`: el archivo de
 # references/ que dice que skill cubre que. `general`: el libro habla de todo cambio de
-# codigo y tiene skill en cada paso; uno que no lo es (un catalogo) se carga cuando su
-# tema aparece, y el sellado del spec y el cierre no avisan por el.
+# codigo y tiene skill en cada paso; uno que no lo es (un catalogo, o un libro cuya norma
+# no aplica a todo cambio) se carga cuando su tema aparece, y el sellado del spec y el
+# cierre no avisan por el. `marca`: el campo del backlog que approve-spec pone en la primera
+# aprobacion; el acta exige las skills del libro solo a las features que lo tienen. A una
+# feature en curso no se le cambia la regla cuando entra un libro nuevo.
 LIBROS: dict[str, dict] = {
     "code-complete": {"titulo": "Code Complete (McConnell)", "unidad": ("cap.", "caps."), "partes": 35,
-                      "encabezado": "capitulo", "mapa": "code-complete-mcconnell.md", "general": True},
+                      "encabezado": "capitulo", "mapa": "code-complete-mcconnell.md", "general": True,
+                      "marca": "skills_libro"},
     "pragmatic-programmer": {"titulo": "The Pragmatic Programmer (Hunt y Thomas)", "unidad": ("sec.", "secs."),
                              "partes": 46, "encabezado": "seccion", "mapa": "pragmatic-programmer-hunt-thomas.md",
-                             "general": True},
+                             "general": True, "marca": "skills_libro"},
     "design-patterns": {"titulo": "Design Patterns (GoF)", "unidad": ("cap.", "caps."), "partes": 6,
-                        "encabezado": "capitulo", "mapa": "design-patterns-gof.md", "general": False},
+                        "encabezado": "capitulo", "mapa": "design-patterns-gof.md", "general": False,
+                        "marca": "skills_libro"},
+    "ddia": {"titulo": "Designing Data-Intensive Applications (Kleppmann)", "unidad": ("cap.", "caps."),
+             "partes": 12, "encabezado": "capitulo", "mapa": "ddia-kleppmann.md", "general": False,
+             "marca": "skills_ddia"},
 }
 
 # Skills de libro: el conocimiento de un libro, partido por paso del arnes.
 #   id        -> carpeta en skills/ (y nombre de la skill nativa),
 #   norma     -> la norma del registro a la que pertenece (su fila del acta la exige),
 #   libro     -> clave de LIBROS,
-#   capitulos -> las partes del libro que cubre (capitulos o secciones, segun el libro),
+#   capitulos -> las partes del libro que cubre (capitulos o secciones, segun el libro); vacio en
+#                una skill del revisor que solo junta la checklist de las demas (`ddia-revision`),
 #   pasos     -> donde se lista siempre,
 #   para      -> que estas por hacer cuando la cargas.
 # Que mas pasos la reciben lo decide `skills_activadas`, con senales del spec y el diff.
@@ -518,6 +581,55 @@ SKILLS_LIBRO: list[dict] = [
     {"id": "design-patterns-revision", "norma": "patrones", "libro": "design-patterns",
      "capitulos": (6,), "pasos": ("revisor",),
      "para": "al auditar un diff que introduce una interfaz, una jerarquia, una fabrica o una indireccion"},
+    # DDIA: una skill por capitulo (decision del usuario, 2026-12-19), todas de la norma `datos`.
+    {"id": "ddia-01-confiable-escalable-mantenible", "norma": "datos", "libro": "ddia",
+     "capitulos": (1,), "pasos": ("producto", "leader"),
+     "para": "antes de sellar el PRD, el SDD o el spec: que confiabilidad, carga y latencia (percentiles) se "
+             "promete, y como se opera y evoluciona"},
+    {"id": "ddia-02-modelos-de-datos", "norma": "datos", "libro": "ddia",
+     "capitulos": (2,), "pasos": ("producto", "implementer"),
+     "para": "al decidir el modelo de datos en el SDD o al crear tablas y documentos: relacional, documento o "
+             "grafo, y como se relacionan las entidades"},
+    {"id": "ddia-03-almacenamiento-e-indices", "norma": "datos", "libro": "ddia",
+     "capitulos": (3,), "pasos": ("producto", "implementer"),
+     "para": "al elegir el motor o agregar un indice, y al separar la carga transaccional de la analitica"},
+    {"id": "ddia-04-codificacion-y-evolucion", "norma": "datos", "libro": "ddia",
+     "capitulos": (4,), "pasos": ("implementer", "cierre"),
+     "para": "al cambiar un esquema, un contrato de API o el formato de un evento, y al cerrar: compatibilidad "
+             "hacia atras y hacia adelante mientras conviven la version vieja y la nueva"},
+    {"id": "ddia-05-replicacion", "norma": "datos", "libro": "ddia",
+     "capitulos": (5,), "pasos": ("producto", "implementer"),
+     "para": "al leer de una replica o disenar replicacion: retraso, leer lo propio, lecturas monotonas y "
+             "conflictos de escritura"},
+    {"id": "ddia-06-particionado", "norma": "datos", "libro": "ddia",
+     "capitulos": (6,), "pasos": ("producto",),
+     "para": "al disenar particionado o sharding en el SDD: clave, puntos calientes, indices secundarios y "
+             "rebalanceo"},
+    {"id": "ddia-07-transacciones", "norma": "datos", "libro": "ddia",
+     "capitulos": (7,), "pasos": ("leader", "implementer"),
+     "para": "al escribir un AC con escritura concurrente y al implementar una transaccion: aislamiento, "
+             "actualizaciones perdidas, write skew y fantasmas"},
+    {"id": "ddia-08-problemas-distribuidos", "norma": "datos", "libro": "ddia",
+     "capitulos": (8,), "pasos": ("producto", "implementer"),
+     "para": "al llamar por red, poner un timeout o un reintento, usar un reloj o tomar un lock o un lease"},
+    {"id": "ddia-09-consistencia-y-consenso", "norma": "datos", "libro": "ddia",
+     "capitulos": (9,), "pasos": ("producto", "implementer"),
+     "para": "cuando algo necesita una sola verdad: unicidad, un lider, un orden total, un commit atomico "
+             "entre sistemas o consenso"},
+    {"id": "ddia-10-procesamiento-por-lotes", "norma": "datos", "libro": "ddia",
+     "capitulos": (10,), "pasos": ("implementer", "cierre"),
+     "para": "al escribir un job batch, un backfill o una migracion de datos, y al correrlos en el cierre"},
+    {"id": "ddia-11-procesamiento-de-streams", "norma": "datos", "libro": "ddia",
+     "capitulos": (11,), "pasos": ("producto", "implementer"),
+     "para": "al publicar o consumir eventos: broker o log, CDC y outbox, event sourcing y consumidores "
+             "idempotentes"},
+    {"id": "ddia-12-datos-derivados-y-correccion", "norma": "datos", "libro": "ddia",
+     "capitulos": (12,), "pasos": ("producto", "cierre"),
+     "para": "en el SDD al derivar datos entre sistemas (cache, indice, modelo de lectura), y al cerrar: "
+             "correccion de punta a punta, auditoria y datos personales"},
+    {"id": "ddia-revision", "norma": "datos", "libro": "ddia",
+     "capitulos": (), "pasos": ("revisor",),
+     "para": "al auditar un diff que toca datos: la checklist de los 12 capitulos, en un solo lugar"},
 ]
 
 # Skills de principios de trabajo: como se trabaja en cada paso, sea cual sea el tipo de tarea.
@@ -754,7 +866,12 @@ def _caps(capitulos, unidad: tuple[str, str] = ("cap.", "caps.")) -> str:
 
 
 def _partes(skill: dict) -> str:
-    """Las partes del libro que cubre una skill, con la unidad de ese libro: 'caps. 5-9', 'secs. 21-25'."""
+    """Las partes del libro que cubre una skill, con la unidad de ese libro: 'caps. 5-9', 'secs. 21-25'.
+
+    Una skill sin partes propias (la del revisor de DDIA) junta la checklist de todo el libro.
+    """
+    if not skill["capitulos"]:
+        return "checklist de todo el libro"
     return _caps(skill["capitulos"], LIBROS[skill["libro"]]["unidad"])
 
 
@@ -770,17 +887,22 @@ def skills_exigidas(paso: str, activadas: dict[str, str] | None = None) -> dict[
     return out
 
 
-def skills_del_acta(activadas: dict[str, str] | None = None) -> dict[str, str]:
+def skills_del_acta(activadas: dict[str, str] | None = None, f: dict | None = None) -> dict[str, str]:
     """skill -> por que el acta la exige leida: todas las skills de libro.
 
     Decision del usuario (2026-12-09): con una norma en `si`, se leen todas sus
     skills, no solo la del revisor y las activadas. `problemas_acta` pide las de
     cada norma que va como `si`; las de una norma en `no` no se piden. El motivo
     dice cuales activa la feature: por esas se empieza.
+
+    Con `f`, solo las de los libros cuya `marca` tiene la feature: un libro que
+    entro despues de aprobado el spec no se le exige (su norma cae a la referencia).
     """
     activadas = activadas or {}
     out: dict[str, str] = {}
     for s in SKILLS_LIBRO:
+        if f is not None and not f.get(LIBROS[s["libro"]]["marca"]):
+            continue
         if s["id"] in activadas:
             out[s["id"]] = activadas[s["id"]]
         elif "revisor" in s["pasos"]:
@@ -791,13 +913,14 @@ def skills_del_acta(activadas: dict[str, str] | None = None) -> dict[str, str]:
 
 
 def lineas_skills(pasos: tuple[str, ...], feature=None, raiz=None,
-                  activadas: dict[str, str] | None = None, exige: bool = False) -> list[str]:
+                  activadas: dict[str, str] | None = None, exige=False) -> list[str]:
     """El bloque de skills de libro de un paso: cuales cargar, con que comando y cuales activa la feature.
 
     Primero las del paso y las que la feature activa; las demas quedan nombradas
     para quien necesita profundizar. Con `exige` (el briefing del revisor de una
     feature con `skills_libro`) salen todas, cada una marcada con la norma cuya
-    fila del acta la pide leida (`skills_del_acta`).
+    fila del acta la pide leida (`skills_del_acta`). `exige` puede ser el conjunto
+    de las que el acta pide: las demas salen sin la marca.
     """
     de = _de_feature(feature, raiz)
     activadas = activadas or {}
@@ -827,7 +950,8 @@ def lineas_skills(pasos: tuple[str, ...], feature=None, raiz=None,
             L.append(f"  {lib['titulo']}:")
         for s in del_libro:
             activa = f" · TU FEATURE LA ACTIVA: {activadas[s['id']]}" if s["id"] in activadas else ""
-            marca = f" [exigida, norma {s['norma']}]" if exige else ""
+            exigida = exige is True or (not isinstance(exige, bool) and s["id"] in exige)
+            marca = f" [exigida, norma {s['norma']}]" if exigida else ""
             L.append(f"  - {s['id']} ({_partes(s)}): {s['para']}{activa}{marca}")
     if resto:
         L.append("  las demas, para profundizar: " + ", ".join(f"{s['id']} ({_partes(s)})" for s in resto))
@@ -972,7 +1096,8 @@ _EXT_RUTINAS = _EXT_CODIGO - {".sql", ".tf"}
 _TEST_PATRON = (r"(?:^|/)(?:tests?|__tests__|spec|e2e)/"
                 r"|(?:_test\.(?:go|py|rs)|\.test\.[jt]sx?|\.spec\.[jt]sx?|Tests?\.cs|Tests?\.java|Test\.kt|Tests?\.swift)$"
                 r"|(?:^|/)test_[^/]+\.py$")
-_RENDIMIENTO_PATRON = r"\b(?:rendimiento|latencia|performance|throughput|p9[059]|percentil|optimiz\w*|refactor\w*)\b"
+_RENDIMIENTO_PATRON = (r"\b(?:rendimiento|latencia|performance|throughput|p(?:50|9[059]|999)|percentil\w*|"
+                       r"optimiz\w*|refactor\w*)\b")
 # Manejo de errores o de recursos en una linea agregada: lo que la skill de paranoia cubre.
 _ERRORES_PATRON = (r"\b(?:try|catch|except|finally|defer|throw|raise)\b|\b(?:panic|recover|assert\w*)\(|\.unwrap\(|"
                    r"\busing\s*\(|\busing\s+var\b|\bwith\s+open\(|\.(?:close|Close|Dispose)\(")
@@ -984,6 +1109,77 @@ _FAMILIAS_PATRON = (
     ("design-patterns-estructurales", "Adapter|Bridge|Composite|Decorator|Facade|Flyweight|Proxy"),
     ("design-patterns-comportamiento", "Strategy|Observer|Visitor|Mediator|Memento|Interpreter|Command|"
                                        "ChainOfResponsibility"),
+)
+# DDIA: lo que una linea agregada de codigo o SQL (no un test) hace con los datos, y la skill
+# del capitulo que lo trata. Solo marcan por cual empezar: con `datos | si` el acta exige todas.
+_SENALES_DDIA = (
+    ("ddia-02-modelos-de-datos", r"(?i)\bCREATE\s+TABLE\b|\bWITH\s+RECURSIVE\b|\bjsonb\b|@db\.Json\b",
+     "crea una tabla, una columna JSON o una jerarquia"),
+    ("ddia-03-almacenamiento-e-indices",
+     r"(?i)\bCREATE\s+(?:UNIQUE\s+)?INDEX\b|\b(?:CREATE|REFRESH)\s+MATERIALIZED\s+VIEW\b|@Index\(|\.HasIndex\(|"
+     r"@@index\(|\bdb_index\s*=\s*True", "agrega un indice o una vista materializada"),
+    ("ddia-04-codificacion-y-evolucion",
+     r"(?i)\bALTER\s+TABLE\b|\bDROP\s+COLUMN\b|\bRENAME\s+(?:COLUMN|TO)\b|DisallowUnknownFields|"
+     r"FAIL_ON_UNKNOWN_PROPERTIES|forbidNonWhitelisted", "cambia un esquema o como se leen los campos"),
+    ("ddia-05-replicacion",
+     r"(?i)read[_-]?replica|(?<![a-z])replica[_-]?(?:url|dsn|host|pool|db|datasource|conn)|"
+     r"(?<![a-z])reader[_-]?(?:endpoint|url|dsn|host|pool)|target_session_attrs|ApplicationIntent\s*=\s*ReadOnly|"
+     r"pg_last_wal_(?:replay|receive)_lsn|pg_current_wal_lsn|synchronous_(?:commit|standby_names)|"
+     r"replication[_-]?lag", "lee o configura una replica"),
+    ("ddia-07-transacciones",
+     r"\bBEGIN\b|\bSTART TRANSACTION\b|\.Begin(?:Tx)?\(|[Bb]eginTransaction|@Transactional|\$?\btransaction\(|"
+     r"\bFOR (?:NO KEY )?(?:UPDATE|SHARE)\b|\bSERIALIZABLE\b|\bREPEATABLE READ\b|IsolationLevel|ISOLATION LEVEL|"
+     r"\bversion\s*=\s*version\s*\+\s*1\b|\bAND\s+version\s*=|\b40001\b|\b40P01\b|ON CONFLICT\b.*\bDO UPDATE\b",
+     "abre una transaccion, bloquea filas o fija el aislamiento"),
+    ("ddia-08-problemas-distribuidos",
+     r"(?i)(?<!set)time_?out|retr(?:y|ies)\b|backoff|heartbeat|\blease|fencing|circuit_?breaker",
+     "pone un timeout, un reintento o un lease"),
+    ("ddia-09-consistencia-y-consenso",
+     r"(?i)advisory_(?:xact_)?lock|pg_try_advisory|redlock|distributed_?lock|leader_?elect|\betcd\b|zookeeper|"
+     r"\bShedLock\b|@SchedulerLock\b|\bSETNX\b|\bADD\s+CONSTRAINT\s+\w+\s+UNIQUE\b|\bUNIQUE\s*\(|\.IsUnique\(|"
+     r"\bunique\s*[=:]\s*true\b|\bXA(?:Resource|DataSource|Connection)\b|JtaTransactionManager|"
+     r"\bPREPARE\s+TRANSACTION\b", "toma un lock distribuido, declara unicidad o usa XA"),
+    ("ddia-10-procesamiento-por-lotes",
+     r"@Scheduled\s*\(|@Cron\s*\(|\bcron\.New\s*\(|\bIHostedService\b|\bBackgroundService\b|\bschedule\.every\b",
+     "programa un job"),
+    ("ddia-11-procesamiento-de-streams",
+     r"(?i)\b(?:kafka|pubsub|rabbitmq|amqp|nats|sqs|sns|eventbridge|outbox|debezium|masstransit)\b|"
+     r"\.(?:publish|subscribe)\(|@(?:Kafka|Rabbit|Sqs|Jms)Listener\b|@(?:EventPattern|MessagePattern)\b|"
+     r"\.(?:ack|nack)\(\)", "publica o consume eventos"),
+    ("ddia-12-datos-derivados-y-correccion",
+     r"(?i)idempoten|\b(?:redis|memcached|elasticsearch|opensearch|meilisearch|typesense|algolia)\b|"
+     r"\bcache\.(?:set|put|del|delete|invalidate|evict)\(|read_?model|"
+     r"(?:\bSET\b|,)\s*(?!version\b)(\w+)\s*=\s*\1\s*[-+]",
+     "maneja idempotencia, una copia derivada o un cambio relativo de saldo"),
+)
+# Un archivo de contrato (esquema de mensajes o de API), de migracion, de job o de consumidor, por su ruta.
+_CONTRATO_PATRON = (r"\.(?:proto|avsc|graphql|gql)$|(?:^|/)(?:openapi|swagger)[^/]*\.(?:ya?ml|json)$"
+                    r"|\.schema\.json$")
+_MIGRACION_PATRON = r"(?:^|/)(?:migrations?|db/migrate|flyway|liquibase)/|(?:^|/)V\d+(?:_\d+)*__\w+\.sql$"
+_BATCH_PATRON = r"(?:^|/)(?:jobs?|batch|cron|backfills?)/|backfill"
+_CONSUMIDOR_PATRON = (r"(?:^|/)(?:consumers?|listeners?|subscribers?|outbox|relay|projections?|proyecciones?)/"
+                      r"|(?:Consumer|Listener|Subscriber|Projection|Relay|Outbox)\.\w+$")
+# Una migracion que cambia datos (no esquema) es un backfill; una que agrega un dato personal toca su borrado.
+_DML_PATRON = r"(?i)^\s*(?:UPDATE\s+[\w.\"]+\s+SET\b|INSERT\s+INTO\s+[\w.\"]+(?:\s*\([^)]*\))?\s+SELECT\b|DELETE\s+FROM\b)"
+_PERSONAL_PATRON = r"(?i)\b(?:email|correo|telefono|phone|direccion|address|fecha_nacimiento|birth\w*|rut|national_id)\b"
+# Lo que un AC declara (lo que la norma `datos` pide declarar en el spec), por capitulo.
+_AC_DDIA = (
+    ("ddia-01-confiable-escalable-mantenible",
+     r"\b(?:p(?:50|9[059]|999)|percentil\w*|tiempo de respuesta|latencia|SLO|SLA|req(?:uests)?/s|por segundo)\b"),
+    ("ddia-05-replicacion",
+     r"\b(?:tras|despu[eé]s de)\b.*\b(?:guardar|crear|editar|actualizar|POST|PUT|PATCH)\b.*"
+     r"\b(?:ve|muestra|devuelve|recibe|lee|aparece)\b"),
+    ("ddia-07-transacciones",
+     r"\b(?:concurren\w*|simult[aá]ne\w*|a la vez|al mismo tiempo|en paralelo|dos escritores|lost update|"
+     r"sobreventa|[uú]ltim[oa] (?:unidad|cupo))\b"),
+    ("ddia-09-consistencia-y-consenso",
+     r"\b(?:[uú]nic[oa]s?|duplicad[oa]s?|correlativ[oa]s?|sin huecos|un solo (?:l[ií]der|proceso|nodo|ejecutor)|"
+     r"exactamente una vez)\b"),
+    ("ddia-10-procesamiento-por-lotes",
+     r"\b(?:backfill\w*|batch|jobs?|cron|migraci[oó]n de datos|reproces\w*|rec[aá]lcul\w*)\b"),
+    ("ddia-11-procesamiento-de-streams",
+     r"\b(?:eventos?|consumidor\w*|broker|topic|outbox|reentreg\w*|webhook)\b"),
+    ("ddia-12-datos-derivados-y-correccion", r"\b(?:idempoten\w*|reintent\w*|Idempotency-Key)\b"),
 )
 _DECLARA_TIPO = r"\b(?:class|interface|struct|trait|protocol|type|object|record|enum)\s+"
 _INTERFAZ_PATRON = (r"\b(?:interface|trait|protocol)\s+(\w+)|\babstract\s+class\s+(\w+)|"
@@ -1030,7 +1226,9 @@ def skills_activadas(f: dict, stext: str, diffs: list[tuple[str, str]] | None,
     cambia, el tipo de la feature y lo que un AC pide. Una skill activada la
     recibe el implementer marcada en su brief, y el acta del revisor la exige
     leida. Las que no tienen senal (datos y control, codigo legible, diseno
-    flexible) se listan en su paso y las decide quien escribe.
+    flexible) se listan en su paso y las decide quien escribe. Las de DDIA
+    salen de lo que una linea hace con los datos (`_SENALES_DDIA`), de un
+    archivo de contrato o de job, y de un AC que declara concurrencia o reintento.
     """
     import re
     import comun
@@ -1040,6 +1238,8 @@ def skills_activadas(f: dict, stext: str, diffs: list[tuple[str, str]] | None,
     tests: list[str] = []
     errores: str | None = None
     patrones: dict[str, str] = {}
+    ddia: dict[str, str] = {}
+    senales_ddia = [(sid, re.compile(rx), que) for sid, rx, que in _SENALES_DDIA]
     con_errores = re.compile(_ERRORES_PATRON)
     for prefijo, diff in diffs or []:
         etiqueta = (lambda a, pre=prefijo: f"{pre}/{a}" if pre else a)
@@ -1047,7 +1247,29 @@ def skills_activadas(f: dict, stext: str, diffs: list[tuple[str, str]] | None,
         tests += [etiqueta(a) for a in archivos if Path(a).suffix.lower() in _EXT_RUTINAS and es_test.search(a)]
         nuevos += [etiqueta(a) for a in _archivos_nuevos(diff)
                    if Path(a).suffix.lower() in _EXT_RUTINAS and not es_test.search(a)]
+        for a in archivos:
+            if es_test.search(a):
+                continue
+            if re.search(_CONTRATO_PATRON, a, re.I):
+                ddia.setdefault("ddia-04-codificacion-y-evolucion", f"{etiqueta(a)} cambia un contrato")
+            elif re.search(_MIGRACION_PATRON, a, re.I):
+                ddia.setdefault("ddia-04-codificacion-y-evolucion", f"{etiqueta(a)} es una migracion")
+            elif Path(a).suffix.lower() in _EXT_CODIGO and re.search(_BATCH_PATRON, a, re.I):
+                ddia.setdefault("ddia-10-procesamiento-por-lotes", f"{etiqueta(a)} es un job batch o un backfill")
+            if Path(a).suffix.lower() in _EXT_CODIGO and re.search(_CONSUMIDOR_PATRON, a, re.I):
+                ddia.setdefault("ddia-11-procesamiento-de-streams", f"{etiqueta(a)} publica o consume eventos")
         for archivo, num, linea in agregadas:
+            if Path(archivo).suffix.lower() in _EXT_CODIGO and not es_test.search(archivo):
+                for sid, rx, que in senales_ddia:
+                    if sid not in ddia and rx.search(linea):
+                        ddia[sid] = f"{etiqueta(archivo)}:{num} {que}"
+                if re.search(_MIGRACION_PATRON, archivo, re.I):
+                    if re.search(_DML_PATRON, linea):
+                        ddia.setdefault("ddia-10-procesamiento-por-lotes",
+                                        f"{etiqueta(archivo)}:{num} cambia datos en una migracion")
+                    if re.search(_PERSONAL_PATRON, linea):
+                        ddia.setdefault("ddia-12-datos-derivados-y-correccion",
+                                        f"{etiqueta(archivo)}:{num} guarda un dato personal")
             if Path(archivo).suffix.lower() not in _EXT_RUTINAS or es_test.search(archivo):
                 continue
             if errores is None and con_errores.search(linea):
@@ -1083,6 +1305,12 @@ def skills_activadas(f: dict, stext: str, diffs: list[tuple[str, str]] | None,
     if en_enmienda:
         act["code-complete-integracion-y-cambio"] = "el spec tiene una enmienda en curso: control de cambios"
     act.update(patrones)
+    for ac, linea in comun.spec_ac_lineas(stext or "").items():
+        for sid, rx in _AC_DDIA:
+            m = re.search(rx, linea, re.I)
+            if m and sid not in ddia:
+                ddia[sid] = f"{ac} declara '{m.group(0)}'"
+    act.update(ddia)
     return {s["id"]: act[s["id"]] for s in SKILLS_LIBRO if s["id"] in act}
 
 

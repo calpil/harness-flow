@@ -31,7 +31,7 @@ queda vacía (`tests/test_normas.py`).
 
 | id | Norma | Referencia |
 | --- | --- | --- |
-| `datos` | Datos confiables (DDIA, Kleppmann) | `patrones-datos-ddia.md` |
+| `datos` | Datos confiables (DDIA, Kleppmann) | `patrones-datos-ddia.md`, el mapa `ddia-kleppmann.md` y las skills `ddia-*` |
 | `diseno` | Filosofía de diseño (Ousterhout) | `filosofia-diseno-ousterhout.md` |
 | `refactor` | Dos sombreros y code smells (Beck, Fowler) | `patrones-gof-y-refactoring.md` |
 | `patrones` | Design Patterns (GoF) | `design-patterns-gof.md` (mapa) y las skills `design-patterns-*` |
@@ -134,12 +134,14 @@ revisa:
 sección se llama así, sale con exit 2 y muestra el índice: una salida vacía no
 es un verde. `--indice` sigue valiendo: es lo mismo que no pasar opción.
 
-## Skills de libro: un libro partido por paso
+## Skills de libro: un libro partido por paso o por capítulo
 
-Una norma de cuatro líneas no lleva un libro entero. Tres libros entran además
-como skills en `skills/<libro>-*/SKILL.md`, una por paso del arnés. Cada una
-trae `## Reglas del paso`, `## Checklist` y un `##` por cada capítulo o sección
-que cubre. El registro es `LIBROS` y `SKILLS_LIBRO` en `scripts/normas.py`.
+Una norma de cuatro líneas no lleva un libro entero. Cuatro libros entran además
+como skills en `skills/<libro>-*/SKILL.md`. Tres van una por paso del arnés.
+Designing Data-Intensive Applications va una por capítulo, más una del revisor
+(decisión del usuario, 2026-12-19). Cada una trae `## Reglas del paso`,
+`## Checklist` y un `##` por cada capítulo o sección que cubre. El registro es
+`LIBROS` y `SKILLS_LIBRO` en `scripts/normas.py`.
 
 | Paso | Code Complete (35 capítulos) | The Pragmatic Programmer (46 secciones) | Design Patterns (6 capítulos) |
 | --- | --- | --- | --- |
@@ -152,16 +154,36 @@ que cubre. El registro es `LIBROS` y `SKILLS_LIBRO` en `scripts/normas.py`.
 | Revisor | `code-complete-revision` (21) | `pragmatic-programmer-revision` (1, 2, 5, 6, 41) | `design-patterns-revision` (6) |
 | Cierre | `code-complete-integracion-y-cambio` (27 a 30) | `pragmatic-programmer-automatizacion-y-entrega` (14 a 17, 19, 20, 42, 44, 46) | no tiene |
 
+DDIA (12 capítulos, norma `datos`), una skill por capítulo:
+
+| Cap. | Skill | Pasos |
+| --- | --- | --- |
+| 1 | `ddia-01-confiable-escalable-mantenible` | producto, leader |
+| 2 | `ddia-02-modelos-de-datos` | producto, implementer |
+| 3 | `ddia-03-almacenamiento-e-indices` | producto, implementer |
+| 4 | `ddia-04-codificacion-y-evolucion` | implementer, cierre |
+| 5 | `ddia-05-replicacion` | producto, implementer |
+| 6 | `ddia-06-particionado` | producto |
+| 7 | `ddia-07-transacciones` | leader, implementer |
+| 8 | `ddia-08-problemas-distribuidos` | producto, implementer |
+| 9 | `ddia-09-consistencia-y-consenso` | producto, implementer |
+| 10 | `ddia-10-procesamiento-por-lotes` | implementer, cierre |
+| 11 | `ddia-11-procesamiento-de-streams` | producto, implementer |
+| 12 | `ddia-12-datos-derivados-y-correccion` | producto, cierre |
+| — | `ddia-revision` (checklist de todo el libro) | revisor |
+
 Cada libro tiene su mapa: [`code-complete-mcconnell.md`](code-complete-mcconnell.md),
-[`pragmatic-programmer-hunt-thomas.md`](pragmatic-programmer-hunt-thomas.md) y
-[`design-patterns-gof.md`](design-patterns-gof.md).
+[`pragmatic-programmer-hunt-thomas.md`](pragmatic-programmer-hunt-thomas.md),
+[`design-patterns-gof.md`](design-patterns-gof.md) y
+[`ddia-kleppmann.md`](ddia-kleppmann.md).
 
 Hay dos clases de libro (`general` en `LIBROS`). Un libro **general** (Code
 Complete, The Pragmatic Programmer) habla de todo cambio de código: tiene skill
 en cada paso y sus skills se exigen en toda feature que cambia código.
-Un **catálogo** (Design Patterns) se carga cuando su tema aparece: no tiene
-skill de cierre, `approve-spec` no avisa por él y sus skills se exigen solo
-cuando la fila `patrones` va como `si`.
+Uno que no lo es (Design Patterns, un catálogo; DDIA, cuya norma no aplica a
+todo cambio) se carga cuando su tema aparece: `approve-spec` y `close` no
+avisan por él y sus skills se exigen solo cuando la fila de su norma
+(`patrones`, `datos`) va como `si`.
 
 **Cómo llega a cada paso.** `producto.py borrador`, `contexto.py brief` y
 `revision.py --briefing` cierran con el bloque `SKILLS DE LIBRO PARA ESTE PASO`:
@@ -189,6 +211,7 @@ no dependen de una opinión:
 | El spec tiene una enmienda en curso | `code-complete-integracion-y-cambio` |
 | Una línea agregada en código que no es test maneja un error o un recurso (`try`, `catch`, `except`, `finally`, `defer`, `throw`, `raise`, `panic(`, una aserción, `.unwrap(`, `using (`, `.close(`) | `pragmatic-programmer-paranoia` |
 | Una línea agregada en código que no es test declara un tipo con nombre de patrón (`CobroFactory`, `PgCobroAdapter`, `DescuentoStrategy`) | la skill de su familia: `design-patterns-creacionales`, `-estructurales` o `-comportamiento` |
+| Una línea agregada en código o SQL que no es test agrega un índice, cambia un esquema, nombra una réplica, abre una transacción o bloquea filas, pone un timeout o un reintento, toma un lock distribuido, publica o consume eventos o maneja idempotencia; o el diff cambia un contrato (`.proto`, OpenAPI) o un job batch; o un AC declara concurrencia o reintento | la skill del capítulo de DDIA que lo trata (tabla completa en [`ddia-kleppmann.md`](ddia-kleppmann.md)) |
 
 La misma declaración, o la de una interfaz (`interface`, `trait`, `protocol`,
 `abstract class`, `type X interface`), detecta además la norma `patrones`: no
@@ -204,15 +227,19 @@ implementer y las decide quien escribe.
 **Qué exige el acta.** Cada skill pertenece a una norma. Las de Code Complete
 son de `construccion`. Las de The Pragmatic Programmer se reparten: `paranoia`
 y `codigo-y-pruebas` en `construccion`, las demás en `diseno`. Las de Design
-Patterns son de `patrones`. Con una norma en
+Patterns son de `patrones`. Las trece de DDIA son de `datos`. Con una norma en
 `si`, `gate.py revision` no sella si en la feature no se leyeron **todas** sus
-skills de libro: 10 en `construccion`, 4 en `diseno`, 5 en `patrones`. El
+skills de libro: 10 en `construccion`, 4 en `diseno`, 5 en `patrones`, 13 en
+`datos`. El
 usuario lo decidió así (2026-12-09): se lee todo, no solo la skill del revisor
 y las activadas. El briefing de una feature con la regla las lista todas con
 `[exigida, norma <id>]`. Leer una sección basta para que cuente. La regla es la misma
 `require_consulta_normas`. Rige para los specs aprobados desde que existe:
 `approve-spec` deja `skills_libro` en la primera aprobación. Un spec anterior se
-sella con la referencia de la norma o con cualquiera de sus skills leída.
+sella con la referencia de la norma o con cualquiera de sus skills leída. Cada
+libro dice desde cuándo se exige con su `marca` en `LIBROS`: las de DDIA, que
+entraron después, se exigen solo a las features con `skills_ddia`. A una feature
+aprobada antes, la fila `datos` se le sella con la referencia, como antes.
 
 **Avisos, no bloqueos.** `approve-spec` avisa si el leader no leyó las skills
 de su paso. `close` avisa si faltan las del cierre.
@@ -433,7 +460,7 @@ lockfile, `gate.py close` exige la auditoría del escáner registrada:
 Cada libro entra al flujo por las normas del registro (`scripts/normas.py`), no por este resumen. Lo que aporta cada uno:
 
 - **A Philosophy of Software Design (John Ousterhout):** diseño guiado por módulos profundos (*Deep Modules*), erradicación de la sobre-fragmentación artificial (*classitis* y micro-funciones de 3 líneas), ocultamiento de información, absorción de complejidad técnica hacia abajo (*pull complexity downwards*), decisiones contrastadas (*design it twice*) y definición de errores fuera de la existencia. Ver [`references/filosofia-diseno-ousterhout.md`](filosofia-diseno-ousterhout.md).
-- **Patrones de Datos Confiables (Martin Kleppmann - DDIA):** prevención de dual-write con Transactional Outbox atómico, Optimistic Concurrency Control (OCC) con versionado, Idempotency-Key en mutaciones y migraciones Expand-Contract. Ver [`references/patrones-datos-ddia.md`](patrones-datos-ddia.md).
+- **Patrones de Datos Confiables (Martin Kleppmann - DDIA):** prevención de dual-write con Transactional Outbox atómico, Optimistic Concurrency Control (OCC) con versionado, Idempotency-Key en mutaciones y migraciones Expand-Contract. Ver [`references/patrones-datos-ddia.md`](patrones-datos-ddia.md). El libro entero (1.ª edición) entra además como trece skills, una por capítulo más la del revisor: confiabilidad y percentiles, modelos de datos, almacenamiento e índices, codificación y evolución, replicación, particionado, transacciones, fallas de red y de reloj, consistencia y consenso, batch, streams, y datos derivados y corrección. Ver [`references/ddia-kleppmann.md`](ddia-kleppmann.md).
 - **Design Patterns (Gamma, Helm, Johnson, Vlissides):** un patrón es nombre, problema, solución y costo. Entra en un `D-n` si el eje ya es real, y en el código solo en el sombrero de refactor. El catálogo de los 23 no se copia: sigue en la referencia de GoF y Fowler. Capítulos 1 a 6 cerrados en el mismo archivo. El catálogo no genera el programa: el patrón es el blanco del refactor. Ver [`references/design-patterns-gof.md`](design-patterns-gof.md).
 - **Code Complete (Steve McConnell):** la construcción (diseño detallado, código, depuración, integración y pruebas del desarrollador) es el centro del trabajo. El rol 0 prepara el terreno: problema en lenguaje de usuario, requisitos comprobables, arquitectura con alternativas y un 10–20 % del esfuerzo upstream. La clase de software de la feature (negocio, misión crítica, vida crítica) fija cuánto formalismo cabe. La estrategia de errores (corrección vs robustez) y la barricada defensiva quedan fijadas en el SDD. La Parte II lleva el diseño de clases y rutinas, la barricada defensiva y el pseudocódigo al implementer, sin sustituir el TDD de la costura. Las Partes III y IV son el checklist de datos y de control; el layout lo pone el formateador. La Parte V fija la calidad durante la construcción, el revisor junto al test, la depuración por hipótesis y el afinado solo con medición. La Parte VI fija el tamaño del sistema, el control del cambio, la integración por rebanadas y las herramientas que ya se usan. La Parte VII cierra el libro: el formateador manda el layout, el comentario dice el porqué, y el oficio es el hábito que los gates ya fijan. Partes I a VII cerradas en el mismo archivo. Ver [`references/code-complete-mcconnell.md`](code-complete-mcconnell.md).
 - **Seguridad de Aplicaciones (OWASP Top 10:2025, ASVS, SAMM y ZAP; API y LLM Top 10; MASVS en móvil):** enfoque *Shift-Left* integral. El PRD delimita casos de abuso (*misuse cases*); el SDD modela fronteras de confianza (*Trust Boundaries*), barricadas y mitigación de SSRF/inyecciones; los specs exigen *Negative Acceptance Criteria*; el implementer programa defensivamente con parámetros vinculados y zero hardcoded secrets; el revisor aislado audita severidades bloqueantes/mayores; y `stack.py auditar --dast` ejecuta análisis dinámico DAST con OWASP ZAP contra endpoints o contratos OpenAPI. Ver [`references/seguridad-owasp-y-zap.md`](seguridad-owasp-y-zap.md).

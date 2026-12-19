@@ -1545,7 +1545,59 @@ La primera vez fue con Alfa: `origin/develop` traía 28 commits de otra máquina
 
 **Verificación.** `tests/test_playbooks.py`: 44 tests. Con los gates nuevos apagados fallan 17. Dos tests que fijan las carpetas de `skills/` ahora incluyen el registro de principios.
 
-## 46. Estado de Verificación y Métricas de Calidad
+## 46. Hito 44: DDIA por Capítulo
+
+**Problema.** *Designing Data-Intensive Applications* (Martin Kleppmann, O'Reilly, 1.ª edición, 2017) estaba en el arnés solo como `references/patrones-datos-ddia.md`: cuatro patrones (Outbox, Idempotency-Key, OCC, Expand-Contract) atados a la norma `datos`. El libro tiene doce capítulos y el arnés usaba una parte de cuatro. Además la referencia tenía errores que el libro desmiente:
+
+- El upsert de los repositorios de ejemplo subía `version` sin compararla: era la actualización perdida que su propia sección de OCC prohíbe.
+- El interceptor de Angular generaba otra `Idempotency-Key` en cada reintento, y la clave se leía y después se insertaba (una carrera).
+- Atribuía al libro cosas que no dice ("saturará el pool con *table locks*", un umbral de "millones de eventos por segundo" para Kafka).
+- El relay del Outbox no decía que publica al menos una vez ni cuidaba el orden por agregado.
+- Traía el namespace de una plantilla privada.
+
+**Decisiones del usuario (2026-12-19).** Una skill por capítulo (no por paso, como Code Complete), más una del revisor que junta la checklist de los doce. Todas pertenecen a la norma `datos`. Cuatro hallazgos nuevos entran como mayores, cada uno con su línea para quien escribe. La norma recibe las líneas sin severidad que los capítulos piden. La referencia se corrige entera. Las plantillas del SDD y del PRD se completan ahora; la del spec queda para después.
+
+**El texto del libro no entra al repo.** Igual que en el Hito 41: palabras propias, sin frases del libro. Las cifras y los casos van con su atribución. Lo que es criterio del arnés o dato de la documentación de un motor (PostgreSQL, Angular, pgx) va marcado así y se verificó en la documentación oficial.
+
+**Qué se implementó.**
+
+- **13 skills en `skills/ddia-*/SKILL.md`**, 4.654 líneas y 547 preguntas de checklist. Cada skill de capítulo se lista en los pasos donde su capítulo decide algo:
+
+  | Cap. | Skill | Pasos |
+  | --- | --- | --- |
+  | 1 | `ddia-01-confiable-escalable-mantenible` | producto, leader |
+  | 2 | `ddia-02-modelos-de-datos` | producto, implementer |
+  | 3 | `ddia-03-almacenamiento-e-indices` | producto, implementer |
+  | 4 | `ddia-04-codificacion-y-evolucion` | implementer, cierre |
+  | 5 | `ddia-05-replicacion` | producto, implementer |
+  | 6 | `ddia-06-particionado` | producto |
+  | 7 | `ddia-07-transacciones` | leader, implementer |
+  | 8 | `ddia-08-problemas-distribuidos` | producto, implementer |
+  | 9 | `ddia-09-consistencia-y-consenso` | producto, implementer |
+  | 10 | `ddia-10-procesamiento-por-lotes` | implementer, cierre |
+  | 11 | `ddia-11-procesamiento-de-streams` | producto, implementer |
+  | 12 | `ddia-12-datos-derivados-y-correccion` | producto, cierre |
+  | — | `ddia-revision` (sin capítulo propio: la checklist de todo el libro) | revisor |
+
+  Las introducciones de las partes I, II y III van en las skills de los capítulos 1, 5 y 10. El título de cada skill dice "cap. N" y no "capítulo N": así `--seccion "capitulo 7"` trae solo la sección del capítulo y no la skill entera.
+- **El libro en el registro.** `LIBROS["ddia"]` (12 partes, no general) y 13 entradas en `SKILLS_LIBRO`. Una skill puede no cubrir partes (`capitulos: ()`); el bloque de skills la muestra como "checklist de todo el libro".
+- **La marca de cada libro.** `LIBROS[...]["marca"]` dice desde cuándo se exigen sus skills: `skills_libro` para los tres libros anteriores y `skills_ddia` para este, que `approve-spec` pone en la primera aprobación. `skills_del_acta(activadas, f)` deja fuera las de un libro cuya marca la feature no tiene, y el briefing no las marca `[exigida]`: a una feature aprobada antes, la fila `datos` se le sella con la referencia, como antes. Con `datos | si` y la marca, `gate.py revision` exige leídas las trece.
+- **Señales que activan una skill** (`normas.skills_activadas`), sobre líneas agregadas de código o SQL que no es test, rutas y líneas de AC: tabla, JSONB o jerarquía (cap. 2); índice o vista materializada (3); `ALTER TABLE`, lector estricto, contrato (`.proto`, OpenAPI) o archivo de migración (4); conexión a réplica (5); transacción, `FOR UPDATE`, aislamiento, `version` (7); timeout, reintento, lease (8); lock distribuido, `UNIQUE`, XA (9); job programado, ruta de job o DML dentro de una migración (10); broker, listener, acuse o ruta de consumidor (11); idempotencia, caché, modelo de lectura, cambio relativo de saldo o dato personal en una migración (12). Un AC que declara percentiles, leer lo propio, concurrencia, unicidad, un job, eventos o reintentos activa su capítulo. Cada señal se escribió con su falso positivo al lado (`setTimeout`, `replicas: 3`, `retrieve`, `release`, `version = version + 1`). De paso, `_RENDIMIENTO_PATRON` ya reconoce `p50`, `p999` y "percentiles".
+- **La norma `datos` crece.** El SDD deja además el modelo, la carga con números y las fallas toleradas, las réplicas (RPO, RTO, failover), el sistema de registro con sus copias derivadas y la retención de datos personales. El spec declara leer lo propio, el evento repetido, el `[invariante]` del lado viejo y el corte de un job. Quien escribe recibe seis líneas nuevas: control de concurrencia (con la operación atómica como primera opción), reintento de transacciones abortadas, índices sin bloquear, sin reloj de pared para ordenar, y las cuatro que acompañan a los mayores nuevos.
+- **Siete hallazgos en `datos`.** A la doble escritura (bloqueante), al update concurrente sin control y a la mutación no idempotente se suman, como mayores: migración que rompe la versión desplegada; invariante que cruza filas sin protección; repetir duplica (consumidor o job); transacción distribuida entre servicios. El update concurrente ahora acepta como control una operación atómica con guarda, `FOR UPDATE` o SERIALIZABLE, no solo `version`.
+- **La referencia corregida.** `patrones-datos-ddia.md` dice qué es del libro y qué de la industria; suma la carrera de la escritura doble y el diagnóstico real de 2PC; el upsert compara la versión y mira las filas afectadas (Go con `RowsAffected`, .NET con el retorno de `ExecuteAsync`); la clave de idempotencia nace en el cliente una vez por intención (en Angular, por `HttpContextToken`) y entra con `INSERT ... ON CONFLICT` en la misma transacción que el efecto; `in_progress` vence; el relay publica al menos una vez, ordena por partición de agregado y se purga; Expand-Contract dice sus condiciones; la regla de Kafka pide parámetros de carga medidos en vez de un umbral; el particionado de la base tiene su fila.
+- **Plantillas.** `templates/sdd.md` pasa de 10 a 15 puntos en `## Datos e integraciones`, cada uno con el capítulo que tiene el fondo, y deja de recomendar el índice hash. El ejemplo `O1` de `templates/prd.md` es un percentil con umbral y con carga.
+- **Mapa y documentación.** `references/ddia-kleppmann.md` (qué skill cubre qué capítulo, señales, acta, dueños de cada tema), `normas-de-ingenieria.md`, `claude.md`, `SKILL.md`, `README.md`, los agentes y los comandos `producto`, `spec`, `implementar` y `cierre`.
+
+**Cómo se escribió.** Doce redactores en paralelo, uno por capítulo, con el mismo brief: estructura, estilo ASD-STE100, dueños de cada tema y la obligación de reportar choques con el arnés y señales con su falso positivo. `ddia-revision`, el registro, las señales, la norma, la referencia y las plantillas los integró la sesión principal. Varios redactores encontraron por separado los mismos errores de la referencia (la atribución falsa la marcaron cinco).
+
+**Verificación.** `tests/test_skills_libro.py`: 82 tests. Cubren las doce partes una vez, una skill por capítulo con su número en el nombre, la del revisor que nombra a las doce, la marca de cada libro puesta por `approve-spec`, las señales con sus falsos positivos, el acta que pide las trece con `datos | si` y la que no las pide a un spec anterior, y que cada mayor nuevo tiene su línea para quien escribe.
+
+**Lo que este hito no hace.** `templates/spec.md` no trae todavía los modelos de AC que los capítulos piden (escritura concurrente, consumidor, leer lo propio, copia derivada). La norma `datos` sigue sin señal para "publica eventos": la detecta el SQL del diff, no un broker. Una caché o un índice propio escritos a mano después de la base quedan como observación, no como el bloqueante de la doble escritura. Las decisiones automáticas sobre personas (sesgo, explicación, apelación) son preguntas del PRD, sin norma. Con `datos | si`, una feature pide trece lecturas registradas más; leer la checklist de cada una basta.
+
+---
+
+## 47. Estado de Verificación y Métricas de Calidad
 
 * **Medición del Hito 42** (2026-12-10), en una sola corrida con el toolchain de frontend:
   * Con la configuración en tres vías y `init` en Firestore por defecto: 1.828 tests, 1.828 pasaron, en 35 minutos.

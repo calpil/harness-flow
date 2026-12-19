@@ -117,7 +117,10 @@ Code Complete: diseno y rutinas, datos y control, pruebas y depuracion, refactor
 y rendimiento, codigo legible. The Pragmatic Programmer: diseno flexible (DRY,
 ortogonalidad, desacoplamiento), paranoia (contratos, errores, recursos), codigo
 y pruebas. Design Patterns: creacionales, estructurales y de comportamiento, para
-el paso Refactor, cuando el eje de variacion ya existe. **Carga la que cubre lo que vas a hacer antes de hacerlo**, con el
+el paso Refactor, cuando el eje de variacion ya existe. DDIA, una por capitulo,
+cuando el cambio toca datos: modelos, indices, esquemas y contratos,
+replicas, transacciones, timeouts y relojes, unicidad y locks, jobs batch y
+eventos. **Carga la que cubre lo que vas a hacer antes de hacerlo**, con el
 comando que el brief imprime (`--seccion checklist` trae solo la lista). Las
 marcadas `TU FEATURE LA ACTIVA` son por las que se empieza. El acta del revisor exige
 leidas todas las de cada norma que aplica: lo que leas tu ya queda registrado.
