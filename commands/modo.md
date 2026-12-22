@@ -1,7 +1,7 @@
 ---
 description: Modo guia de harness-flow — para una feature y un paso arma el objetivo y el cambio minimo, la lista de tareas del playbook del tipo, las skills que tocan (stack, principios y libros) y lo que el gate va a rechazar.
 argument-hint: <id-feature> [paso]
-model: claude-opus-5-5
+model: claude-opus-5-6
 effort: high
 ---
 

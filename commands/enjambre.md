@@ -1,7 +1,7 @@
 ---
 description: Enjambre de harness-flow — lista las features que pueden avanzar en paralelo sin compartir servicio, las implementa con un subagente por feature en worktrees separados y avisa si dos ramas en curso cambian los mismos archivos.
 argument-hint: [max-features]
-model: claude-opus-5-5
+model: claude-opus-5-6
 effort: high
 ---
 

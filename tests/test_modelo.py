@@ -1,4 +1,4 @@
-"""Fable 5.2 u Opus 5.5 en los roles Producto y Leader: lo elige el usuario.
+"""Fable 5.2 u Opus 5.6 en los roles Producto y Leader: lo elige el usuario.
 
 Antes los cinco comandos fijaban `claude-opus-5-5` en su frontmatter: aunque la
 sesion estuviera en Fable 5.2, invocar /harness-flow:spec pasaba el turno a
@@ -69,7 +69,7 @@ class ScriptTests(unittest.TestCase):
         self.modelo("elegir", "--feature", "7", "--modelo", "opus")
         r = self.modelo("ver", "--feature", "7", effort="xhigh")
         self.assertEqual(0, r.returncode, r.stdout + r.stderr)
-        self.assertIn("claude-opus-5-5", r.stdout)
+        self.assertIn("claude-opus-5-6", r.stdout)
         self.assertNotIn("PREGUNTA", r.stdout)
 
     def test_fable_corre_en_high_y_opus_en_xhigh(self):
@@ -159,7 +159,7 @@ class ComandosTests(unittest.TestCase):
                 self.assertLess(aplica, detiene, "detenerse es solo si no se pudo aplicar")
 
     def test_los_comandos_que_fijan_modelo_traen_el_modelo_y_el_esfuerzo_de_la_eleccion(self):
-        esperado = {"usar-opus.md": ("claude-opus-5-5", "xhigh"), "usar-fable.md": ("claude-fable-5-2", "high")}
+        esperado = {"usar-opus.md": ("claude-opus-5-6", "xhigh"), "usar-fable.md": ("claude-fable-5-2", "high")}
         for nombre, (modelo, effort) in esperado.items():
             fm = frontmatter(RAIZ / "commands" / nombre)
             with self.subTest(comando=nombre):
@@ -174,16 +174,16 @@ class ComandosTests(unittest.TestCase):
 
     def test_los_demas_roles_siguen_fijos(self):
         """Decision del usuario: solo eligen Producto y Leader."""
-        esperado = {"cierre.md": "claude-opus-5-5", "review.md": "claude-opus-5-5",
-                    "implementar.md": "claude-opus-5-5", "estado.md": "claude-haiku-5-5"}
+        esperado = {"cierre.md": "claude-opus-5-6", "review.md": "claude-opus-5-6",
+                    "implementar.md": "claude-opus-5-6", "estado.md": "claude-haiku-5-5"}
         for nombre, modelo in esperado.items():
             texto = (RAIZ / "commands" / nombre).read_text(encoding="utf-8")
             with self.subTest(comando=nombre):
                 self.assertEqual(modelo, frontmatter(RAIZ / "commands" / nombre).get("model", "").strip())
                 self.assertNotIn("modelo.py", texto)
                 self.assertNotIn("usar-fable", texto)
-        self.assertEqual("claude-opus-5-5", frontmatter(RAIZ / "agents" / "revisor.md")["model"].strip())
-        self.assertEqual("claude-sonnet-5-5", frontmatter(RAIZ / "agents" / "implementer.md")["model"].strip())
+        self.assertEqual("claude-opus-5-6", frontmatter(RAIZ / "agents" / "revisor.md")["model"].strip())
+        self.assertEqual("claude-sonnet-5-6", frontmatter(RAIZ / "agents" / "implementer.md")["model"].strip())
 
     def test_modelos_md_ya_no_dice_que_fable_queda_fuera(self):
         texto = (RAIZ / "references" / "modelos.md").read_text(encoding="utf-8")

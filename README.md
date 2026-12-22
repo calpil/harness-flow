@@ -167,13 +167,13 @@ El arnés gestiona el modelo y el esfuerzo cognitivo según el proveedor del age
 
 | Host / Proveedor | Rol 0 (Producto) y Rol 1 (Leader) | Rol 2 (Implementer) | Rol 3 (Reviewer Aislado) | Rol 4 (Cierre) | Estado / Rutinas |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Claude** (Claude Code / Hermes) | `claude-fable-5-2` (`high`) o `claude-opus-5-5` (`xhigh`), a elección del usuario | `claude-sonnet-5-5` (`high` / `xhigh`) | `claude-opus-5-5` (`xhigh` / `high` seg.) | `claude-opus-5-5` (`xhigh`) | `claude-haiku-5-5` (`medium`) |
+| **Claude** (Claude Code / Hermes) | `claude-fable-5-2` (`high`) o `claude-opus-5-6` (`xhigh`), a elección del usuario | `claude-sonnet-5-6` (`high` / `xhigh`) | `claude-opus-5-6` (`xhigh` / `high` seg.) | `claude-opus-5-6` (`xhigh`) | `claude-haiku-5-5` (`medium`) |
 | **OpenAI GPT-6** (Codex / Hermes) | `gpt-6-astra` (`medium` / `high`) | `gpt-6-astra` o `gpt-6.1-sol` (`medium` / `high`) | `gpt-6.1-sol` (`xhigh` / `high` seg.) | `gpt-6-luna` (`medium`) | `gpt-6-luna` (`low` / `medium`) |
 | **Gemini 4** (`Carbon` / `Neon` / `Hydrogen`, AGY / CLI / Hermes) | `Gemini 4 Carbon (High)` | `Gemini 4 Neon (High)` (sesión `--pair` o `invoke_subagent` / `agy -p`) | `Gemini 4 Neon (XHigh ronda 1 / High seguimiento)` (`invoke_subagent` / `agy -p`) | `Gemini 4 Hydrogen (Medium)` + gates locales | `Gemini 4 Hydrogen (Low)` + gates locales |
 | **Grok** | Modelo de sesión | Sesión (`--pair` o autónomo) | Subagente `spawn_subagent` (espera id) | Gates locales | Gates locales |
 | **Kimi Code** | Sesión principal | Sesión (`--pair` o autónomo) | Subagente `Agent` (`subagent_type: revisor`) | Gates locales | Gates locales |
 
-**Fable 5.2 u Opus 5.5.** En Producto y Leader el usuario elige el modelo en un formulario, una vez por feature (por documento en el rol producto); `scripts/modelo.py` guarda la elección en el backlog. Si la sesión no está en lo elegido, el rol lo aplica solo con `/harness-flow:usar-opus` o `/harness-flow:usar-fable`, que fijan modelo y esfuerzo por el turno, sin pedir `/model` ni `/effort`. Cierre y Revisor siguen en Opus 5.5.
+**Fable 5.2 u Opus 5.6.** En Producto y Leader el usuario elige el modelo en un formulario, una vez por feature (por documento en el rol producto); `scripts/modelo.py` guarda la elección en el backlog. Si la sesión no está en lo elegido, el rol lo aplica solo con `/harness-flow:usar-opus` o `/harness-flow:usar-fable`, que fijan modelo y esfuerzo por el turno, sin pedir `/model` ni `/effort`. Cierre y Revisor siguen en Opus 5.6.
 
 ---
 
@@ -209,7 +209,7 @@ git clone https://github.com/calpil/harness-flow.git ~/.claude/skills/harness-fl
 ln -s ~/.hermes/skills/software-development/harness-flow ~/.claude/skills/harness-flow
 ```
 Claude Code carga automáticamente la capa nativa declarada en `.claude-plugin/plugin.json`:
-- Subagentes: `harness-flow:revisor` (Opus 5.5 con herramientas MCP habilitadas) e `harness-flow:implementer` (Sonnet 5.5).
+- Subagentes: `harness-flow:revisor` (Opus 5.6 con herramientas MCP habilitadas) e `harness-flow:implementer` (Sonnet 5.6).
 - Comandos: `/harness-flow:estado`, `/harness-flow:producto`, `/harness-flow:spec`, `/harness-flow:implementar`, `/harness-flow:review`, `/harness-flow:cierre`, y `/harness-flow:usar-opus` / `/harness-flow:usar-fable`, que solo fijan el modelo del turno. Los argumentos se leen como `$ARGUMENTS[0]`, `$ARGUMENTS[1]`.
 - `.claude/settings.json` trae permisos para trabajar dentro del repo de la skill. Un plugin no puede distribuir permisos, así que en tus proyectos cada llamada a los scripts sigue pidiendo aprobación salvo que la autorices tú.
 
@@ -318,8 +318,8 @@ harness-flow/
 ├── kimi.plugin.json                  <- Manifiesto de plugin para Kimi Code
 ├── agents/
 │   ├── openai.yaml                   <- Metadata de invocación automática en GPT/Codex
-│   ├── revisor.md                    <- Subagente revisor aislado (Opus 5.5, MCP activado)
-│   └── implementer.md                <- Subagente implementador (Sonnet 5.5)
+│   ├── revisor.md                    <- Subagente revisor aislado (Opus 5.6, MCP activado)
+│   └── implementer.md                <- Subagente implementador (Sonnet 5.6)
 ├── commands/                         <- Comandos slash para Claude Code (/harness-flow:*)
 │   ├── estado.md, producto.md, spec.md, implementar.md, review.md, cierre.md
 │   └── usar-opus.md, usar-fable.md   <- Fijan modelo y esfuerzo del turno (los invocan producto y spec)
@@ -360,7 +360,7 @@ harness-flow/
 │   ├── grok_sesion.py                <- En Grok, copia rules y skills del rol a .grok/ de la sesión
 │   ├── stack.py                      <- Detección, verificación, normalización, refactorización y auditoría de stacks
 │   ├── arquitectura.py               <- Trinquete de arquitectura: inventario, base, cuota y gate de código heredado
-│   ├── modelo.py                     <- Elección de Fable 5.2 u Opus 5.5 para Producto y Leader
+│   ├── modelo.py                     <- Elección de Fable 5.2 u Opus 5.6 para Producto y Leader
 │   ├── leccion.py                    <- Memoria procedural cruzada entre agentes de la máquina
 │   ├── hub.py                        <- Integración con Memory Hub Postgres
 │   ├── vault.py                      <- Generación del vault de Obsidian en docs/vault/

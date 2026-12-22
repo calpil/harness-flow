@@ -103,25 +103,26 @@ Fuentes: [esfuerzo de razonamiento](https://developers.openai.com/api/docs/guide
 [agentes Codex](https://learn.chatgpt.com/docs/agent-configuration/subagents),
 [delegacion Hermes](https://hermes-agent.nousresearch.com/docs/user-guide/features/delegation/).
 
-## Claude 5.5
+## Claude 5
 
-Con modelos Claude, cada rol corre en la familia 5.5. Producto, Leader, Cierre
+Con modelos Claude, cada rol corre en la familia 5: Opus 5.6, Sonnet 5.6,
+Haiku 5.5 y, solo si el usuario lo elige, Fable 5.2. Producto, Leader, Cierre
 y Estado van fijos en `xhigh`; el implementer y el revisor reciben el nivel que
 elige la sesion coordinadora para cada tarea (ver "Seleccion automatica" mas
-abajo). En Producto y Leader el usuario elige entre Opus 5.5 y Fable 5.2 (ver
-"Fable 5.2 u Opus 5.5"); los demas roles no usan Fable. Los IDs van completos
-(`claude-opus-5-5`), nunca como alias: `opus` cambia de version cuando sale la
+abajo). En Producto y Leader el usuario elige entre Opus 5.6 y Fable 5.2 (ver
+"Fable 5.2 u Opus 5.6"); los demas roles no usan Fable. Los IDs van completos
+(`claude-opus-5-6`), nunca como alias: `opus` cambia de version cuando sale la
 siguiente, `best` y `default` pueden resolver a Fable, y fuera de la API de
 Anthropic `haiku` es Haiku 4.5, que no acepta esfuerzo.
 
 | Rol | Modelo | Donde se fija en Claude Code | Por que |
 | --- | --- | --- | --- |
-| 0 Producto | `claude-opus-5-5` o `claude-fable-5-2`, a eleccion del usuario | la sesion (`commands/producto.md` va en `inherit`) | Decide la arquitectura; pocos tokens, mucho peso aguas abajo |
-| 1 Leader | `claude-opus-5-5` o `claude-fable-5-2`, a eleccion del usuario | la sesion (`commands/spec.md` va en `inherit`) | Un AC mal planteado cuesta dos rondas de review o una enmienda |
-| 2 Implementer, pair (por defecto) | el de la sesion: `claude-opus-5-5` | la sesion | Decision del usuario: el pair corre en Opus, que es la sesion que implementa |
-| 2 Implementer, delegado (`--delegado --yes`) | `claude-sonnet-5-5` | `agents/implementer.md` | Concentra el volumen de tokens a la mitad de precio, y no es el modelo que lo revisa |
-| 3 Revisor | `claude-opus-5-5` | `agents/revisor.md` | Al menos tan capaz como quien implemento |
-| 4 Cierre | `claude-opus-5-5` | `commands/cierre.md` | Merge irreversible y lectura de rojos; pocos tokens, no se ahorra ahi |
+| 0 Producto | `claude-opus-5-6` o `claude-fable-5-2`, a eleccion del usuario | la sesion (`commands/producto.md` va en `inherit`) | Decide la arquitectura; pocos tokens, mucho peso aguas abajo |
+| 1 Leader | `claude-opus-5-6` o `claude-fable-5-2`, a eleccion del usuario | la sesion (`commands/spec.md` va en `inherit`) | Un AC mal planteado cuesta dos rondas de review o una enmienda |
+| 2 Implementer, pair (por defecto) | el de la sesion: `claude-opus-5-6` | la sesion | Decision del usuario: el pair corre en Opus, que es la sesion que implementa |
+| 2 Implementer, delegado (`--delegado --yes`) | `claude-sonnet-5-6` | `agents/implementer.md` | Concentra el volumen de tokens a la mitad de precio, y no es el modelo que lo revisa |
+| 3 Revisor | `claude-opus-5-6` | `agents/revisor.md` | Al menos tan capaz como quien implemento |
+| 4 Cierre | `claude-opus-5-6` | `commands/cierre.md` | Merge irreversible y lectura de rojos; pocos tokens, no se ahorra ahi |
 | Estado | `claude-haiku-5-5` | `commands/estado.md` | Lee y cuenta al arrancar, con el contexto aun corto |
 
 Todos aceptan `low` a `max`. En Revisor y Cierre va `xhigh` como red de
@@ -129,7 +130,7 @@ seguridad en sus frontmatters; en `estado.md` se fija `medium` sobre Haiku 5.5
 para dar un arranque instantáneo sin esperas de reasoning innecesarias. Producto
 y Leader no fijan esfuerzo: depende del modelo elegido.
 
-### Fable 5.2 u Opus 5.5 (Producto y Leader)
+### Fable 5.2 u Opus 5.6 (Producto y Leader)
 
 El usuario elige el modelo de estos dos roles en un formulario, una vez por
 feature (por documento, `prd` o `sdd`, en el rol producto, que corre antes de
@@ -147,15 +148,22 @@ $PY "$H/modelo.py" ver    --doc prd|sdd
 | Modelo | ID | Esfuerzo | Precio por millon de tokens (entrada / salida) |
 | --- | --- | --- | --- |
 | Fable 5.2 | `claude-fable-5-2` | `high`; `xhigh` solo ante un riesgo concreto | $8 / $40 |
-| Opus 5.5 | `claude-opus-5-5` | `xhigh` | $4 / $20 |
+| Opus 5.6 | `claude-opus-5-6` | `xhigh` | $4 / $20 |
 
 Fable se empieza en `high` porque por encima la mejora es desigual y cuesta
-mas; Opus 5.5 trae `medium` por defecto, y estos roles deciden mucho con pocos
-tokens. Los precios son los de la API al 2026-11-03.
+mas; Opus 5.6 trae `medium` por defecto, y estos roles deciden mucho con pocos
+tokens. Los precios son los de la API al 2026-12-22.
+
+Opus 5.6 y Sonnet 5.6 (publicados el 2026-12-21) reemplazaron a Opus 5.5 y
+Sonnet 5.5 por decision del usuario el 2026-12-22. Cuestan lo mismo. Dos
+diferencias que importan aqui: Sonnet 5.6 tambien trae `medium` por defecto
+(Sonnet 5.5 traia `high`), asi que el `xhigh` del frontmatter y el `effort` de la
+invocacion pesan mas que antes; y Opus 5.6 exige retencion de datos de 30 dias:
+con una API key de una organizacion en cero retencion responde 400.
 
 Por que hay que preguntar y no basta el frontmatter:
 
-- El `model` de un comando es fijo. Con `claude-opus-5-5` escrito ahi, invocar
+- El `model` de un comando es fijo. Con un Opus escrito ahi, invocar
   `/harness-flow:spec` pasaba el turno a Opus aunque la sesion estuviera en
   Fable. Por eso `producto.md` y `spec.md` van en `model: inherit`, sin `effort`.
 - Si lo elegido no coincide con la sesion, el rol lo aplica solo: invoca
@@ -188,9 +196,9 @@ a `claude-opus-5-5` con el esfuerzo subido, y `/harness-flow:usar-fable`,
 invocado a continuacion, lo devolvio a `claude-fable-5-2` con `high`. Un comando
 agregado al plugin no existe en una sesion ya abierta hasta `/reload-plugins`.
 
-Cierre y Revisor siguen en Opus 5.5, y el Implementer delegado en Sonnet 5.5: fue la
+Cierre y Revisor siguen en Opus 5.6, y el Implementer delegado en Sonnet 5.6: fue la
 decision del usuario al agregar Fable, y Revisor y Cierre conservan `xhigh`. En pair
-(el modo por defecto) implementa la sesion, en Opus 5.5: lo decidio el usuario el
+(el modo por defecto) implementa la sesion, en Opus 5.6: lo decidio el usuario el
 2026-11-15. Sonnet entra solo cuando el usuario delega (`--delegado --yes`).
 
 ### Seleccion automatica: implementer y revisor
@@ -223,8 +231,8 @@ error transitorio del entorno no justifican subir. `low`, `medium` y `max`
 quedan fuera de la seleccion automatica: solo con una eleccion explicita del
 usuario. El revisor nunca baja de `high`: es el gate.
 
-Antes de lanzar, informa en una frase: `Implementer: claude-sonnet-5-5 / high —
-un repo, AC con comando` o `Revisor: claude-opus-5-5 / high — ronda de
+Antes de lanzar, informa en una frase: `Implementer: claude-sonnet-5-6 / high —
+un repo, AC con comando` o `Revisor: claude-opus-5-6 / high — ronda de
 seguimiento`.
 
 **Como se aplica.** Un texto en el prompt no cambia el esfuerzo; el nivel va en
@@ -262,10 +270,10 @@ corrieron en `low` y `max`.
   comando de plugin no esta en la tabla del manifiesto; el del subagente si.
 - **Sesion**: fijala en el modelo con el que trabajas Producto y Leader, para
   que esos roles no tengan que detenerse a pedir `/model`: Fable 5.2 con `high`
-  u Opus 5.5 con `xhigh`. Ejemplo con Opus, en `~/.claude/settings.json`:
+  u Opus 5.6 con `xhigh`. Ejemplo con Opus, en `~/.claude/settings.json`:
 
   ```json
-  { "model": "claude-opus-5-5", "effortLevel": "xhigh" }
+  { "model": "claude-opus-5-6", "effortLevel": "xhigh" }
   ```
 
   Cada cambio de modelo en la sesion principal relee el contexto sin cache
@@ -278,7 +286,7 @@ harness-flow:revisor` en `claude-opus-5-5`, y `claude -p "/harness-flow:estado"`
 reporta solo `claude-haiku-5-5` en `modelUsage`. El esfuerzo no aparece en la
 salida JSON.
 
-## Hermes con Claude 5.5
+## Hermes con Claude 5
 
 Hermes no lee `model` ni `effort` de una skill, y `delegate_task` no acepta
 modelo por llamada: los hijos heredan el de la sesion, o el `delegation.model`
@@ -286,10 +294,10 @@ global. Por eso los roles se reparten asi:
 
 | Rol | Como corre en Hermes | Credencial |
 | --- | --- | --- |
-| Producto, Leader | Sesion de Hermes en `claude-opus-5-5` o `claude-fable-5-2`, a eleccion del usuario (`modelo.py`) | API key de Console |
-| Cierre, Estado | Sesion de Hermes en `claude-opus-5-5` | API key de Console |
-| Implementer en pair (por defecto) | La sesion de Hermes en `claude-opus-5-5`: implementa la sesion, no Sonnet | API key de Console |
-| Implementer delegado (`--delegado --yes`) | `claude -p --agent harness-flow:implementer --effort <nivel>` (Sonnet 5.5) | Login propio de Claude Code |
+| Producto, Leader | Sesion de Hermes en `claude-opus-5-6` o `claude-fable-5-2`, a eleccion del usuario (`modelo.py`) | API key de Console |
+| Cierre, Estado | Sesion de Hermes en `claude-opus-5-6` | API key de Console |
+| Implementer en pair (por defecto) | La sesion de Hermes en `claude-opus-5-6`: implementa la sesion, no Sonnet | API key de Console |
+| Implementer delegado (`--delegado --yes`) | `claude -p --agent harness-flow:implementer --effort <nivel>` (Sonnet 5.6) | Login propio de Claude Code |
 | Revisor | `claude -p --agent harness-flow:revisor --effort <nivel>` | Login propio de Claude Code |
 
 ### Sesion
@@ -298,7 +306,7 @@ Lanza Hermes con el modelo solo para esta invocacion; el default global no
 cambia:
 
 ```bash
-hermes -m claude-opus-5-5 --provider anthropic --reasoning xhigh
+hermes -m claude-opus-5-6 --provider anthropic --reasoning xhigh
 hermes -m claude-fable-5-2 --provider anthropic --reasoning high    # si el usuario eligio Fable
 ```
 
@@ -307,7 +315,10 @@ guarda igual con `modelo.py elegir`, y cambiar de modelo es relanzar la sesion
 con el `-m` que corresponde.
 
 Hermes manda `thinking: adaptive` y `output_config.effort: xhigh`
-(`agent/anthropic_adapter.py`, `_thinking_kwargs`).
+(`agent/anthropic_adapter.py`, `_thinking_kwargs`). Leido el 2026-12-22 con
+`claude-opus-5-6`: con `--reasoning xhigh` arma bien el pedido, pero no lo tiene
+en su lista de modelos con thinking obligatorio, asi que apagar el razonamiento
+mandaria `disabled` y la API responde 400. No lo apagues.
 
 **Haiku no sirve en Hermes**: `_thinking_kwargs` devuelve `{}` para todo modelo
 cuyo nombre contiene `haiku`, asi que Haiku 5.5 corre en `medium` sin aviso.
@@ -372,8 +383,8 @@ en el modelo de la sesion. No hay seleccion por tarea ni de effort.
    sesion. Una opcion que nombra un modelo que el hijo no va a usar obliga a
    preguntar dos veces.
 2. **El modelo del hijo sale del rol, no de una pregunta por lanzamiento.**
-   Regla permanente del usuario: implementer delegado `claude-sonnet-5-5`,
-   revisor `claude-opus-5-5`. No ofrezcas en un formulario el modelo del
+   Regla permanente del usuario: implementer delegado `claude-sonnet-5-6`,
+   revisor `claude-opus-5-6`. No ofrezcas en un formulario el modelo del
    implementer para el revisor ni "heredar el de la sesion": ya esta decidido.
    Lo que sigue siendo decision suya es poner el pin la primera vez (es global:
    cambia los subagentes de todas sus sesiones de Hermes y su costo). Con su SI:
@@ -383,8 +394,8 @@ en el modelo de la sesion. No hay seleccion por tarea ni de effort.
    despues de lanzar: trae el `model` de cada hijo. Anuncialo con ese dato, no
    con el que pediste.
 4. **El pin queda puesto y se cambia por rol**: el hijo siguiente lo hereda tal
-   cual. Antes del revisor pasalo a `claude-opus-5-5`; antes de otra tanda del
-   implementer devuelvelo a `claude-sonnet-5-5`; repite el paso 3 cada vez.
+   cual. Antes del revisor pasalo a `claude-opus-5-6`; antes de otra tanda del
+   implementer devuelvelo a `claude-sonnet-5-6`; repite el paso 3 cada vez.
    Pregunta una sola vez cuando se quita (`hermes config unset
    delegation.model`) y dilo en cada informe mientras siga fijado.
 
@@ -551,7 +562,7 @@ paradas que lo piden. Para mantener baja latencia entre ciclos sin perder rigor:
 | Proveedor / Host | Modelo en `--pair` | Effort recomendado en `--pair` | Mecanismo de Preguntas de Formulario |
 | --- | --- | --- | --- |
 | **OpenAI (Codex / Hermes)** | `gpt-6-astra` o `gpt-6.1-sol` en la sesion | `medium` por defecto; `high` si el paso resuelve concurrencia o migracion | Formulario estructurado Markdown (`[A]`, `[B]`, `[C]`) con opción recomendada |
-| **Claude 5.5 (Claude Code / Hermes)** | Sesion en `claude-opus-5-5` (decision del usuario; Sonnet solo al delegar) | `high` (o `medium` si se prioriza velocidad; `xhigh` ante riesgo concreto) | Preguntas interactivas estructuradas con opciones claras |
+| **Claude 5 (Claude Code / Hermes)** | Sesion en `claude-opus-5-6` (decision del usuario; Sonnet solo al delegar) | `high` (o `medium` si se prioriza velocidad; `xhigh` ante riesgo concreto) | Preguntas interactivas estructuradas con opciones claras |
 | **Gemini 4 (AGY / Gemini CLI / Hermes)** | `Gemini 4 Neon (High)` en AGY (`gemini-4-neon-high`; `gemini-4-neon` en CLI y Hermes) | `high` (`Gemini 4 Neon (High)`) | `ask_question` en AGY; formulario Markdown en Gemini CLI; `clarify` en Hermes |
 | **Grok** | Modelo activo de la sesion | El de la sesion: `spawn_subagent` no acepta effort. Espera del revisor en [grok.md](grok.md) | Opciones estructuradas en Markdown |
 | **Kimi Code** | Modelo activo de la sesion en Kimi | Sesion principal; el Rol 3 sigue corriendo en el subagente `revisor` | Formulario Markdown con opciones |

@@ -12,8 +12,8 @@ comandos sin instalar nada suelto en `~/.claude/agents/` ni `~/.claude/commands/
 harness-flow/
   SKILL.md                  <- la skill (host-neutral, igual en los tres hosts)
   .claude-plugin/plugin.json <- solo lo lee Claude Code; Hermes y Codex lo ignoran
-  agents/revisor.md         <- subagente revisor aislado (Opus 5.5)
-  agents/implementer.md     <- subagente implementer (Sonnet 5.5)
+  agents/revisor.md         <- subagente revisor aislado (Opus 5.6)
+  agents/implementer.md     <- subagente implementer (Sonnet 5.6)
   commands/*.md             <- estado, producto, spec, implementar, review, cierre
 ```
 
@@ -85,8 +85,8 @@ de "cuando existan dos versiones de un gate, la doc tiene que mandar a la buena"
 aplica igual a los prompts.
 
 Cada subagente y cada comando fija su `model` y su `effort` en el frontmatter
-(familia Claude 5.5, `xhigh`), salvo `producto.md` y `spec.md`: van en
-`model: inherit` porque ahi el usuario elige entre Fable 5.2 y Opus 5.5. Al lanzar el implementer o el revisor, la sesion
+(familia Claude 5, `xhigh`), salvo `producto.md` y `spec.md`: van en
+`model: inherit` porque ahi el usuario elige entre Fable 5.2 y Opus 5.6. Al lanzar el implementer o el revisor, la sesion
 pasa ademas el `effort` que eligio para esa tarea, y ese le gana al del
 frontmatter. La tabla por rol, la banda de seleccion y lo que quedo comprobado
 estan en [`modelos.md`](modelos.md).

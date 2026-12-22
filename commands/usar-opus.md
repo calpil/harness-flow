@@ -1,12 +1,12 @@
 ---
-description: Fija Claude Opus 5.5 con esfuerzo xhigh para el resto del turno. Lo invocan los roles producto y spec cuando el usuario eligio ese modelo.
-model: claude-opus-5-5
+description: Fija Claude Opus 5.6 con esfuerzo xhigh para el resto del turno. Lo invocan los roles producto y spec cuando el usuario eligio ese modelo.
+model: claude-opus-5-6
 effort: xhigh
 ---
 
-# harness-flow: usar Claude Opus 5.5
+# harness-flow: usar Claude Opus 5.6
 
-Desde este punto, y hasta que termine este turno, corres en **Claude Opus 5.5** con
+Desde este punto, y hasta que termine este turno, corres en **Claude Opus 5.6** con
 esfuerzo **xhigh**. El usuario lo eligio para este rol; no hace falta que
 escriba `/model` ni `/effort`.
 

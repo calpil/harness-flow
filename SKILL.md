@@ -45,7 +45,7 @@ No saltes roles. El Rol 0 corre cuando faltan PRD/SDD aprobados (`require_docs_a
 
 **Política de modelos por proveedor** ([`references/modelos.md`](references/modelos.md)):
 - **OpenAI (Codex/Hermes):** Producto/Leader en `gpt-6-astra` (`medium` base, `high` ante riesgo concreto); Revisor en `gpt-6.1-sol` (`xhigh` r1 / `high` r2); Cierre/Estado en `gpt-6-luna`.
-- **Claude 5.5:** Producto/Leader en `claude-fable-5-2` (`high`) o `claude-opus-5-5` (`xhigh`) a elección del usuario (`modelo.py ver|elegir`); Implementer pair en `opus-5-5`, delegado en `sonnet-5-5` (`high`/`xhigh`); Revisor y Cierre en `opus-5-5` (`xhigh`/`high`); Estado en `haiku-5-5`.
+- **Claude 5:** Producto/Leader en `claude-fable-5-2` (`high`) o `claude-opus-5-6` (`xhigh`) a elección del usuario (`modelo.py ver|elegir`); Implementer pair en `opus-5-6`, delegado en `sonnet-5-6` (`high`/`xhigh`); Revisor y Cierre en `opus-5-6` (`xhigh`/`high`); Estado en `haiku-5-5`.
 - **Gemini 4 (AGY / Gemini CLI / Hermes):** Producto y Leader en **`Gemini 4 Carbon (High)`** (`gemini-4-carbon-high`); Implementer en **`Gemini 4 Neon (High)`** (`gemini-4-neon-high`); Revisor aislado, Interrogador (`interrogar.py`) y Aprobador aislado (`autonomia.py`) en **`Gemini 4 Neon (XHigh)`** (`gemini-4-neon-xhigh`, y `gemini-4-neon-high` en seguimiento de review); Cierre en **`Gemini 4 Hydrogen (Medium)`** (`gemini-4-hydrogen-medium`); Estado/rutinas en **`Gemini 4 Hydrogen (Low)`** (`gemini-4-hydrogen-low`). Consulta: `modelo.py gemini --rol <rol>`. Detalle AGY/CLI (`invoke_subagent`, `agy -p`, sandbox, no usar `swarm` sin `/swarm`): [`references/gemini.md`](references/gemini.md).
 
 ### 0. Producto — PRD inicial y SDD de arquitectura

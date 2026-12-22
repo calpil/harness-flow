@@ -1,7 +1,7 @@
 ---
 description: Rol implementer de harness-flow — verifica el gate del spec e implementa en modo Pair automatico (por defecto: avanza solo y pregunta por formulario solo cuando hace falta) o delega al subagente implementer con --delegado, en el worktree de la feature y contrasta su evidencia antes del review.
 argument-hint: <id-feature> [--delegado]
-model: claude-opus-5-5
+model: claude-opus-5-6
 effort: xhigh
 ---
 
@@ -142,7 +142,7 @@ que el usuario lo confirme, salvo que haya pedido otro nivel: su eleccion manda.
   o una leccion del brief que documenta una falla previa en esta clase de
   trabajo. Mencionarlo no basta: nombra la decision y su riesgo.
 
-Anuncialo en una frase antes de lanzar: `Implementer: claude-sonnet-5-5 / high —
+Anuncialo en una frase antes de lanzar: `Implementer: claude-sonnet-5-6 / high —
 un repo, AC con comando`. Criterios completos en
 `${CLAUDE_PLUGIN_ROOT}/references/modelos.md` ("Seleccion automatica").
 
@@ -164,7 +164,7 @@ worktree y la salida ENTERA del paso 3:
 - **Evidencia de grafo para subagentes sin MCP.** Si lanzas un subagente en un host donde el hijo no hereda `codebase-memory-mcp` ni `graphify-mcp`, consulta antes en el padre (`search_graph`, `trace_path`, `check_index_coverage`) y pasa en el prompt el proyecto, cobertura, simbolos y rangos omitidos para que el hijo lea exactamente esos archivos.
 - **Pasa `effort`, nunca `model`.** El `effort` de la invocacion le gana al del
   frontmatter, que queda en `xhigh` como red si lo olvidas. Un `model` pisaria
-  el Sonnet 5.5 del frontmatter.
+  el Sonnet 5.6 del frontmatter.
 - No uses un fork: arrastraria todo tu historial de diseno al implementer y le
   quitaria el foco en el spec aprobado.
 - El subagente no puede preguntarle al usuario. Si vuelve con una pregunta
@@ -279,5 +279,5 @@ hallazgo concreto y el mismo `effort`) antes de pasar al review.
 
 ## 7. Siguiente paso
 
-`/harness-flow:review $ARGUMENTS[0]`. El revisor es otro subagente, aislado y en Opus 5.5:
+`/harness-flow:review $ARGUMENTS[0]`. El revisor es otro subagente, aislado y en Opus 5.6:
 no le cuentes lo que hizo el implementer.

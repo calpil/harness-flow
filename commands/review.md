@@ -1,7 +1,7 @@
 ---
 description: Rol reviewer de harness-flow — lanza el subagente revisor aislado sobre una feature y sella su veredicto con el gate.
 argument-hint: <id-feature>
-model: claude-opus-5-5
+model: claude-opus-5-6
 effort: xhigh
 ---
 
@@ -36,7 +36,7 @@ Elige el effort sin pedir confirmacion, salvo que el usuario haya pedido otro
 nivel: `xhigh` en la primera ronda; `high` si el briefing ya trae un sello
 `changes_requested` o `blocked` (ronda de seguimiento: solo se verifica lo
 bloqueante o mayor y los AC). Nunca menos de `high`: el revisor es el gate.
-Anuncialo en una frase: `Revisor: claude-opus-5-5 / xhigh — primera ronda`.
+Anuncialo en una frase: `Revisor: claude-opus-5-6 / xhigh — primera ronda`.
 
 Usa la tool `Agent` con `subagent_type: "harness-flow:revisor"` y `effort` con
 ese nivel, pegando la salida ENTERA del paso 1 en el prompt, y arriba una linea
@@ -53,7 +53,7 @@ Reglas de esta delegacion:
   apruebe. Lee el codigo solo.
 - **Evidencia de grafo si el hijo no hereda MCP.** Si el host no pasa `codebase-memory-mcp` ni `graphify-mcp` al subagente revisor, ejecuta en el padre la consulta de grafo y `check_index_coverage` sobre los archivos del diff y adjunta ese paquete (proyecto, cobertura, rangos omitidos) junto al briefing, sin revelar tus conclusiones ni sugerir el veredicto.
 - **Pasa `effort`, nunca `model`.** El `effort` de la invocacion le gana al del
-  frontmatter, que queda en `xhigh` como red; un `model` pisaria el Opus 5.5
+  frontmatter, que queda en `xhigh` como red; un `model` pisaria el Opus 5.6
   del frontmatter. Criterios en `references/modelos.md` ("Seleccion automatica").
 - Si no puedes lanzar un subagente, revisa tu mismo con el paquete de solo
   lectura y **dilo explicitamente en el chat**: el rigor baja y el usuario

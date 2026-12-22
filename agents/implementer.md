@@ -1,7 +1,7 @@
 ---
 name: implementer
 description: Implementer de harness-flow. Implementa una feature con spec aprobado DENTRO de su worktree, commitea en la rama de la feature y escribe docs/impl-<id>.md con una seccion por AC citando archivo:linea. Usalo pegando en el prompt la ruta del spec, la del worktree y la salida completa de `contexto.py brief --feature <id>`. NO lo uses sin spec aprobado ni para revisar.
-model: claude-sonnet-5-5
+model: claude-sonnet-5-6
 effort: xhigh
 ---
 

@@ -726,6 +726,8 @@ Comandos: `inventario`, `base`, `adoptar`, `check [--feature]`, `siguiente` (lo 
 4. Si la sesión no está en lo elegido, el rol lo aplica solo invocando [`commands/usar-opus.md`](../commands/usar-opus.md) o [`commands/usar-fable.md`](../commands/usar-fable.md), que solo fijan modelo y esfuerzo. Vale para el resto del turno; el usuario no escribe `/model` ni `/effort`.
 5. Cierre y Revisor siguen en Opus 5.5, el Implementer en Sonnet 5.5 y Estado en Haiku 5.5.
 
+**Actualización 2026-12-22.** Opus pasa a 5.6 y Sonnet a 5.6 en todos los roles, comandos y subagentes; Fable 5.2 y Haiku 5.5 no cambian. El backlog guarda el alias (`opus`, `fable`) y no el ID, así que las elecciones ya hechas siguen valiendo y corren en 5.6 sin migrar nada. El esfuerzo por rol es el mismo.
+
 **Límites medidos.** El modelo fijado vale por el turno. En `claude -p`, invocar el comando no cambia el modelo: ahí lo fija quien lanza la sesión con `--model` y `--effort`. Detalle en [`references/modelos.md`](../references/modelos.md). Tests: [`tests/test_modelo.py`](../tests/test_modelo.py).
 
 ---

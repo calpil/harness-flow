@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Modelo Claude de los roles Producto y Leader: Fable 5.2 u Opus 5.5.
+"""Modelo Claude de los roles Producto y Leader: Fable 5.2 u Opus 5.6.
 
 Lo elige el USUARIO en un formulario, una vez por feature (o por documento, en
 el rol producto, que corre antes de que existan features). Queda en el backlog
@@ -14,8 +14,8 @@ un comando es fijo, y ningun comando puede cambiar el modelo de la sesion; solo
 el usuario, con /model. Aqui se guarda lo que eligio y se dice con que modelo y
 esfuerzo tiene que correr el rol; si la sesion no coincide, el rol lo aplica por
 el turno con /harness-flow:usar-opus o usar-fable, sin pedirle nada al usuario.
-Los demas roles no pasan por aqui: Cierre y Revisor van en Opus 5.5 y el
-Implementer delegado en Sonnet 5.5; en pair implementa la sesion, en Opus 5.5
+Los demas roles no pasan por aqui: Cierre y Revisor van en Opus 5.6 y el
+Implementer delegado en Sonnet 5.6; en pair implementa la sesion, en Opus 5.6
 (references/modelos.md).
 
 En Gemini 4 (AGY / Gemini CLI / Hermes), la asignacion es fija por rol y la
@@ -34,12 +34,12 @@ sys.path.insert(0, str(Path(__file__).parent))
 from comun import bitacora, get_feature, load_backlog, paths, save_backlog  # noqa: E402
 
 # El esfuerzo sale de la guia de cada modelo: Fable 5.2 se empieza en high (por
-# encima la mejora es desigual y cuesta mas); Opus 5.5 trae medium por defecto y
+# encima la mejora es desigual y cuesta mas); Opus 5.6 trae medium por defecto y
 # estos roles deciden mucho con pocos tokens, por eso xhigh.
 MODELOS = {
     "fable": {"id": "claude-fable-5-2", "nombre": "Claude Fable 5.2", "effort": "high",
               "sube": "xhigh solo ante un riesgo concreto de arquitectura, migracion o concurrencia"},
-    "opus": {"id": "claude-opus-5-5", "nombre": "Claude Opus 5.5", "effort": "xhigh", "sube": None},
+    "opus": {"id": "claude-opus-5-6", "nombre": "Claude Opus 5.6", "effort": "xhigh", "sube": None},
 }
 DOCS = ("prd", "sdd")
 
@@ -201,7 +201,7 @@ def cmd_ver(args) -> None:
     que = f"documento {valor}" if tipo == "doc" else f"feature #{valor}"
     if alias not in MODELOS:
         print(f"modelo: sin elegir para {que}")
-        print("PREGUNTA al usuario en un formulario: Fable 5.2 u Opus 5.5. No elijas por el.")
+        print("PREGUNTA al usuario en un formulario: Fable 5.2 u Opus 5.6. No elijas por el.")
         print(f"luego: modelo.py elegir {'--doc ' + valor if tipo == 'doc' else '--feature ' + valor}"
               " --modelo fable|opus")
         sys.exit(3)

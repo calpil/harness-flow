@@ -142,7 +142,7 @@ class ComponentesTests(unittest.TestCase):
                 self.assertIn("nunca `model`", texto)
 
     def test_los_subagentes_corren_en_el_tope_si_nadie_pasa_effort(self):
-        """Sin effort en la invocacion manda el frontmatter: Opus 5.5 caeria a medium."""
+        """Sin effort en la invocacion manda el frontmatter: Opus 5.6 caeria a medium."""
         for nombre in ("implementer.md", "revisor.md"):
             fm = frontmatter(RAIZ / "agents" / nombre)
             with self.subTest(agente=nombre):

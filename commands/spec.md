@@ -19,7 +19,7 @@ pregunta cual, o corre `/harness-flow:estado` para listarlas.
 
 ## 0. Modelo del rol (lo elige el usuario)
 
-Este rol corre en Claude Fable 5.2 o en Claude Opus 5.5. Lo decide el USUARIO,
+Este rol corre en Claude Fable 5.2 o en Claude Opus 5.6. Lo decide el USUARIO,
 una vez por feature; no lo elijas tu ni lo des por supuesto.
 
 ```bash
@@ -28,7 +28,7 @@ eval "$(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/entorno.py" --shell)" && "$PY" "$
 
 - **Sale con exit 3 (`sin elegir`)**: PREGUNTA en un formulario (tool
   `AskUserQuestion`), una sola pregunta con dos opciones: `Fable 5.2` (el mas
-  capaz; cuesta el doble por token; esfuerzo `high`) y `Opus 5.5` (el de
+  capaz; cuesta el doble por token; esfuerzo `high`) y `Opus 5.6` (el de
   siempre; esfuerzo `xhigh`). Guarda lo que responda:
 
   ```bash
@@ -45,7 +45,7 @@ prompt; el esfuerzo de la sesion lo imprime el script.
 - **No coincide alguno**: aplica la eleccion tu mismo, sin pedirle nada al
   usuario. Invoca con la tool `Skill` el comando `harness-flow:usar-opus` o
   `harness-flow:usar-fable`: fija ese modelo y su esfuerzo para el resto de
-  este turno. Dilo en una linea (`Leader: Opus 5.5 / xhigh, elegido por el
+  este turno. Dilo en una linea (`Leader: Opus 5.6 / xhigh, elegido por el
   usuario`) y sigue con el paso 1. NO le pidas `/model` ni `/effort`.
 - **El comando no se aplico** (tras invocarlo tu system prompt sigue en otro
   modelo, o tu host no tiene la tool `Skill`): entonces si DETENTE y pide al
@@ -57,7 +57,7 @@ prompt; el esfuerzo de la sesion lo imprime el script.
   fija el modelo con `--model` y `--effort`.
 
 Por que no va fijo en el frontmatter y que hacen los demas roles:
-`${CLAUDE_PLUGIN_ROOT}/references/modelos.md` ("Fable 5.2 u Opus 5.5").
+`${CLAUDE_PLUGIN_ROOT}/references/modelos.md` ("Fable 5.2 u Opus 5.6").
 
 ## 1. Contexto antes de leer archivos a ciegas
 
